@@ -30,6 +30,20 @@
 
 # Verification log
 
+## 2026-11-16 — Random Call sample wallet alignment
+
+- Website `pnpm exec tsc --noEmit` — PASS; no TypeScript errors.
+- Website `pnpm run lint` — PASS; ESLint found no issues.
+- Website `pnpm run build` — PASS; Vite build completed. Existing advisory: main JS chunk is 534.04 kB (>500 kB).
+- Backend `php -l app/Http/Controllers/Api/Website/Home/HomeController.php` and `php -l routes/api.php` — PASS.
+- Backend Pint `--test` for `HomeController.php` and `routes/api.php` — PASS.
+- Backend and website `git diff --check` — PASS.
+- Independent tester — PASS for all static checks, including a follow-up check after adding verification guards.
+- Independent reviewer — PASS; candidate filtering and purchase CTA use the same persisted sample balance displayed in the header/wallet.
+- Independent security review — PASS after follow-up; auth and target eligibility are checked, including verification on Active Girls like/photo endpoints. Client sample balance is demo-only and can be altered locally; no real call/payment/debit endpoint was added.
+- Final judge — PASS; no acceptance findings. Judge sandbox could not independently rerun Pint because its PHAR could not create a temporary decompression file; the independent tester had already run Pint successfully (`pint: ok`).
+- Automated test suites and browser interaction — NOT RUN; not requested.
+
 ## Dynamic Home Active Girls (2026-11-15)
 
 - `pnpm exec tsc --noEmit` — PASS; no TypeScript errors.
@@ -730,3 +744,47 @@ Automated unit and E2E suites were not run for this UI-only request.
 - Final judge — PASS; no findings.
 - Final UI/browser behavior — NOT RUN; authenticated browser session unavailable. Automated test suites — NOT RUN (not requested).
 - Final shuffle-again error recovery update — TypeScript, lint, build, and diff checks PASS; independent reviewer and final judge PASS. Build advisory: main JS chunk 533.45 kB (>500 kB).
+
+## Conditional Random Call purchase CTA (2026-11-15)
+
+- `pnpm exec tsc --noEmit` — PASS; no TypeScript errors.
+- `pnpm run lint` — PASS; no ESLint issues.
+- `pnpm run build` — PASS; 1,620 modules. Existing Vite warning: main JS chunk 534.33 kB (>500 kB).
+- `php -l app/Http/Controllers/Api/Website/Home/HomeController.php` and `php -l routes/api.php` — PASS.
+- `vendor/bin/pint --test app/Http/Controllers/Api/Website/Home/HomeController.php routes/api.php` — PASS.
+- `git diff --check` in website and backend — PASS.
+- Independent reviewer — PASS; conditional criteria and /wallet navigation confirmed in source.
+- Independent security reviewer — PASS; no findings.
+- Independent tester — PASS for the listed static checks; no files edited.
+- Automated suites and browser interaction — NOT RUN (not requested).
+- Final judge — PASS; no findings.
+
+
+## 2026-11-16 — Active Girls contact options
+
+- Website `pnpm exec tsc --noEmit` — PASS; no TypeScript errors.
+- Website `pnpm run lint` — PASS; ESLint found no issues.
+- Website `pnpm run build` — PASS; Vite built 1,620 modules. Advisory: JS chunk is 535.00 kB (>500 kB).
+- Backend `php -l app/Http/Controllers/Api/Website/Home/HomeController.php` — PASS.
+- Backend `vendor/bin/pint --test app/Http/Controllers/Api/Website/Home/HomeController.php` — PASS.
+- Backend and website `git diff --check` — PASS.
+- Playwright at `http://localhost:5173/home` with mocked auth and Active Girls API responses — PASS at 1440x1000 and 390x844. Three enabled options displayed matching rates; video-only profile showed only video; all-disabled profile had no action row; mobile document width matched viewport; no new console errors. Screenshots: `/tmp/active-girls-final-desktop.png`, `/tmp/active-girls-final-mobile.png`.
+- Independent reviewer and security review — PASS after adding active discoverable-viewer guards to Active Girls list/photo/like endpoints.
+- Independent tester — PASS for static checks; no files edited.
+- Final judge — PASS; no findings. The read-only judge could not rerun Pint because the PHAR could not create its required temporary file; the independent tester ran Pint successfully.
+- Live authenticated backend API behavior and automated test suites — NOT RUN; no credentials were used and automated suites were not requested.
+
+
+## 2026-11-16 — Active Girls load failure screenshot follow-up
+
+- Screenshot showed the frontend load-error state with 0 active profiles. The frontend collapses all request failures into this generic state. Source inspection found the newly added `isDiscoverableProfile(viewer)` checks could return 403 for an otherwise active viewer with incomplete profile fields; this is the likely cause, but the user's authenticated response status was not available.
+- Removed the viewer discoverability gate from Active Girls list/photo/like handlers. `auth:sanctum`, active account checks, and target active/verified/online/adult checks remain.
+- Backend `php -l app/Http/Controllers/Api/Website/Home/HomeController.php` — PASS.
+- Backend `vendor/bin/pint --test app/Http/Controllers/Api/Website/Home/HomeController.php` — PASS.
+- Backend and website `git diff --check` — PASS.
+- Actual authenticated API response — NOT RUN; user session is unavailable.
+
+
+- Independent reviewer, security review, and final judge — PASS after removing the viewer discoverability requirement; auth and target eligibility remain. The judge confirms the screenshot matches a generic request error but cannot attribute it to a specific status without the user's authenticated response.
+- Independent tester — PASS; backend PHP syntax, Pint, and both repository diff checks pass.
+- 403 attribution — INFERRED, NOT REPRODUCED.

@@ -654,10 +654,20 @@ function HomeActiveGirlsSection() {
       <div className="nc-connect-tools"><span className={`nc-connect-count${onlineCount === 0 ? ' is-empty' : ''}`}><i className="nc-activity-online" /> {onlineCount} active now</span>{activeGirls.length > 1 && <div className="nc-active-scroll-controls" aria-label="Scroll active profiles"><button type="button" aria-label="Show previous profiles" onClick={() => scrollGirls(-1)}><ArrowLeft size={17}/></button><button type="button" aria-label="Show more profiles" onClick={() => scrollGirls(1)}><ArrowRight size={17}/></button></div>}</div>
     </div>
     {loading ? <p className="nc-home-empty" role="status">Loading girls who are online…</p> : error ? <div className="nc-home-empty" role="alert"><p>Active profiles could not be loaded.</p><button className="btn outline" type="button" onClick={() => void loadActiveGirls()}>Try again</button></div> : activeGirls.length ? <div className="nc-active-carousel"><div id="active-girls-track" className="nc-dashboard-people nc-active-track" ref={trackRef} role="region" aria-label="Online girl profiles" tabIndex={0}>{activeGirls.map((girl) => {
-      return <article className="nc-dashboard-person" key={girl.profile_key}>
+      const contactOptions = [
+        { mode: 'video', enabled: girl.video_call_enabled, rate: girl.coins_per_minute_video, label: 'Video call', Icon: Video },
+        { mode: 'audio', enabled: girl.audio_call_enabled, rate: girl.coins_per_minute_audio, label: 'Audio call', Icon: Phone },
+        { mode: 'chat', enabled: girl.chat_enabled, rate: girl.coins_per_minute_chat, label: 'Chat', Icon: MessageCircle },
+      ].filter((option) => option.enabled);
+      return <article className={`nc-dashboard-person${contactOptions.length ? '' : ' nc-dashboard-person-no-actions'}`} key={girl.profile_key}>
         <div className="nc-dashboard-photo" aria-label={`${girl.name}, ${girl.age}`}>{girl.photo && <img src={girl.photo} alt={`Profile photo of ${girl.name}`} loading="lazy"/>}<span className="nc-dashboard-online">Online</span></div>
         <button className="nc-dashboard-like" type="button" aria-label={`${girl.liked ? 'Unlike' : 'Like'} ${girl.name}`} aria-pressed={girl.liked} disabled={pendingLikes.includes(girl.profile_key)} onClick={() => void toggleLike(girl)}><Heart size={18} fill={girl.liked ? 'currentColor' : 'none'} /></button>
         <div className="nc-dashboard-person-info"><strong>{girl.name}, {girl.age} {girl.verified && <span aria-label="Verified">✓</span>}</strong></div>
+        {contactOptions.length > 0 && <div className={`nc-dashboard-person-actions nc-active-actions nc-active-actions-${contactOptions.length}`} role="group" aria-label={`${girl.name} available contact options`}>
+          {contactOptions.map(({ mode, rate, label, Icon }) => <div key={mode} className={`nc-dashboard-action-icon nc-dashboard-action-${mode}`} title={`${label} · ${rate} coins per minute`} aria-label={`${label} available for ${rate} coins per minute`}>
+            <Icon size={15} aria-hidden="true" /><span className="nc-active-action-label">{label}</span><small>{rate} coins/min</small>
+          </div>)}
+        </div>}
       </article>;
     })}</div></div> : <div className="nc-active-empty" aria-live="polite">
       <div className="nc-active-empty-art" aria-hidden="true"><span className="nc-active-empty-glow"/><span className="nc-active-empty-icon"><UsersRound size={28}/></span><i className="nc-active-empty-dot"/></div>
@@ -994,14 +1004,14 @@ function callRateFor(person: Person) {
 
 type RandomCallStep = 'type' | 'searching' | 'match';
 
-function RandomCallFlowDialog({ person, candidates, step, mode, rate, walletCoins, demoWalletCoins, error, loading, setStep, setMode, onSearch, onClose, onConnect }: {
+function RandomCallFlowDialog({ person, candidates, step, mode, rate, walletCoins, minimumCallRate, error, loading, setStep, setMode, onSearch, onClose, onConnect }: {
   person: Person;
   candidates: Person[];
   step: RandomCallStep;
   mode: 'video' | 'audio' | null;
   rate: number;
   walletCoins: number;
-  demoWalletCoins: number;
+  minimumCallRate: number | null;
   error: string | null;
   loading: boolean;
   setStep: React.Dispatch<React.SetStateAction<RandomCallStep>>;
@@ -1045,7 +1055,8 @@ function RandomCallFlowDialog({ person, candidates, step, mode, rate, walletCoin
   const callMode = mode ?? 'video';
   const CallModeIcon = callMode === 'audio' ? Phone : Video;
   const threeMinuteCost = rate * 3;
-  const canConnect = rate === 0 || (walletCoins >= rate && demoWalletCoins >= rate);
+  const needsPurchase = minimumCallRate !== null && walletCoins < minimumCallRate;
+  const canConnect = rate === 0 || walletCoins >= rate;
   const stageIndex = step === 'type' ? 0 : step === 'searching' ? 1 : 2;
   const stages = ['Call type', 'Shuffle', 'Connect'];
   const activeReelIndex = shuffleIndex % reelCount;
@@ -1067,8 +1078,14 @@ function RandomCallFlowDialog({ person, candidates, step, mode, rate, walletCoin
         <button className={`nc-random-type-card ${mode === 'video' ? 'selected' : ''}`} aria-pressed={mode === 'video'} onClick={() => setMode('video')}><i><Video size={23} fill="currentColor" /></i><strong>Video call</strong><span>Face-to-face introduction</span><small>Profile rate shown before connecting</small>{mode === 'video' && <Check className="nc-random-selected-check" size={17} />}</button>
         <button className={`nc-random-type-card ${mode === 'audio' ? 'selected' : ''}`} aria-pressed={mode === 'audio'} onClick={() => setMode('audio')}><i><Phone size={22} /></i><strong>Audio call</strong><span>Voice-only conversation</span><small>Profile rate shown before connecting</small>{mode === 'audio' && <Check className="nc-random-selected-check" size={17} />}</button>
       </div>
-      {error && <p role="alert" className="nc-random-insufficient-note">{error}</p>}
-      <button className="nc-random-flow-primary" disabled={!mode || loading} onClick={onSearch}>{loading ? 'Finding profiles…' : 'Shuffle profiles'} {!loading && <ArrowRight size={16} />}</button>
+      {error && (needsPurchase
+        ? <div className="nc-random-wallet-empty" role="alert">
+          <span className="nc-random-wallet-empty-icon"><Coins size={20} /></span>
+          <div className="nc-random-wallet-empty-copy"><strong>More coins needed</strong><p>{error}</p><small>Your sample balance: {walletCoins} · Lowest available rate: {minimumCallRate} coins/min</small></div>
+          <Link to="/wallet" className="nc-random-wallet-empty-link" onClick={onClose}>Buy coins <ArrowRight size={15} /></Link>
+        </div>
+        : <p role="alert" className="nc-random-insufficient-note">{error}</p>)}
+      <button className="nc-random-flow-primary" disabled={!mode || loading} onClick={onSearch}>{loading ? 'Finding profiles…' : error ? 'Try again' : 'Shuffle profiles'} {!loading && <ArrowRight size={16} />}</button>
     </div>}
 
     {step === 'searching' && <div className="nc-random-flow-body nc-random-search-state">
@@ -1086,13 +1103,12 @@ function RandomCallFlowDialog({ person, candidates, step, mode, rate, walletCoin
     {step === 'match' && <div className="nc-random-flow-body nc-random-match-stage">
       <div className="nc-random-flow-title"><h2 id="random-flow-title">It’s a match!</h2><p>Ready for your {callMode} call?</p></div>
       <div className="nc-random-match-card"><img src={person.photo} alt="" /><div><span className="nc-random-match-badge"><Check size={13} /> VERIFIED · ONLINE</span><h3>{person.name}, {person.age}</h3><div className="nc-random-match-rate"><span>1 minute of {callMode} call</span><strong><Coins size={17} /> {rate} <small>coins / min</small></strong></div></div></div>
-      <p className="nc-random-insufficient-note">Server wallet: {walletCoins} coins · Local preview balance: {demoWalletCoins} coins</p>
-      {walletCoins < threeMinuteCost && <div className="nc-random-recharge-warning" role="status"><AlertTriangle size={18} /><div><strong>Low server wallet balance for a 3-minute call</strong><p>Your server wallet has {walletCoins} coins. Add {threeMinuteCost - walletCoins} to reach the {threeMinuteCost}-coin cost.</p></div><Link to="/wallet" onClick={onClose}><Coins size={14} /> Buy coins</Link></div>}
+      <p className="nc-random-insufficient-note">Sample wallet balance: {walletCoins} coins</p>
+      {walletCoins < threeMinuteCost && <div className="nc-random-recharge-warning" role="status"><AlertTriangle size={18} /><div><strong>Low balance for a 3-minute call</strong><p>Your sample wallet has {walletCoins} coins. Add {threeMinuteCost - walletCoins} to reach the {threeMinuteCost}-coin cost.</p></div><Link to="/wallet" onClick={onClose}><Coins size={14} /> Buy coins</Link></div>}
       <div className="nc-random-match-actions"><button className="nc-random-flow-secondary" disabled={loading} onClick={shuffleAgain}><Sparkles size={15} /> {loading ? 'Finding profiles…' : 'Shuffle again'}</button><button className="nc-random-flow-primary" disabled={!canConnect} onClick={onConnect}><CallModeIcon size={16} /> Start {callMode} call</button></div>
-      {!canConnect && <p className="nc-random-insufficient-note">Your local preview balance is {demoWalletCoins} coins; this profile needs {rate} coins to start the preview.</p>}
-      {walletCoins < rate && <p className="nc-random-insufficient-note">The server wallet balance has changed. Shuffle again to refresh eligible profiles.</p>}
+      {!canConnect && <p className="nc-random-insufficient-note">Your sample wallet balance is {walletCoins} coins; this profile needs {rate} coins to start the preview.</p>}
     </div>}
-    <footer className="nc-random-flow-footer">PROFILE ELIGIBILITY AND BALANCE CHECKED BY THE SERVER</footer>
+    <footer className="nc-random-flow-footer">SERVER-VERIFIED PROFILES · SAMPLE COINS FOR PREVIEW CALLS</footer>
   </section>;
 }
 
@@ -1101,7 +1117,7 @@ function CallButton({ person, featured = false, compact = false, activeOption = 
   const [randomStep, setRandomStep] = useState<RandomCallStep>('type'); const [randomMode, setRandomMode] = useState<'video' | 'audio' | null>(null);
   const [randomPerson, setRandomPerson] = useState(person);
   const [randomCandidates, setRandomCandidates] = useState<Person[]>([]);
-  const [randomWalletCoins, setRandomWalletCoins] = useState(0);
+  const [randomMinimumCallRate, setRandomMinimumCallRate] = useState<number | null>(null);
   const [randomError, setRandomError] = useState<string | null>(null);
   const [randomLoading, setRandomLoading] = useState(false);
   const randomSearchPending = useRef(false);
@@ -1133,9 +1149,14 @@ function CallButton({ person, featured = false, compact = false, activeOption = 
     randomSearchPending.current = true;
     setRandomLoading(true);
     setRandomError(null);
+    setRandomMinimumCallRate(null);
     try {
       const response = await customerApi.randomCallProfiles();
-      const eligible: Person[] = response.data.map((candidate, index) => ({
+      const availableCoins = useDemoStore.getState().walletCoins;
+      setRandomMinimumCallRate(response.minimum_coins_per_minute_video);
+      const eligible: Person[] = response.data
+        .filter((candidate) => candidate.coins_per_minute_video <= availableCoins)
+        .map((candidate, index) => ({
         id: index + 1,
         name: candidate.name,
         age: candidate.age,
@@ -1146,25 +1167,27 @@ function CallButton({ person, featured = false, compact = false, activeOption = 
         photo: candidate.photo,
         role: 'girl',
         distance: '',
-        coinsPerMinute: candidate.coins_per_minute,
+        coinsPerMinute: candidate.coins_per_minute_video,
         profileKey: candidate.profile_key,
         verified: true,
       }));
       if (!eligible.length) {
         setRandomCandidates([]);
         setRandomStep('type');
-        setRandomError('No verified online profiles fit your available coin balance.');
+        setRandomError(response.minimum_coins_per_minute_video !== null && availableCoins < response.minimum_coins_per_minute_video
+          ? 'No verified online profiles fit your available coin balance.'
+          : 'No verified online profiles are available right now. Try again shortly.');
         return;
       }
       const choices = eligible.length > 1
         ? eligible.filter((candidate) => candidate.profileKey !== randomPerson.profileKey)
         : eligible;
       setRandomCandidates(eligible);
-      setRandomWalletCoins(response.wallet_coins);
       setRandomPerson(choices[Math.floor(Math.random() * choices.length)]);
       setRandomStep('searching');
     } catch (error) {
       setRandomCandidates([]);
+      setRandomMinimumCallRate(null);
       setRandomStep('type');
       setRandomError(error instanceof Error ? error.message : 'Could not load eligible profiles. Try again.');
     } finally {
@@ -1175,16 +1198,16 @@ function CallButton({ person, featured = false, compact = false, activeOption = 
   function endCall() { if (active) saveSession(seconds, charged.current); setActive(false); setOpen(false); }
   function advanceMinute() { if (rate > 0 && !spendCoins(rate)) return notify('Not enough sample coins to simulate another minute.'); charged.current += rate; skipNextCharge.current = true; setSeconds((value) => value + 60); }
   const activeModeClass = activeOption ? ` nc-active-contact-option nc-active-contact-option-${mode}` : '';
-  const flowWalletCoins = featured && randomCandidates.length ? randomWalletCoins : walletCoins;
+  const flowWalletCoins = walletCoins;
   const estimatedMinutes = rate > 0 ? Math.floor(walletCoins / rate) : 0;
   const fourMinuteCost = rate * 4;
   const canStart = walletCoins >= rate;
   return <>
-    <button className={`btn ${featured ? 'nc-home-call-button' : compact ? `nc-card-call-button${activeModeClass}` : 'primary'}${dock ? ' nc-random-dock-trigger' : ''}`} onClick={() => { if (featured) { setRandomPerson(person); setRandomCandidates([]); setRandomWalletCoins(0); setRandomError(null); setRandomStep('type'); setRandomMode(null); } setOpen(true); }} aria-label={dock ? 'Open Random Call' : activeOption ? `${mode} call with ${person.name}` : undefined}>
+    <button className={`btn ${featured ? 'nc-home-call-button' : compact ? `nc-card-call-button${activeModeClass}` : 'primary'}${dock ? ' nc-random-dock-trigger' : ''}`} onClick={() => { if (featured) { setRandomPerson(person); setRandomCandidates([]); setRandomMinimumCallRate(null); setRandomError(null); setRandomStep('type'); setRandomMode(null); } setOpen(true); }} aria-label={dock ? 'Open Random Call' : activeOption ? `${mode} call with ${person.name}` : undefined}>
       {dock ? <span className="nc-random-dock-icon" aria-hidden="true"><Video size={34} strokeWidth={1.8} /></span> : <MediaIcon size={16} />}{dock && <span className="nc-random-dock-badge" aria-hidden="true"><Heart size={11} fill="currentColor" /></span>}<span className={dock ? 'nc-random-dock-copy' : activeOption ? 'nc-active-action-label' : undefined}>{label ?? (featured ? 'Preview a video intro' : compact ? 'Call' : `Video intro · ${rate}/min`)}{dock && <small>Meet someone new now</small>}</span>{dock && <span className="nc-random-dock-dots" aria-hidden="true">{Array.from({ length: 6 }, (_, index) => <i key={index} />)}</span>}
     </button>
     {open && <ModalPortal onClick={() => { if (!active) setOpen(false); }}>
-      {featured && !active ? <RandomCallFlowDialog person={callPerson} candidates={randomCandidates} step={randomStep} mode={randomMode} rate={rate} walletCoins={flowWalletCoins} demoWalletCoins={walletCoins} error={randomError} loading={randomLoading} setStep={setRandomStep} setMode={setRandomMode} onSearch={startSearch} onClose={endCall} onConnect={start} /> : <section className={`dialog-card ${active ? 'nc-call-active-dialog' : 'nc-call-confirmation'}`} role="dialog" aria-modal="true" aria-labelledby="callDialogTitle" onClick={(event) => event.stopPropagation()}>
+      {featured && !active ? <RandomCallFlowDialog person={callPerson} candidates={randomCandidates} step={randomStep} mode={randomMode} rate={rate} walletCoins={flowWalletCoins} minimumCallRate={randomMinimumCallRate} error={randomError} loading={randomLoading} setStep={setRandomStep} setMode={setRandomMode} onSearch={startSearch} onClose={endCall} onConnect={start} /> : <section className={`dialog-card ${active ? 'nc-call-active-dialog' : 'nc-call-confirmation'}`} role="dialog" aria-modal="true" aria-labelledby="callDialogTitle" onClick={(event) => event.stopPropagation()}>
         <button className="modal-close" onClick={endCall} aria-label="Close call dialog"><X /></button>
         {active ? <>
           <div className="nc-call-active-heading">

@@ -1,5 +1,20 @@
 # 2026-11-14 — Low coin balance header alert
 
+## 2026-11-16 — Random Call uses the displayed sample wallet
+
+- Use the persisted demo-store sample balance for profile-rate filtering and simulated call spending; this is the balance shown by the shared header and /wallet.
+- Keep target profile eligibility on the authenticated API: active, verified, online, adult girl profiles with photos. Return their rates and the minimum rate; filter affordability in the client because this flow and wallet are explicitly local demo simulations.
+- Show a purchase CTA only when eligible profiles exist and the displayed sample balance is below the minimum rate.
+- Supersedes the prior Random Call decision to filter against wallet_accounts; the separate backend wallet is not the balance users see or spend in this demo flow.
+- Approved by: user correction and request.
+
+## 2026-11-15 — Conditional Random Call coin purchase CTA
+
+- Return the minimum coins-per-minute rate among profiles that pass the Random Call eligibility query, alongside the wallet balance.
+- Show a /wallet purchase CTA only when that minimum exists and exceeds the server wallet balance; otherwise present a no-profile message without a purchase CTA.
+- Close the Random Call popup when navigating to the wallet.
+- Approved by: user request.
+
 ## 2026-11-15 — Random Call candidate eligibility
 
 - Query candidates from the authenticated API at each shuffle, instead of using local fixture profiles.
@@ -22,6 +37,14 @@
 - **Recorded by:** Codex.
 
 # Decisions
+
+## 2026-11-16 — Active Girls contact options
+
+- **Area:** Home Active Girls API cards.
+- **Decision:** Return backend-owned per-profile call/chat enable flags and per-service coin rates; render only enabled actions and display the matching backend rate. Keep controls informational because the app has no backend call/chat endpoint. Require an active authenticated viewer for Active Girls list/photo/like endpoints; do not gate browsing on the viewer having a complete discovery profile, since the Home section is itself a discovery surface.
+- **Rationale:** Admin availability settings must control the options shown to members; the current site exposes local demo communication only.
+- **Approved by:** User request.
+- **Recorded by:** Codex.
 
 ## 2026-11-15 — Active Girls empty state
 

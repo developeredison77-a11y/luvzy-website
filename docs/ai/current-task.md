@@ -1,3 +1,49 @@
+# Active Girls load failure screenshot follow-up (2026-11-16)
+
+- **Goal:** Explain and resolve the Active Girls generic load error shown in the latest screenshot.
+- **Risk level:** 3 — authenticated profile discovery access control.
+- **Owner provider:** Codex.
+- **Status:** Code fix implemented; independent reviewer, security, tester, and judge PASS. Screenshot failure is consistent with the removed 403 guard, but the actual authenticated response status was unavailable.
+- **Evidence:** Frontend maps any list request failure to “Active profiles could not be loaded”; screenshot shows that state. The authenticated response status was unavailable, so the 403 attribution is an inference.
+- **Pending:** Confirm the existing user session reloads successfully. If it still fails, inspect the GET /api/v1/home/active-girls response status/body.
+- **Next action:** User reloads /home; 403 attribution remains an inference, not a reproduced network trace.
+
+# Active Girls contact options (2026-11-16)
+
+- **Goal:** Show video call, audio call, and chat options on Home Active Girls cards according to each profile's backend availability settings.
+- **Risk level:** 3 — authenticated profile API contract and capability-driven actions.
+- **Owner provider:** Codex.
+- **Status:** Complete. The screenshot follow-up removed an overly strict viewer-profile gate that could return 403 for an active account with incomplete discovery fields; target eligibility checks remain.
+- **Acceptance:** Return per-profile availability and rates from the existing authenticated API; render only enabled options with their backend rates; keep controls accessible/responsive and avoid implying live communication.
+- **Context:** Preserve all other uncommitted frontend/backend work in the shared worktrees.
+- **Done:** Added informational contact options for each enabled mode with the matching backend rate; omitted disabled modes and profiles with no enabled modes. Controls do not imply live calls/chat.
+- **Done:** Retained active-account authorization and target eligibility checks; Active Girls browsing does not require the viewer to have a completed discoverable profile.
+- **Pending:** The user’s authenticated backend request cannot be reproduced without their session. Automated suites were not requested.
+- **Next action:** None; follow-up is tracked above.
+
+# Random Call balance source alignment (2026-11-16)
+
+- **Goal:** Use the same local sample coin balance shown in the header and wallet page when filtering demo Random Call candidates.
+- **Risk level:** 3 — wallet eligibility source and authenticated profile API contract.
+- **Owner provider:** Codex.
+- **Status:** Complete. Static checks, independent tester, reviewer, security review, and final judge PASS. Browser interaction remains unverified.
+- **Acceptance:** Random Call affordability and local preview spending use the displayed sample balance; show a /wallet CTA only when sample balance is below the minimum eligible rate; retain server-side verified/online/adult profile checks.
+- **Done:** Candidate API no longer compares rates with the separate server wallet; frontend filters returned profiles using the current demo-store balance; popup copy identifies sample coins.
+- **Done:** Closed the related Active Girls eligibility gap by requiring `is_verified` again in like and photo endpoints.
+- **Pending:** Browser interaction and automated test suites were not run; tests were not requested.
+- **Next action:** None for implementation.
+
+# Conditional Random Call purchase CTA (2026-11-15)
+
+- **Goal:** Offer a wallet purchase action when verified online profiles exist but all cost more than the viewer's current coin balance.
+- **Risk level:** 3 — authenticated wallet eligibility API contract and purchase navigation.
+- **Owner provider:** Codex.
+- **Status:** Implemented; static checks, independent reviewer, security, tester, and final judge PASS. Browser interaction remains unverified.
+- **Acceptance:** Backend reports the minimum rate among otherwise eligible profiles; show a /wallet CTA only when the wallet is below that rate; show no purchase CTA if no eligible profiles exist for other reasons or if the balance is sufficient.
+- **Done:** Added minimum-rate metadata, distinct no-profile messaging, and a responsive Buy coins link that closes the popup and navigates to /wallet only for insufficient balance.
+- **Pending:** Browser interaction was not run; automated test suites were not requested.
+- **Next action:** None for implementation.
+
 # Dynamic eligible profiles for Random Call (2026-11-15)
 
 - **Goal:** Replace fixture profiles in the shuffle carousel with API profiles that are verified, online, and affordable from the signed-in user's wallet.

@@ -9,12 +9,16 @@ export type HomeProfile = {
 export type ActiveGirl = {
   profile_key: string; name: string; age: number; photo: string | null;
   online: true; verified: boolean; liked: boolean;
+  video_call_enabled: boolean; audio_call_enabled: boolean; chat_enabled: boolean;
+  coins_per_minute_video: number; coins_per_minute_audio: number; coins_per_minute_chat: number;
 };
 export type ActiveGirlsResponse = { data: ActiveGirl[]; online_count: number };
 export type RandomCallProfile = {
-  profile_key: string; name: string; age: number; photo: string; coins_per_minute: number;
+  profile_key: string; name: string; age: number; photo: string; coins_per_minute_video: number;
 };
-export type RandomCallProfilesResponse = { data: RandomCallProfile[]; wallet_coins: number };
+export type RandomCallProfilesResponse = {
+  data: RandomCallProfile[]; minimum_coins_per_minute_video: number | null;
+};
 export type HomeProfileDetail = { data: HomeProfile; liked: boolean; interest_sent: boolean };
 export type HomeStory = {
   id: number; user_id: number; author: HomeProfile; caption: string | null;
