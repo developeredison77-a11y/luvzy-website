@@ -32,3 +32,33 @@
   .luvzy-guidelines .glance-card{min-height:0}
   .luvzy-guidelines .glance-card p{align-self:start}
 }
+
+
+/* ==== l10n Package R: RTL + non-Latin script safety (additive; English lang="en" dir="ltr" is never matched) ====
+   Everything below is scoped with :where(html:not(:lang(en))) / :where([dir="rtl"]) so specificity equals the original rule
+   (zero extra weight) and cascade order is kept by emitting the overrides in source order at the end of this file.
+   Prefer logical properties (margin-inline-start, inset-inline-end, text-align:start) in new CSS. ==== */
+
+/* Non-Latin scripts: system fonts only fake weights above 700, so cap them. */
+:where(html:not(:lang(en))) .luvzy-guidelines .join,:where(html:not(:lang(en))) .luvzy-guidelines .primary-cta,:where(html:not(:lang(en))) .luvzy-guidelines .eyebrow,:where(html:not(:lang(en))) .luvzy-guidelines .hero h1,:where(html:not(:lang(en))) .luvzy-guidelines .toc h2,:where(html:not(:lang(en))) .luvzy-guidelines .section-label,:where(html:not(:lang(en))) .luvzy-guidelines .data-table th,:where(html:not(:lang(en))) .luvzy-guidelines .standard-heading,:where(html:not(:lang(en))) .luvzy-guidelines .critical-link,:where(html:not(:lang(en))) .luvzy-guidelines .step-no{font-weight:700}
+
+/* Tall scripts (Indic, Arabic): tight heading/button line-heights clip stacked marks. */
+:where(html:not(:lang(en))) .luvzy-guidelines .hero h1,:where(html:not(:lang(en))) .luvzy-guidelines .policy-card h2{line-height:var(--l10n-tight-lh,1.35)}
+
+/* Urdu / Sindhi / Kashmiri (Nastaliq/Naskh) need extra leading everywhere. */
+:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-guidelines .glance p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-guidelines .toc a,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-guidelines .data-table th,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-guidelines .data-table td,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-guidelines .contact-panel p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-guidelines .critical-panel p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-guidelines .report-step p{line-height:var(--l10n-arabic-lh,1.85)}
+
+/* Longer translations: let single-line labels and buttons wrap instead of overflowing. */
+:where(html:not(:lang(en))) .luvzy-guidelines .critical-link{white-space:normal}
+
+/* RTL mirror of the physical left/right declarations in this file (8 rules, source order). */
+:where([dir="rtl"]) .luvzy-guidelines .brand img{object-position:right center}
+:where([dir="rtl"]) .luvzy-guidelines .policy-card ul{padding:0 21px 0 0}
+:where([dir="rtl"]) .luvzy-guidelines .policy-card li{padding-left:0;padding-right:3px}
+:where([dir="rtl"]) .luvzy-guidelines .policy-note{border-left:0;border-right:3px solid #bc75f0;border-radius:10px 0 0 10px}
+:where([dir="rtl"]) .luvzy-guidelines .data-table{text-align:right}
+@media (max-width:760px){
+:where([dir="rtl"]) .luvzy-guidelines .mobile-menu-panel{right:auto;left:0}
+}
+:where([dir="rtl"]) .luvzy-guidelines .hero:before{right:auto;left:-170px}
+:where([dir="rtl"]) .luvzy-guidelines .standard-card ul{padding-left:0;padding-right:21px}

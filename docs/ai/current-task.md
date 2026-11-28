@@ -1,3 +1,158 @@
+## 2026-11-26 — Localization continuation
+
+- Reused the existing backend-managed locale store and picker; backend now exposes 13 requested languages. Number and INR formatting follows the selected locale while preserving English presentation. Localization tests and TypeScript pass; browser showed 13 options and Urdu RTL. Translation content remains unpublished and incomplete. Cross-project checkpoint: `../../luvzy-backend/docs/ai/localization-progress.md`.
+
+# Current task — Full-screen premium call interface — 2026-11-23
+
+- **Provider:** Claude Code. **Risk level:** 2 (UI). Full record: `luvzy-backend/docs/ai/current-task.md` + `verification.md` (same date).
+- **Website changes:** `src/app/CallScreen.tsx` (new: ActiveCallScreen, IncomingCallScreen, draggable LocalPreview, focus/scroll hooks), `src/app/call-screen.css` (new, `nc-callscreen*`), `App.tsx` (ActiveCallDialog / IncomingCallWatcher render delegate), `callSession.ts` (`speakerOff`/`toggleSpeaker` only — remote volume), `useDialogAccessibility.ts` (keeps focus a dialog placed inside itself), `tests/calls.test.tsx` (+8).
+- **Decisions:** no close-X (accidental hang-up); ring screen focuses itself (Space/Enter cannot decline/accept); browser fullscreen only on click; avatar stays until the first remote frame (no black screen); toast lift via `body.nc-callscreen-open` (no `:has()` dependency).
+- **Status:** DONE, not committed. tsc OK, eslint 1 known warning, vitest 382 + 5 known unrelated failures, build OK; live real-Agora web↔web flows verified.
+
+# Current task — Laravel Reverb real-time linking — 2026-11-20
+
+- **Provider:** Codex. **Risk level:** 3 — authenticated chat, calls, wallets, and private member data.
+- **Goal:** Connect member pages to Reverb for no-reload resource refreshes and link local credentials.
+- **Status:** Implemented; authenticated private channels and notification live updates browser-verified. Story upload/comment refresh wiring is present, including refreshing an open comment/reply thread. Story-specific live mutation is not verified because the available DB account fails story-feed eligibility (missing city).
+- **Done:** Lazy Echo/Pusher loading; per-user and own-audience private channels; CSRF bootstrap and credentialed channel auth; resource refresh listeners; disconnected REST fallbacks for chat and incoming calls. Fixed audience subscription to use the member's own role. Story viewer refreshes open comments and expanded replies on story events.
+- **Verification:** Authenticated browser got 200 and `subscription_succeeded` for both private channels. A real queued notification event updated Notifications and unread badge 0→1; cleanup restored 1→0. Build passes with existing Agora chunk warning; scoped ESLint has one existing App hook warning. Browser story feed request was 403 because available DB profile has no city, so upload/comment end-to-end remains unverified.
+- **Limit:** Earlier 401 came from an isolated unauthenticated browser context, not the live login. No independent Level 3 reviewer/tester/judge agent tool. Production WebSocket and worker deployment not performed.
+- **Next:** Configure production Reverb endpoint/credentials and supervised Reverb plus queue worker.
+
+# Current task — Hide Earnings from boy accounts — 2026-11-20
+
+- **Provider:** Codex. **Risk level:** 3 — role-based access to financial UI.
+- **Goal:** Remove Earnings navigation for boy profiles and prevent direct access to `/earnings`; retain girl/eligible-host access.
+- **Status:** Implemented and browser-verified; production build and scoped lint pass.
+- **Scope:** Header navigation, all-sections menu, mobile bottom navigation, and direct route guard. Preserve all existing shared dirty work.
+- **Verification:** `pnpm run build`, scoped ESLint, and diff checks pass. Focused Playwright passes boy navigation/direct-route denial and both existing girl earnings flows. Boy direct navigation makes no earnings API calls.
+- **Limit:** No separate reviewer/security/judge agent tool is available in this session. Existing backend host-only API authorization remains the security boundary.
+- **Next:** None.
+
+# Current task — Home hero skeleton parity — 2026-11-20
+
+- **Provider:** Codex. **Risk level:** 2 — responsive Home loading UI.
+- **Goal:** Show a content-matched skeleton for the Home hero while its required APIs are pending, then remove it immediately when those requests settle. No artificial delay or minimum display time.
+- **Status:** Implemented; production build, scoped ESLint, and focused Playwright browser verification pass.
+- **Changes:** The hero skeleton uses the same greeting, description, CTA labels, portrait-card layout, activity panel, and responsive grid. Hero visibility derives from active-profile, favorites, and chat request state. The skeleton announces loading accessibly and respects reduced-motion preferences.
+- **Verification:** A delayed mocked API browser run confirmed skeleton visibility while requests were pending, removal after resolution, restored greeting, and matching hero section bounds. Build and ESLint pass; details are in `verification.md`.
+- **Next:** None. Preserve existing shared dirty work.
+
+# Current task — Home skeleton layout parity — 2026-11-20
+
+- **Provider:** Codex. **Risk level:** 1 — Home loading presentation.
+- **Goal:** Make Home skeleton cards match the content shape, count, and dimensions shown after data loads.
+- **Status:** Corrected and manually verified in Chromium with delayed mocked API responses.
+- **Changes:** Active profile placeholders reduced from five to three and simplified to the loaded name/verification row. Story placeholders reduced from six to three and include the user's create-story slot. Active skeleton card width/height now match the loaded carousel across desktop and mobile breakpoints.
+- **Verification:** Chromium at 1280px measured 3 active cards, 3 story slots, and 3 favorites in both states. Skeleton and loaded box sizes matched exactly: active 232×260px, story 150×129.9px, favorite 624.2×332px. No Home search input exists in either state. Production build and ESLint pass.
+- **Limit:** SUPERSEDED 2026-11-20 by Codex: the focused Home skeleton E2E was rerun after the aspect-ratio correction and passed, including active/story/favorites skeleton cleanup and dimensions.
+
+# Current task — Content-matched directory skeletons — 2026-11-20
+
+- **Provider:** Codex. **Risk level:** 1 — frontend loading presentation.
+- **Goal:** Make loading placeholders reflect the actual content and controls on Explore, Favorites/Matches, and Likes, including scroll-loaded pages.
+- **Status:** Implemented and verified in Chromium with delayed mocked API responses.
+- **Changes:** Explore and Matches now show only their real filter controls in the skeleton; all directory skeletons represent the 24-item request size. Likes now has title, search, and profile-card skeletons. Scroll pagination shows matching card placeholders while the next page loads.
+- **Verification:** Website production build and scoped ESLint pass. Chromium confirms all three pages show 24 placeholders then replace them with 24 results; Explore scroll loading shows 24 placeholders beside existing cards and replaces them with the next result. At 390px all layouts have no horizontal overflow and Likes skeleton card size matches loaded cards.
+- **Next:** None. Preserve all previously dirty work.
+
+# Current task — Live Explore, Favorites, and Likes verification — 2026-11-20
+
+- **Provider:** Codex. **Risk level:** 3 — authenticated profile discovery and private profile data.
+- **Goal:** Verify initial results and filters for both account types on Explore, Matches/Favorites, and Likes; keep queries paginated and lazy-loaded.
+- **Status:** Implemented and browser-verified against the local live database. Existing broad dirty work remains preserved.
+- **Changes:** All three directories use server-side search with 24-item requests. Explore loads later pages through its bottom `IntersectionObserver`; Matches and Likes expose search only and use the same scroll pagination. Removed City as an Explore eligibility requirement and stopped calculating unused City/Interest facets. Boy profiles with unspecified birth dates follow existing adult-consent discovery policy; cards no longer display a fabricated age. Empty API error messages now render a clear load failure.
+- **Live verification:** Signed in to one active, verified account of each profile type. Boy account: Explore 10 profiles, Matches 4, Likes 4. Girl account: Explore 2 profiles, Matches 2, Likes 2. Server-side search narrowed each tested directory to 1 result. Explore age and availability filters returned 200 for both account types; City/Interest controls are absent. Profile detail opened from Explore also returned 200.
+- **Pagination:** Live results are below 24 per page, so live data did not exercise page 2. Chromium Playwright scroll regression passed 3 tests using 49 mocked results; it loaded 24 → 48 → 49.
+- **Checks:** Website production build PASS (existing large Agora chunk advisory); focused Playwright PASS (3 tests); backend discovery/favorites tests PASS (5 tests, 84 assertions); local indexes and favorite-query `EXPLAIN` inspected.
+- **Limit:** Local data has no city values and boy profiles have unknown age; specific age ranges correctly exclude unknown-age profiles. The local favorites plan uses the composite interaction index and sorts a small candidate set; production-scale load and an independent level-3 reviewer/judge were not available.
+- **Next:** None for implementation.
+
+# Current task — Explore filters and scroll-based profile loading — 2026-11-20
+
+- **Provider:** Codex. **Risk level:** 2 — authenticated profile discovery UI and pagination.
+- **Goal:** Remove City and Interest controls from Explore; keep search/age/availability and load additional profiles as the member scrolls.
+- **Status:** Done; production build and Explore browser suite pass.
+- **Changes:** Explore initially requests 24 profiles, then fetches 24 more when its bottom sentinel approaches the viewport. Matches keeps its City/Interest filters and button-based local load more. Explore City/Interest dropdowns removed.
+- **Acceptance:** No City/Interest selectors on Explore; Search, age, and video/audio/chat availability work; first batch is 24 and later results load during scrolling without a button.
+- **Verified:** Explore browser suite passes 3/3, including scroll-loading all 101 mocked results across five API pages; production build passes.
+- **Known check:** The unrelated `tests/app.test.tsx` run produced 11 passes and 4 timeouts while build and browser workers ran concurrently. It does not exercise Explore.
+- **Next:** None. No live authenticated production API test was run; browser flows use mocked API responses.
+
+# Takeover — Codex — 2026-11-18T09:40Z
+
+- `resume --last` returned no Token Optimizer checkpoint. Repository records identify “Stories empty state visual match” as the latest task.
+- Cross-checked the Stories Home JSX and scoped CSS against that record. The broader working tree contains accumulated changes across earlier workstreams; preserved them.
+- `git diff --check` passes. Automated/browser visual checks remain unrun. Next action: reload Home to inspect the state; investigate the Stories API failure separately if it persists.
+
+# Current task — Dynamic Earnings page — 2026-11-17
+
+- **Risk level:** 3 — authenticated financial data and withdrawal requests.
+- **Goal:** Connect the existing Earnings layout to the current host earnings APIs without redesigning or affecting other sections.
+- **Scope:** `EarningsPage`, its API client contracts, same-style styling for its new text inputs, and focused browser coverage. Preserve unrelated shared dirty work.
+- **Backend limits:** Balance, withdrawal eligibility/history, payout-account state, and manual-review requests are live. Statistics and chart values currently return `null`/unavailable until finalized commission data exists; render unavailable values, never samples or derived estimates.
+- **Status:** Implementation complete; build, focused backend tests, and mocked browser flows pass. Independent level-3 tester/judge is unavailable in this session.
+- **Next:** Independent review before calling the level-3 completion gate fully satisfied.
+
+# Current task — Dynamic Explore page, preserve design — 2026-11-17
+
+- **Risk level:** 3 — authenticated profile discovery and private profile photos.
+- **Goal:** Replace Explore fixture data with server data while preserving existing markup, styling, and interactions.
+- **Eligibility:** Return active, verified adult users of the opposite profile type; girl viewers see boys and boy viewers see girls. Enforce eligibility in API and photo/detail access.
+- **Filters:** Keep name/city/interest search, age and availability filters, clear filters, dynamic filter options, and load-more pagination functional.
+- **Preserve:** Existing broad dirty website/backend work. Do not redesign or reformat unrelated files.
+- **Status:** Implemented and verified. Explore uses the authenticated API and keeps the existing page layout/classes/styles; Matches remains on its prior behavior.
+- **Implemented:** API filters active, verified adult counterpart profiles, excludes blocked profiles and paid hosts without an active plan, provides city/interest choices and pagination, and protects profile detail/photo access. UI sends existing search/filter state, cancels stale requests, loads more server results, and opens the API-backed profile detail.
+- **Verification:** Website production build, focused backend suite (16 tests), and Explore Playwright journeys (2 tests) pass. ESLint reports existing unrelated findings in `App.tsx`; Pint reports formatting findings across already-dirty shared backend files. No independent tester/judge tool is available in this session.
+- **Next:** None for implementation. Preserve all pre-existing shared dirty changes.
+
+# Current task — Dynamic Chat & Host Plan message limits — 2026-11-17
+
+- **Recovery:** Taken over by Codex at 2026-11-17T11:10:50Z. No matching Token Optimizer checkpoint was found. Repo records and verification identify Dynamic Chat as the latest task. The recorded handoff predates current edits to `src/app/App.tsx`, `src/app/chats.css`, and `src/services/customerApi.ts`; read these as unverified post-handoff work. Other shared dirty changes are preserved.
+- **Risk level:** 3 — private conversations, authenticated APIs, package limits, and wallet debits.
+- **Owner:** Codex.
+- **Audit:** Chat page still uses local demoStore and fixture conversations; backend has no chat tables/routes. Active Host Plans already configure `chat_message_limit` and `chat_coins_per_package`; wallet ledger is available. No member coin top-up/payment API or real call signaling exists.
+- **Design:** One conversation per boy/girl pair. First conversation snapshots one included allowance from the receiving girl's active assigned Host Plan. Each successful boy-to-girl text consumes one; girl replies are unlimited. Extension purchases use the plan active at purchase time and grant its configured message count/price. Existing grants and usage remain unchanged after plan changes.
+- **Limits:** Keep real top-up and live call initiation unavailable rather than simulate payments/calls. Reuse current call confirmation UI with server plan prices and explicit unavailable initiation state.
+- **Status:** Chat UI is connected to authenticated REST endpoints; latest production build and targeted chat journey pass. Full Vitest has four unrelated Home/profile/logout failures. Mocked browser checks confirm send, 4-second incoming polling, disabled live call initiation, and no horizontal overflow at 375/768/1440 px.
+- **Implemented:** Fixture/local message storage removed; server conversation search/filter/pagination, message history/older pages, read/unread receipts, 4-second active polling and hidden-tab pause, server allowance warnings, confirmed extension purchase, and existing audio/video confirmation modal using backend rate/balance.
+- **Limits:** No real wallet top-up API or call signaling exists; top-up CTA remains unavailable and chat calls cannot start. No live authenticated backend browser flow or separate tester/judge run. Preserve broad shared dirty work.
+- **Next:** After applying backend migration in staging, verify two real accounts against the same API and configure coin top-up before exposing insufficient-balance conversion.
+
+# Current task — Featured Spotlight replacement — 2026-11-17
+
+- **Risk level:** 3 — member purchase flow and wallet transactions are backed by the Laravel service.
+- **Status:** Responsive Spotlight page and homepage integration implemented. Website production build, mocked browser booking flow, and Home Playwright responsive check pass.
+- **Limits:** No live authenticated API run or real top-up integration; frontend Vitest has 4 failures recorded in verification. Backend checkout and deployment validation are documented in the sibling repository.
+- **Next:** Preserve shared uncommitted work. Verify against staging APIs after backend migration and real coin top-up dependency are available.
+
+# Viewer-specific active profiles on Home — 2026-11-17
+
+- **Goal:** Show active boys to girl accounts and keep active girls for boy accounts on Home.
+- **Risk level:** 3 — authenticated profile discovery, photo access, and likes.
+- **Owner provider:** Codex.
+- **Status:** Implemented. TypeScript, ESLint (one existing warning), Vite build, PHP syntax/Pint, route registration, and diff checks pass. Automated tests and authenticated browser behavior were not run.
+- **Compatibility:** Backend derives counterpart type from the authenticated viewer; legacy `/active-girls` endpoints remain aliases. Boy viewers still receive the same active girls and eligibility rules.
+- **Next action:** Refresh Home while signed in as a girl and confirm active boys appear.
+
+# Account switch profile image refresh — 2026-11-17
+
+- **Goal:** Show the signed-in account’s own profile image after switching accounts; never reuse the previous account’s persisted photo.
+- **Risk level:** 3 — account identity and private profile image access.
+- **Owner provider:** Codex.
+- **Status:** Implemented across website and backend. TypeScript, ESLint (one pre-existing hook warning), Vite build, PHP syntax, and diff checks pass. Authenticated account-switch browser behavior remains unverified; automated tests were not requested.
+- **Root cause:** Zustand `signIn` merged a partial new profile with the previous persisted profile, leaving the previous `photo`; auth payload omitted the current user’s photo URL.
+- **Next action:** Refresh the website, then sign in to the other account to confirm its photo loads.
+
+# Dynamic Home featured profile — 2026-11-17
+
+- **Goal:** Replace the Home Featured profile fixture with the active, verified adult user selected by `is_featured` in the admin.
+- **Risk level:** 3 — authenticated member profile API and private image access.
+- **Owner provider:** Codex.
+- **Acceptance:** Backend returns safe profile display fields for the selected featured account; profile photo stays behind authenticated API access; Home renders the response and handles no eligible selection; existing local work remains intact.
+- **Status:** Implemented. TypeScript, lint, build, backend syntax/Pint, route registration, unauthenticated access checks, and diff whitespace checks pass. Authenticated UI/API behavior remains unverified because no authenticated session was exercised; automated tests were not requested.
+- **Next action:** None for implementation; verify with an authenticated account to confirm the selected featured member renders.
+
 # Active Girls load failure screenshot follow-up (2026-11-16)
 
 - **Goal:** Explain and resolve the Active Girls generic load error shown in the latest screenshot.
@@ -911,3 +1066,142 @@ None.
 - **Update:** After an API-backed implementation passed frontend checks, `src/app/App.tsx` changed again at 2026-11-15 13:02 local time. Current source renders only the hero. No Git metadata is available to identify the editor or diff; edits are preserved pending user direction. A separate reviewer confirmed the sections are currently missing.
 - **Next action:** User is choosing between restoring prior static sample data and keeping the sections API-backed, consistent with the original requirement.
 
+## Active Girls call confirmation dialogs (2026-11-16)
+
+- **Goal:** Open the existing call confirmation dialog when an enabled Active Girls video or audio option is selected.
+- **Risk level:** 2 — connect backend capability data to existing React call flow.
+- **Owner provider:** Codex.
+- **Status:** Implemented and verified with mocked API data.
+- **Acceptance:** Video and audio controls open the matching profile and mode in the existing confirmation dialog; rates use that mode's backend value; disabled modes remain unavailable; call records retain backend profile identity details.
+- **Done:** Reused `CallButton`, preserved sample-call behavior, and stored optional profile snapshots for records without static catalog IDs.
+- **Verified:** TypeScript, lint, build, diff check, and browser clicks for video/audio modal titles passed. Browser used mocked auth and Active Girls API responses.
+- **Pending:** Authenticated live backend behavior not verified; no credentials were used.
+- **Next action:** None.
+
+## Paid host pricing disclosure — 2026-11-16
+
+- **Goal:** Clearly mark designated paid community hosts and display plan-based chat package and audio/video rates in Active Girls.
+- **Status:** Implemented; type checks and production build pass.
+- **Done:** ActiveGirls API type supports `is_paid_host`, package price and message count. Cards show the “Paid community host” badge and visible plan prices; paid chat package uses its package price while retaining the old per-minute field for legacy responses.
+- **Pending:** Live authenticated API/browser flow and host plan selection UI are not in this website; host selection endpoints are in the backend and the Flutter app remains a demo without connected backend authentication.
+- **Next action:** Wire host-side plan selection after the mobile app adopts authenticated API sessions.
+
+
+## Active Boys verification and missing-age name formatting — 2026-11-17
+
+- **Goal:** Exclude unverified profiles and avoid a trailing comma when age is unavailable.
+- **Status:** Frontend type now allows nullable active-profile age; card and accessible name omit the age suffix when absent. Backend filters results to verified users.
+- **Verification:** `npm run build` and targeted diff check pass. Build reports the existing large-chunk warning.
+
+## Active Boys Interest toggle and call controls — 2026-11-17
+
+- **Goal:** For girls browsing Active Boys, replace video/audio actions with a reversible Interest button and keep chat.
+- **Status:** Implemented with API-backed persisted interest state. Cards show `Interest` or `Interested`; the button can withdraw the interest. Video/audio controls are omitted only for Active Boys.
+- **Verification:** `npm run build` and targeted diff check pass; UI interaction was not exercised in an authenticated browser.
+
+## Responsive full-width Active Boys Interest button — 2026-11-17
+
+- **Goal:** Let the Interest button fill the card action row beside chat and adapt its horizontal padding to card width.
+- **Status:** Implemented with flexible sizing and container-relative padding.
+- **Verification:** `npm run build` and targeted `git diff --check` pass; existing large-chunk warning remains.
+
+## Active Boys missing profile images — 2026-11-17
+
+- **Goal:** Avoid blank Active Boys cards when an account has no uploaded photo.
+- **Finding:** Local DB has two active verified boy profiles and both have null `profile_image_path`.
+- **Status:** Cards now use a stable role-specific local sample photo when the API photo is absent; uploaded photos remain preferred.
+- **Verification:** `npm run build` and targeted diff check pass; authenticated browser image rendering not exercised.
+
+## Hide Random Video Calls for girl profiles — 2026-11-17
+
+- **Goal:** Show the Home Random Video Calls section only to boy profiles.
+- **Status:** Implemented with a `profile.role === 'boy'` render condition.
+- **Verification:** `npm run build` and targeted diff check pass; existing large-chunk warning remains.
+
+
+## Girl Active Boys Interest and dynamic Home favorites — 2026-11-17
+
+- **Goal:** Make the Interest action on Active Boys use the same persisted favorite as the heart, remove the duplicate heart for girls, and populate Home favorites dynamically from the backend.
+- **Risk level:** 3 — persisted profile interactions and authenticated profile data.
+- **Owner provider:** Codex.
+- **Status:** Implementation and build checks pass. Final independent judge returned NEEDS-FIX only because tests and authenticated browser behavior were not run; no feature-code defect was found. Preserve this as a verification follow-up.
+- **Implemented:** Interest now toggles the existing favorite and refreshes Home; the separate Active Boys heart is hidden. Home displays every favorite from `GET /home/favorites` with opaque keys and backend photo URLs; the list has no link to the demo-backed Matches page.
+- **Next action:** Run relevant tests and authenticated browser flow when resuming this feature.
+
+## Replace Featured Profile with Featured Spotlight — 2026-11-17
+
+- **Goal:** Replace the legacy Home Featured Profile with actual Spotlight booking data and add a responsive member booking page integrated with the backend.
+- **Risk level:** 3 — wallet transactions, booking dates, identity, authenticated APIs, and profile visibility.
+- **Owner provider:** Codex.
+- **Status:** Implemented. The Spotlight page and Home API integration compile; member booking was exercised in a mocked browser flow at 390px, 768px, and 1440px. Frontend unit suite retains unrelated stale Home/logout failures documented in `verification.md`.
+- **Worktree:** Preserve all existing uncommitted work, including backend/admin, website, and previous feature changes.
+- **Implemented:** Added `/featured-spotlight`, real settings/availability/quote/booking/history API calls, retry-stable idempotency, price/coin summary, disabled-visibility state, booking history, and personalized Home Spotlight states. Home Favorites activity now points to an explicit section target that exists during loading and empty states.
+- **Known dependency:** The website has no real coin top-up flow; insufficient balance is shown with required/current/missing amounts and no demo purchase action.
+- **Next action:** Re-run the complete Playwright suite against updated app states when its stale Home expectations are reconciled; verify the live authenticated integration after backend deployment.
+
+
+# Dynamic Stories module — 2026-11-17
+
+- **Risk level:** 3 — member content, uploads, admin moderation, and privacy.
+- **Status:** Current frontend integration and backend-linked UI implemented. Production build passes. Full browser end-to-end remains unverified because running API routes return 404; the related issue and test failures are recorded in `verification.md`.
+- **Implemented:** Existing Stories design retained; feed filters, grouped stories, own submissions, image/video upload with progress, viewer timing, reactions, comments/replies, report, follow/block, delete, and pending moderation states now use API data.
+- **Verification:** `npm run build` passes. Full Vitest: 23 passed / 4 failed on existing Home/profile/logout expectations. Responsive Stories section dimensions measured at 375/768/1440 without overflow; API errors prevent dynamic content and viewer workflow validation.
+- **Next:** Resolve backend runtime 404 and repeat authenticated Stories/admin UI journeys; get independent Level 3 tester/judge review.
+
+## Dynamic Likes and Matches — 2026-11-17
+
+- **Goal:** Populate `/likes` and `/matches` from authenticated verified opposite-role profiles while preserving their layouts and working search/filter/card actions.
+- **Risk level:** 3 — private relationship data, profile eligibility, and navigation to chat/profile APIs.
+- **Owner provider:** Codex.
+- **Status:** Implemented. Frontend build, targeted API feature tests, and mocked browser flow pass.
+- **Implemented:** Added `favorites_only` and bounded `per_page` filters to Explore; Matches and Likes read backend favorites through the existing Explore eligibility and profile payload. Likes fetches every result page. Both open API-backed profile details. Raw IDs remain confined to the existing authenticated Explore contract; the opaque favorites feed is unchanged.
+- **Pending:** Live authenticated UI/API behavior and independent Level 3 tester/judge review.
+- **Next action:** None.
+
+## Remove Video Lounge page — 2026-11-17
+
+- **Goal:** Remove `/lounge` and every Lounge-specific route, navigation, UI, styling, and documentation reference.
+- **Risk level:** 2 — page/route removal in a shared dirty worktree.
+- **Owner provider:** Codex.
+- **Status:** Complete. Removed route, nav entry, page component, page-only CSS, Starter-plan mention, and stale parity documentation references. Shared call previews and profile components remain used by other pages.
+- **Verification:** `npm run build`, repository search for Lounge references, and scoped `git diff --check` pass. Existing bundle-size advisory remains.
+
+## Stories empty state visual match — 2026-11-18
+
+- **Risk level:** 1 — local UI presentation and copy.
+- **Goal:** Match the Home Stories empty/error presentation to `Neon Purple Stories Empty State.png` while preserving truthful load errors and existing actions.
+- **Implemented:** Reused the existing illustrated purple empty-state shell for the screenshot's failed-load state. `Create Your Story` is the primary CTA; retry remains secondary. Error copy continues to say stories failed to load.
+- **Status:** Scoped implementation complete. `git diff --check` passed. Automated and browser visual checks were not run.
+- **Next:** Reload Home to view the updated state; investigate the API load failure separately if it persists.
+
+# Current task — Realtime unread chat navigation badge — 2026-11-20
+
+- **Provider:** Codex. **Risk level:** 3 — private chat state.
+- **Goal:** Show unread chat count on desktop/mobile navigation and update it without reload.
+- **Status:** Implemented; focused UI checks and browser verification pass.
+- **Done:** App shell fetches a small authenticated unread total, refreshes on chat Reverb events, and polls only when disconnected. Header, mobile nav, and Home activity use the shared total.
+- **Verified:** Focused Vitest, scoped ESLint (0 errors; 1 existing hook warning), TypeScript, and build pass. Browser live API returned 200/count 0. A real private chat page-update event caused two API refreshes without navigation; a stubbed event changed both badges 2→5. Mobile nav visible at 390px.
+- **Limit:** No actual message row was created for end-to-end message delivery; live account had no unread messages. No independent Level 3 tester/judge available.
+- **Next:** None locally. Preserve all existing uncommitted work; no commit/deploy.
+
+# Current task — Realtime Home active-user presence and admin updates — 2026-11-20
+
+- **Provider:** Codex. **Risk level:** 3 — profile visibility and private member data.
+- **Goal:** Keep Home’s active-user list current after user online/offline and admin user changes, without reload.
+- **Finding:** Home already listens to presence/profile resource events. Member presence API writes emit these events; admin user mutations do not.
+- **Status:** Tracing complete; implementation in progress.
+
+# Current task — Realtime Home active-user presence and admin updates — 2026-11-20
+
+- **Provider:** Codex. **Risk level:** 3 — profile visibility.
+- **Status:** Implemented and browser-verified with a controlled API response.
+- Home active profiles refetch on presence/profile/home events via a fresh abortable request; cards remain visible while fetching. A 15-second fallback runs only while Reverb is disconnected.
+- A real private Reverb `presence`/`home` event caused the authenticated browser `/home` page to issue an active-profiles GET (200) without navigation. Controlled responses added and removed a profile without skeleton flash. Focused Vitest, TypeScript, scoped ESLint and build pass.
+- Live presence toggle attempt received 403 because the logged-in local profile is not discoverable; UI reverted and no data changed. Actual presence mutation on eligible live account remains unverified.
+# Current task — Coin package storefront and demo checkout — 2026-11-20
+
+- **Provider:** Codex. **Risk level:** 3 — purchase flow, wallet credits, and frontend state.
+- **Goal:** Replace the membership preview with a dynamic coin package destination and demo purchase flow.
+- **Status:** Implemented. Focused tests, typecheck, build, and controlled Chromium UI verification pass. Independent Level 3 tester/judge unavailable.
+- **Done:** Nav now says Coin packages; `/premium` and `/coin-packages` redirect to `/wallet`. Wallet page uses backend package records, labels demo checkout and confirms no charge, sends the purchase request, and reflects server balance. Removed retired membership preview from UI/local state.
+- **Next:** Independent reviewer/judge if available; later configure the real payment provider and disable demo mode for production.

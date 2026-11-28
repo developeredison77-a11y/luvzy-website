@@ -1,0 +1,135 @@
+/* Member profile page (/u/{handle}). Scoped to .nc-member-profile-page so other pages keep their styles. */
+html body:has(.nc-member-profile-page) .wrap{width:min(100% - 48px,1400px)}
+html body .nc-member-profile-page{--mp-panel:linear-gradient(155deg,#241339f2,#120a22f5);--mp-line:#b67cf03d;--mp-line-strong:#c98bff70;--mp-muted:#c9bcdb;display:grid;gap:22px;max-width:1400px;margin-inline:auto!important;padding-bottom:34px}
+.nc-member-profile-page h1,.nc-member-profile-page h2,.nc-member-profile-page p{margin:0}
+
+.nc-member-profile-page .nc-member-profile-back{position:relative;display:inline-flex;align-items:center;gap:10px;justify-self:start;padding:4px 2px;border:0;background:none;color:#fff;font:inherit;font-size:17px;font-weight:700;cursor:pointer}
+.nc-member-profile-page .nc-member-profile-back:after{position:absolute;inset:-8px -6px;content:""}
+.nc-member-profile-page .nc-member-profile-back:hover{color:#f0c4ff}
+
+.nc-member-profile{display:grid;grid-template-columns:minmax(300px,510px) minmax(0,1fr);align-items:start;gap:28px}
+
+/* Photo panel */
+.nc-member-profile-photos{position:relative;overflow:hidden;border:1.5px solid #e88cff99;border-radius:24px;background:#170d27;box-shadow:0 0 0 1px #ffffff0d,0 0 34px #b44dff55,0 24px 60px #0000006b}
+.nc-member-profile-photo{position:relative;aspect-ratio:510/605;background:radial-gradient(ellipse at 50% 30%,#4b2475,#1a0f2c 72%)}
+.nc-member-profile-photo img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 12%}
+.nc-member-profile-initial{display:grid;width:100%;height:100%;place-items:center;color:#f5dcff;font-size:clamp(72px,10vw,120px);font-weight:850}
+.nc-member-profile-counter{position:absolute;top:16px;right:18px;padding:5px 14px;border-radius:999px;background:#1c1328d9;color:#fff;font-size:15px;font-weight:800;backdrop-filter:blur(6px)}
+.nc-member-profile-page .nc-member-profile-nav{position:absolute;top:50%;display:grid;width:46px;height:46px;place-items:center;padding:0;border:1px solid #ffffff3d;border-radius:50%;background:#1c1328c7;color:#fff;transform:translateY(-50%);cursor:pointer;backdrop-filter:blur(6px)}
+.nc-member-profile-page .nc-member-profile-nav:hover{background:#3a1d5ce6}
+.nc-member-profile-nav.is-prev{left:16px}.nc-member-profile-nav.is-next{right:16px}
+.nc-member-profile-thumbs{display:flex;justify-content:center;gap:14px;padding:14px;background:linear-gradient(180deg,#2a1f35,#1b1226)}
+.nc-member-profile-page .nc-member-profile-thumbs button{display:grid;width:78px;height:78px;place-items:center;overflow:hidden;padding:0;border:2px solid #ffffff26;border-radius:12px;background:#2b1a40;color:#f5dcff;font-weight:800;cursor:pointer;opacity:.82}
+.nc-member-profile-page .nc-member-profile-thumbs button.is-active{border-color:#f08cff;box-shadow:0 0 14px #e46bff99;opacity:1}
+.nc-member-profile-thumbs img{width:100%;height:100%;object-fit:cover}
+
+/* Details card */
+.nc-member-profile-card{position:relative;display:grid;gap:0;container:member-profile-card/inline-size;overflow:hidden;padding:28px clamp(20px,3vw,44px) 26px;border:1px solid var(--mp-line-strong);border-radius:26px;background:var(--mp-panel);box-shadow:0 24px 60px #00000052,inset 0 1px 0 #ffffff12}
+.nc-member-profile-card>*{position:relative}
+.nc-member-profile-page .nc-member-profile-card>.nc-member-profile-art{position:absolute;top:10px;right:-10px;width:min(460px,52%);height:auto;filter:drop-shadow(0 0 12px #d35cffaa) drop-shadow(0 0 30px #9333ea77);pointer-events:none}
+.nc-member-profile-pill{display:inline-flex;align-items:center;gap:8px;justify-self:start;padding:7px 15px;border:1px solid #c98bff80;border-radius:999px;background:#3a1d5c99;color:#fff;font-size:15px;font-weight:750}
+.nc-member-profile-title{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-top:16px}
+.nc-member-profile-page .nc-member-profile-title h1{color:#fff;font-size:clamp(32px,3.4vw,46px);font-weight:850;letter-spacing:-.03em;line-height:1.08;overflow-wrap:anywhere}
+.nc-member-profile-status{display:inline-flex;align-items:center;gap:8px;color:var(--mp-muted);font-size:16px;font-weight:650}
+.nc-member-profile-status i{width:12px;height:12px;border-radius:50%;background:#8c80a0}
+.nc-member-profile-status.is-online{color:#35e07c}
+.nc-member-profile-status.is-online i{background:#2bd46e;box-shadow:0 0 10px #2bd46e}
+.nc-member-profile-facts{display:flex;flex-wrap:wrap;align-items:center;gap:10px 0;margin:22px 0 0;padding:0 0 22px;border-bottom:1px solid var(--mp-line);list-style:none}
+.nc-member-profile-facts li{display:inline-flex;align-items:center;gap:12px;padding:2px 32px 2px 8px;color:#fff;font-size:17px;font-weight:600}
+.nc-member-profile-facts li+li{padding-left:32px;border-left:1px solid var(--mp-line-strong)}
+.nc-member-profile-facts svg{flex:none;color:#e7d4ff}
+
+.nc-member-profile-section{display:grid;gap:12px;padding:22px 0;border-bottom:1px solid var(--mp-line)}
+.nc-member-profile-page .nc-member-profile-section h2{display:flex;align-items:center;gap:13px;color:#fff;font-size:22px;font-weight:800}
+.nc-member-profile-section h2 svg{flex:none;color:#e7d4ff}
+.nc-member-profile-section p{color:#ece4f6;font-size:17px;line-height:1.6;overflow-wrap:anywhere}
+.nc-member-profile-page .nc-member-profile-muted{color:var(--mp-muted)}
+.nc-member-profile-interests{display:flex;flex-wrap:wrap;gap:12px;margin:2px 0 0;padding:0;list-style:none}
+.nc-member-profile-interests li{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:0 20px;border:1px solid #b67cf080;border-radius:999px;background:#2a1545b3;color:#fff;font-size:15px;font-weight:650}
+.nc-member-profile-interests svg{color:#e7d4ff}
+
+/* Actions */
+.nc-member-profile-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;padding:28px 0;border-bottom:1px solid var(--mp-line)}
+.nc-member-profile-actions.has-1{grid-template-columns:minmax(0,320px)}
+.nc-member-profile-actions.has-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.nc-member-profile-actions.has-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@container member-profile-card (max-width:760px){.nc-member-profile-actions.has-4{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}
+@container member-profile-card (max-width:560px){.nc-member-profile-actions.has-3{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.nc-member-profile-actions.has-3>:first-child{grid-column:1/-1}}
+@container member-profile-card (max-width:420px){.nc-member-profile-actions[class]{grid-template-columns:minmax(0,1fr);gap:12px}}
+.nc-member-profile-page .nc-member-profile-actions>*{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:62px;margin:0;padding:0 22px;border-radius:999px;font:inherit;font-size:18px;font-weight:800;text-decoration:none;white-space:nowrap;cursor:pointer;transition:filter .15s,background .15s,border-color .15s}
+.nc-member-profile-page .nc-member-profile-interest{border:0;background:linear-gradient(90deg,#f45fd5,#b23cf0 55%,#6a2bf0);color:#fff;box-shadow:0 10px 28px #b13cf04d}
+.nc-member-profile-page .nc-member-profile-interest.is-interested{box-shadow:0 0 0 2px #ffd0f4 inset,0 10px 28px #e04cd466}
+.nc-member-profile-page .nc-member-profile-interest:hover:not(:disabled){filter:brightness(1.08)}
+.nc-member-profile-page .nc-member-profile-outline{border:1.5px solid #c98bff8c;background:#1c0f30b3;color:#fff}
+.nc-member-profile-page .nc-member-profile-outline:hover{border-color:#e7a6ff;background:#2f1752}
+.nc-member-profile-page .nc-member-profile-actions>:disabled{cursor:wait;opacity:.65}
+.nc-member-profile-page .nc-member-profile-actions>:focus-visible,.nc-member-profile-page .nc-member-profile-safety button:focus-visible,.nc-member-profile-page .nc-member-profile-back:focus-visible,.nc-member-profile-page .nc-member-profile-nav:focus-visible,.nc-member-profile-page .nc-member-profile-thumbs button:focus-visible{outline:3px solid #f3b6ff;outline-offset:3px}
+
+.nc-member-profile-safety{display:flex;align-items:center;padding-top:22px}
+.nc-member-profile-page .nc-member-profile-safety button{display:inline-flex;align-items:center;gap:12px;min-height:44px;padding:0 40px 0 8px;border:0;background:none;color:#fff;font:inherit;font-size:17px;font-weight:750;cursor:pointer}
+.nc-member-profile-page .nc-member-profile-safety button+button{padding-left:40px;border-left:1px solid var(--mp-line-strong)}
+.nc-member-profile-page .nc-member-profile-safety button:hover:not(:disabled){color:#f0c4ff}
+.nc-member-profile-page .nc-member-profile-safety button:disabled{cursor:wait;opacity:.6}
+.nc-member-profile-card .form-error{margin-top:12px}
+
+@media (max-width:1100px){
+  .nc-member-profile{grid-template-columns:minmax(260px,400px) minmax(0,1fr);gap:22px}
+  .nc-member-profile-facts li{padding-right:20px}.nc-member-profile-facts li+li{padding-left:20px}
+}
+@media (max-width:860px){
+  html body:has(.nc-member-profile-page) .wrap{width:min(100% - 34px,760px)}
+  .nc-member-profile{grid-template-columns:minmax(0,1fr)}
+  .nc-member-profile-photos{width:min(100%,460px);justify-self:center}
+}
+@media (max-width:520px){
+  .nc-member-profile-card{padding:22px 18px 20px;border-radius:22px}
+  .nc-member-profile-page .nc-member-profile-card>.nc-member-profile-art{width:62%;top:4px;opacity:.75}
+  .nc-member-profile-facts{display:grid;gap:10px}
+  .nc-member-profile-facts li,.nc-member-profile-facts li+li{padding:0;border-left:0;font-size:16px}
+  .nc-member-profile-page .nc-member-profile-section h2{font-size:20px}
+  .nc-member-profile-section p{font-size:16px}
+  .nc-member-profile-interests{gap:9px}
+  .nc-member-profile-interests li{min-height:40px;padding:0 15px;font-size:14px}
+  .nc-member-profile-actions{padding:22px 0}
+  .nc-member-profile-page .nc-member-profile-actions>*{min-height:54px;font-size:17px}
+  .nc-member-profile-page .nc-member-profile-safety button{padding-right:24px}
+  .nc-member-profile-page .nc-member-profile-safety button+button{padding-left:24px}
+}
+@media (prefers-reduced-motion:reduce){.nc-member-profile-page .nc-member-profile-actions>*{transition:none}}
+
+
+/* ==== l10n Package R: RTL + non-Latin script safety (additive; English lang="en" dir="ltr" is never matched) ====
+   Everything below is scoped with :where(html:not(:lang(en))) / :where([dir="rtl"]) so specificity equals the original rule
+   (zero extra weight) and cascade order is kept by emitting the overrides in source order at the end of this file.
+   Prefer logical properties (margin-inline-start, inset-inline-end, text-align:start) in new CSS. ==== */
+
+/* Non-Latin scripts: system fonts only fake weights above 700, so cap them. */
+:where(html:not(:lang(en))) .nc-member-profile-initial,:where(html:not(:lang(en))) .nc-member-profile-counter,:where(html:not(:lang(en))) .nc-member-profile-page .nc-member-profile-thumbs button,:where(html:not(:lang(en))) .nc-member-profile-pill,:where(html:not(:lang(en))) .nc-member-profile-page .nc-member-profile-title h1,:where(html:not(:lang(en))) .nc-member-profile-page .nc-member-profile-section h2,:where(html:not(:lang(en))) .nc-member-profile-page .nc-member-profile-actions>*,:where(html:not(:lang(en))) .nc-member-profile-page .nc-member-profile-safety button{font-weight:700}
+
+/* Tall scripts (Indic, Arabic): tight heading/button line-heights clip stacked marks. */
+:where(html:not(:lang(en))) .nc-member-profile-page .nc-member-profile-title h1{line-height:var(--l10n-tight-lh,1.35)}
+
+/* Urdu / Sindhi / Kashmiri (Nastaliq/Naskh) need extra leading everywhere. */
+:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-member-profile-section p{line-height:var(--l10n-arabic-lh,1.85)}
+
+/* Longer translations: let single-line labels and buttons wrap instead of overflowing. */
+:where(html:not(:lang(en))) .nc-member-profile-page .nc-member-profile-actions>*{white-space:normal}
+
+/* RTL mirror of the physical left/right declarations in this file (13 rules, source order). */
+:where([dir="rtl"]) .nc-member-profile-counter{right:auto;left:18px}
+:where([dir="rtl"]) .nc-member-profile-nav.is-prev{left:auto;right:16px}
+:where([dir="rtl"]) .nc-member-profile-nav.is-next{right:auto;left:16px}
+:where([dir="rtl"]) .nc-member-profile-page .nc-member-profile-card>.nc-member-profile-art{right:auto;left:-10px}
+:where([dir="rtl"]) .nc-member-profile-facts li{padding:2px 8px 2px 32px}
+:where([dir="rtl"]) .nc-member-profile-facts li+li{padding-left:0;padding-right:32px;border-left:0;border-right:1px solid var(--mp-line-strong)}
+:where([dir="rtl"]) .nc-member-profile-page .nc-member-profile-safety button{padding:0 8px 0 40px}
+:where([dir="rtl"]) .nc-member-profile-page .nc-member-profile-safety button+button{padding-left:0;padding-right:40px;border-left:0;border-right:1px solid var(--mp-line-strong)}
+@media (max-width:1100px){
+:where([dir="rtl"]) .nc-member-profile-facts li{padding-right:0;padding-left:20px}
+:where([dir="rtl"]) .nc-member-profile-facts li+li{padding-left:0;padding-right:20px}
+}
+@media (max-width:520px){
+:where([dir="rtl"]) .nc-member-profile-facts li,:where([dir="rtl"]) .nc-member-profile-facts li+li{border-left:0;border-right:0}
+:where([dir="rtl"]) .nc-member-profile-page .nc-member-profile-safety button{padding-right:0;padding-left:24px}
+:where([dir="rtl"]) .nc-member-profile-page .nc-member-profile-safety button+button{padding-left:0;padding-right:24px}
+}

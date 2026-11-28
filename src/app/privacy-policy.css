@@ -6,3 +6,28 @@ body{margin:0}
 .luvzy-policy .policy-review-note{border-color:#e9b775;background:rgba(175,106,44,.1)}
 .luvzy-policy .footer .footer-pending{display:block;margin:0 0 13px;color:#9c90ad;font-size:12px;cursor:default}
 @media(max-width:760px){.luvzy-policy .footer .footer-pending{font-size:12px}.luvzy-policy .hero{padding-bottom:27px}.luvzy-policy .glance-card{padding-bottom:10px}}
+
+
+/* ==== l10n Package R: RTL + non-Latin script safety (additive; English lang="en" dir="ltr" is never matched) ====
+   Everything below is scoped with :where(html:not(:lang(en))) / :where([dir="rtl"]) so specificity equals the original rule
+   (zero extra weight) and cascade order is kept by emitting the overrides in source order at the end of this file.
+   Prefer logical properties (margin-inline-start, inset-inline-end, text-align:start) in new CSS. ==== */
+
+/* Non-Latin scripts: system fonts only fake weights above 700, so cap them. */
+:where(html:not(:lang(en))) .luvzy-policy .join,:where(html:not(:lang(en))) .luvzy-policy .primary-cta,:where(html:not(:lang(en))) .luvzy-policy .eyebrow,:where(html:not(:lang(en))) .luvzy-policy .hero h1,:where(html:not(:lang(en))) .luvzy-policy .toc h2,:where(html:not(:lang(en))) .luvzy-policy .section-label,:where(html:not(:lang(en))) .luvzy-policy .data-table th{font-weight:700}
+
+/* Tall scripts (Indic, Arabic): tight heading/button line-heights clip stacked marks. */
+:where(html:not(:lang(en))) .luvzy-policy .hero h1{line-height:var(--l10n-tight-lh,1.35)}
+
+/* Urdu / Sindhi / Kashmiri (Nastaliq/Naskh) need extra leading everywhere. */
+:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-policy .glance p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-policy .toc a,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-policy .data-table th,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-policy .data-table td,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-policy .contact-panel p{line-height:var(--l10n-arabic-lh,1.85)}
+
+/* RTL mirror of the physical left/right declarations in this file (6 rules, source order). */
+:where([dir="rtl"]) .luvzy-policy .brand img{object-position:right center}
+:where([dir="rtl"]) .luvzy-policy .policy-card ul{padding:0 21px 0 0}
+:where([dir="rtl"]) .luvzy-policy .policy-card li{padding-left:0;padding-right:3px}
+:where([dir="rtl"]) .luvzy-policy .policy-note{border-left:0;border-right:3px solid #bc75f0;border-radius:10px 0 0 10px}
+:where([dir="rtl"]) .luvzy-policy .data-table{text-align:right}
+@media (max-width:760px){
+:where([dir="rtl"]) .luvzy-policy .mobile-menu-panel{right:auto;left:0}
+}

@@ -1,0 +1,176 @@
+/* /contact-us and /contact-us/SR-XXXXXXXX. Loaded before the global stylesheets, so rules are scoped under .nc-contact-page
+   (or .nc-contact-dialog) to win over generic ones like .field, .dialog-card and p. */
+.nc-contact-page{--cu-panel:linear-gradient(155deg,#231338f2,#130b23f5);--cu-line:#b67cf03d;--cu-muted:#c3b5d6;display:grid;gap:20px;max-width:1400px;margin-inline:auto;padding-bottom:28px}
+.nc-contact-page h1,.nc-contact-page h2,.nc-contact-page p{margin:0}
+/* Wider than the default page column, like the mockup (and the other member hub pages). */
+html body:has(.nc-contact-page) .wrap{width:min(1400px,calc(100% - 44px))}
+@media(max-width:740px){html body:has(.nc-contact-page) .wrap{width:calc(100% - 30px)}}
+.nc-contact-page .sr-only,.nc-contact-dialog .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* Header */
+.nc-contact-page .nc-contact-hero{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,460px);align-items:center;gap:20px;min-height:150px;padding:6px 22px 0;background:radial-gradient(ellipse 30% 70% at 78% 45%,#8a2fd94d,transparent 72%)}
+.nc-contact-hero-copy{display:grid;gap:8px}
+.nc-contact-page .nc-contact-hero-copy .eyebrow{color:#d9a3ff;font-size:12px;font-weight:900;letter-spacing:.24em}
+.nc-contact-page .nc-contact-hero-copy h1{color:#fff;font-size:clamp(32px,4vw,44px);font-weight:850;letter-spacing:-.03em;line-height:1.05}
+.nc-contact-page .nc-contact-hero-copy p{color:#e5dcf0;font-size:16px;line-height:1.5}
+.nc-contact-hero-art{position:relative;height:150px}
+.nc-contact-envelope{position:absolute;left:50%;top:8px;width:150px;height:110px;transform:translateX(-50%) rotate(-8deg);filter:drop-shadow(0 0 16px #c45cff) drop-shadow(0 0 40px #9333ea88);animation:nc-contact-float 6s ease-in-out infinite}
+.nc-contact-orbit{position:absolute;left:12%;right:4%;top:28px;height:110px;border:2px solid #e08bff66;border-color:#e08bff88 transparent #e08bff55 transparent;border-radius:50%;transform:rotate(-14deg)}
+@keyframes nc-contact-float{0%,100%{translate:0 0}50%{translate:0 -6px}}
+
+/* Cards */
+.nc-contact-page .nc-contact-card{min-width:0;padding:22px 24px;border:1px solid var(--cu-line);border-radius:20px;background:var(--cu-panel);box-shadow:inset 0 1px 0 #ffffff0f}
+.nc-contact-card-head{display:flex;align-items:flex-start;gap:14px;color:#e9b6ff}
+.nc-contact-card-head>svg{flex:none;margin-top:2px}
+.nc-contact-page .nc-contact-card-head h2{color:#fff;font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.25}
+.nc-contact-page .nc-contact-card-head p{margin-top:4px;color:var(--cu-muted);font-size:13px;line-height:1.5}
+.nc-contact-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.04fr);gap:20px;align-items:stretch}
+
+/* Form */
+.nc-contact-page .nc-contact-form{display:grid;align-content:start;gap:14px}
+.nc-contact-topics{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 0;padding:0;border:0}
+.nc-contact-topic{position:relative;display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:6px 11px;border:1px solid #c98bff4d;border-radius:999px;background:#1d1030cc;color:#e7d6f6;font-size:11.5px;font-weight:700;cursor:pointer;transition:background .2s,border-color .2s}
+.nc-contact-topic input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.nc-contact-topic:hover{border-color:#e1a4ff}
+.nc-contact-topic.is-selected{border-color:#e7a6ff;background:linear-gradient(90deg,#8a2be2,#b145e8);color:#fff;box-shadow:0 6px 18px #8b2be244}
+.nc-contact-topic:has(input:focus-visible){outline:2px solid #f0b8ff;outline-offset:2px}
+.nc-contact-page .nc-contact-note{display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px solid #d38bff6b;border-radius:12px;background:#2a1240b3;color:#f0e2fb;font-size:13px}
+.nc-contact-note svg{flex:none;color:#e9b6ff}
+.nc-contact-page .nc-field>span{color:#f1e6fb;font-size:13px;font-weight:700}
+.nc-contact-page .nc-field>span i{color:#ff8fc4;font-style:normal}
+.nc-contact-page .nc-field input,.nc-contact-page .nc-field textarea{width:100%;padding:11px 14px;border:1px solid #c98bff4d;border-radius:12px;background:#140b24;color:#fff;font:inherit;font-size:14px}
+.nc-contact-page .nc-field textarea{min-height:120px;resize:vertical}
+.nc-contact-page .nc-field input:focus,.nc-contact-page .nc-field textarea:focus{border-color:#d9a3ff;box-shadow:0 0 0 3px #a05cf72e;outline:0}
+.nc-contact-page .nc-field.is-invalid input,.nc-contact-page .nc-field.is-invalid textarea{border-color:#ff8fb0}
+.nc-contact-count{justify-self:start;color:#9991b3;font-size:11px}
+.nc-contact-primary{display:inline-flex;align-items:center;justify-content:center;gap:9px;justify-self:start;min-height:46px;padding:11px 28px;border:1px solid #e8a2ff99;border-radius:14px;background:linear-gradient(90deg,#8a2be2,#b145e8);color:#fff;font:inherit;font-size:15px;font-weight:800;text-decoration:none;cursor:pointer;box-shadow:0 10px 26px #8b2be255;transition:filter .2s,transform .2s}
+.nc-contact-primary:hover:not(:disabled){filter:brightness(1.12);transform:translateY(-1px)}
+.nc-contact-primary:disabled{opacity:.7;cursor:progress}
+.nc-contact-primary:focus-visible,.nc-contact-filters button:focus-visible,.nc-contact-request-list button:focus-visible,.nc-contact-quick-links>*:focus-visible,.nc-contact-back:focus-visible{outline:2px solid #f0b8ff;outline-offset:3px}
+.nc-contact-page .nc-contact-success{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid #22c55e44;border-radius:12px;background:#22c55e1a;color:#c9f5d9;font-size:12px}
+
+/* Requests */
+.nc-contact-page .nc-contact-requests{display:flex;flex-direction:column;gap:14px}
+.nc-contact-requests-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.nc-contact-filters{display:flex;gap:8px;flex-wrap:wrap}
+.nc-contact-filters button{min-height:34px;padding:6px 14px;border:1px solid #c98bff59;border-radius:999px;background:#1d1030cc;color:#ead8f8;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.nc-contact-filters button.is-active{border-color:#e7a6ff;background:linear-gradient(90deg,#9b3cf0,#c05cf2);color:#fff}
+.nc-contact-request-list{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-height:560px;margin:0;padding:0;overflow-y:auto;list-style:none}
+.nc-contact-request-list li{min-width:0}
+.nc-contact-request-list button{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:center;gap:14px;width:100%;padding:14px 16px;border:1px solid #b67cf03d;border-radius:16px;background:#1a0e2dcc;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:border-color .2s,background .2s}
+.nc-contact-request-list button:hover{border-color:#e1a4ff;background:#26133dcc}
+.nc-contact-request-list button.has-unread{border-color:#d58cff99}
+.nc-contact-request-icon{display:grid;place-items:center;width:52px;height:52px;border-radius:14px;background:#3a1d5ccc;color:#e9c2ff}
+.nc-contact-request-body{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0}
+.nc-contact-request-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.nc-contact-request-top strong{min-width:0;overflow:hidden;color:#fff;font-size:15px;text-overflow:ellipsis;white-space:nowrap}
+.nc-contact-request-last{overflow:hidden;color:#cdbfdd;font-size:13px;text-overflow:ellipsis;white-space:nowrap}
+.nc-contact-request-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;color:#b7a8c9;font-size:12px}
+.nc-contact-request-meta>span:first-child{display:inline-flex;align-items:center;gap:6px}
+.nc-contact-view{display:inline-flex;align-items:center;gap:8px;margin-left:auto;color:#f1e3fb;font-weight:700}
+.nc-contact-topic-tag{padding:2px 8px;border-radius:99px;background:#ffffff12;color:#e2cdf3;font-size:11px}
+.nc-contact-unread{padding:2px 7px;border-radius:99px;background:#ec4899;color:#fff;font-size:11px;font-weight:800}
+.nc-contact-status{flex:none;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:800}
+.nc-contact-status.is-open{background:#7c3aed40;color:#ecd9ff}
+.nc-contact-status.is-progress{background:#f59e0b2e;color:#ffd58a}
+.nc-contact-status.is-resolved{background:#ffffff1a;color:#d4cbe0}
+.nc-contact-page .nc-contact-muted{color:var(--cu-muted);font-size:13px}
+.nc-contact-empty{display:grid;justify-items:center;gap:6px;padding:28px 16px;border:1px dashed #b67cf04d;border-radius:16px;color:#e2b8ff;text-align:center}
+.nc-contact-empty strong{color:#fff}
+.nc-contact-page .nc-contact-empty p{color:var(--cu-muted);font-size:13px}
+.nc-contact-link{padding:0;border:0;background:none;color:#d6aaff;font-weight:800;text-decoration:underline;cursor:pointer}
+
+/* Conversation */
+.nc-contact-back{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;padding:4px 0;border:0;background:none;color:#d6aaff;font:inherit;font-weight:800;cursor:pointer}
+.nc-contact-thread-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:4px 12px}
+.nc-contact-page .nc-contact-thread-title{color:#fff;font-size:20px;font-weight:800;overflow-wrap:anywhere}
+.nc-contact-page .nc-contact-thread-meta{grid-column:1/-1;color:#b7a8c9;font-size:12px;letter-spacing:.02em}
+.nc-contact-messages{display:flex;flex-direction:column;gap:10px;max-height:min(440px,55vh);margin:0;padding:4px 2px;overflow-y:auto;list-style:none}
+.nc-contact-message{align-self:flex-start;max-width:min(82%,520px);padding:10px 14px;border-radius:16px;border-bottom-left-radius:6px;background:#2a1a40;color:#ede9fb}
+.nc-contact-message.is-mine{align-self:flex-end;border-bottom-left-radius:16px;border-bottom-right-radius:6px;background:linear-gradient(110deg,#7135ce,#8f42e0);color:#fff}
+.nc-contact-message strong{display:block;margin-bottom:2px;color:#e2b8ff;font-size:11px}
+.nc-contact-page .nc-contact-message p{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.nc-contact-message small{display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-top:4px;font-size:10px;opacity:.75}
+.nc-contact-tick{display:inline-flex}
+.nc-contact-tick.is-read{color:#7fd3ff;opacity:1}
+.nc-contact-reply{display:flex;align-items:flex-end;gap:10px;margin-top:auto}
+.nc-contact-reply textarea{flex:1;min-width:0;min-height:48px;max-height:180px;padding:12px 14px;border:1px solid #c98bff4d;border-radius:12px;background:#140b24;color:#fff;font:inherit;font-size:13px;resize:vertical}
+.nc-contact-reply textarea:focus{outline:2px solid #d3a7ff;outline-offset:2px}
+.nc-contact-reply textarea[aria-invalid=true]{border-color:#ff8fb0}
+.nc-contact-reply .nc-contact-primary{min-height:48px;padding-inline:20px;font-size:14px}
+
+/* Quick help + facts */
+.nc-contact-page .nc-contact-quick{display:grid;grid-template-columns:minmax(300px,.9fr) minmax(0,3fr);align-items:center;gap:22px;padding-block:18px}
+.nc-contact-quick-intro{display:flex;align-items:center;gap:16px;padding-right:22px;border-right:1px solid #b67cf04d;color:#e9b6ff}
+.nc-contact-quick-intro>svg{flex:none}
+.nc-contact-page .nc-contact-quick-intro h2{color:#fff;font-size:22px;font-weight:800}
+.nc-contact-page .nc-contact-quick-intro p{margin-top:3px;color:var(--cu-muted);font-size:12px}
+.nc-contact-quick-links{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.nc-contact-quick-links>*{display:grid;grid-template-columns:26px minmax(0,1fr) 17px;align-items:center;gap:12px;min-height:64px;padding:10px 16px;border:1px solid #c98bff59;border-radius:14px;background:#1f1032cc;color:#efd9ff;font:inherit;text-align:left;text-decoration:none;cursor:pointer;transition:border-color .2s,background .2s}
+.nc-contact-quick-links>*:hover{border-color:#e1a4ff;background:#2a1543}
+.nc-contact-quick-links span{display:grid;gap:2px;min-width:0}
+.nc-contact-quick-links strong{color:#fff;font-size:13px}
+.nc-contact-quick-links small{color:var(--cu-muted);font-size:11px;line-height:1.35}
+.nc-contact-page .nc-contact-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;padding-block:18px;list-style:none}
+.nc-contact-facts li{display:flex;align-items:center;gap:16px;padding:4px 22px;color:#e9b6ff}
+.nc-contact-facts li+li{border-left:1px solid #b67cf04d}
+.nc-contact-facts li>span:last-child{display:grid;gap:3px}
+.nc-contact-facts strong{color:#fff;font-size:14px}
+.nc-contact-facts small{color:var(--cu-muted);font-size:12px;line-height:1.4}
+.nc-contact-fact-icon{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;background:#3a1d5ccc}
+
+/* Signed out */
+.nc-contact-page .nc-contact-signin{display:grid;justify-items:start;gap:10px;max-width:640px}
+.nc-contact-page .nc-contact-signin p{color:var(--cu-muted);font-size:13px}
+.nc-contact-signin a:not(.nc-contact-primary){color:#d6aaff}
+
+/* Support policy dialog */
+.dialog-card.nc-contact-dialog{width:min(540px,100%)}
+.dialog-card.nc-contact-dialog h2{margin:0;padding-right:40px}
+.nc-contact-policy{display:grid;gap:10px;margin:0;padding-left:18px;color:#ddd0ea;font-size:13px;line-height:1.5}
+.nc-contact-policy strong{color:#fff}
+.dialog-card.nc-contact-dialog>.nc-contact-dialog-done{align-self:flex-start}
+
+/* Responsive */
+@media(max-width:1180px){.nc-contact-page .nc-contact-quick{grid-template-columns:1fr}.nc-contact-quick-intro{padding-right:0;border-right:0}.nc-contact-quick-links{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:960px){.nc-contact-layout{grid-template-columns:1fr}.nc-contact-page .nc-contact-facts{grid-template-columns:1fr;gap:12px}.nc-contact-facts li{padding:4px 0}.nc-contact-facts li+li{padding-top:12px;border-top:1px solid #b67cf04d;border-left:0}}
+@media(max-width:720px){.nc-contact-page .nc-contact-hero{grid-template-columns:1fr;padding:6px 4px 0}.nc-contact-hero-art{height:120px}.nc-contact-envelope{width:120px;height:88px}}
+@media(max-width:560px){.nc-contact-page{gap:16px}.nc-contact-page .nc-contact-card{padding:18px 14px}.nc-contact-quick-links{grid-template-columns:1fr}.nc-contact-page .nc-contact-card-head h2{font-size:19px}.nc-contact-request-list button{grid-template-columns:42px minmax(0,1fr);gap:10px;padding:12px}.nc-contact-request-icon{width:42px;height:42px}.nc-contact-view{margin-left:0}.nc-contact-primary{justify-self:stretch}.nc-contact-message{max-width:90%}.nc-contact-page .nc-contact-hero-copy p{font-size:14px}}
+@media(prefers-reduced-motion:reduce){.nc-contact-envelope{animation:none}.nc-contact-primary,.nc-contact-topic,.nc-contact-request-list button{transition:none}.nc-contact-primary:hover:not(:disabled){transform:none}}
+
+
+/* ==== l10n Package R: RTL + non-Latin script safety (additive; English lang="en" dir="ltr" is never matched) ====
+   Everything below is scoped with :where(html:not(:lang(en))) / :where([dir="rtl"]) so specificity equals the original rule
+   (zero extra weight) and cascade order is kept by emitting the overrides in source order at the end of this file.
+   Prefer logical properties (margin-inline-start, inset-inline-end, text-align:start) in new CSS. ==== */
+
+/* Non-Latin scripts: system fonts only fake weights above 700, so cap them. */
+:where(html:not(:lang(en))) .nc-contact-page .nc-contact-hero-copy .eyebrow,:where(html:not(:lang(en))) .nc-contact-page .nc-contact-hero-copy h1,:where(html:not(:lang(en))) .nc-contact-page .nc-contact-card-head h2,:where(html:not(:lang(en))) .nc-contact-primary,:where(html:not(:lang(en))) .nc-contact-unread,:where(html:not(:lang(en))) .nc-contact-status,:where(html:not(:lang(en))) .nc-contact-link,:where(html:not(:lang(en))) .nc-contact-back,:where(html:not(:lang(en))) .nc-contact-page .nc-contact-thread-title,:where(html:not(:lang(en))) .nc-contact-page .nc-contact-quick-intro h2{font-weight:700}
+
+/* Tall scripts (Indic, Arabic): tight heading/button line-heights clip stacked marks. */
+:where(html:not(:lang(en))) .nc-contact-page .nc-contact-hero-copy h1,:where(html:not(:lang(en))) .nc-contact-page .nc-contact-card-head h2{line-height:var(--l10n-tight-lh,1.35)}
+
+/* Urdu / Sindhi / Kashmiri (Nastaliq/Naskh) need extra leading everywhere. */
+:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-contact-page .nc-contact-hero-copy p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-contact-page .nc-contact-card-head p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-contact-quick-links small,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-contact-facts small,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-contact-policy{line-height:var(--l10n-arabic-lh,1.85)}
+
+/* RTL mirror of the physical left/right declarations in this file (14 rules, source order). */
+:where([dir="rtl"]) .nc-contact-orbit{left:4%;right:12%}
+:where([dir="rtl"]) .nc-contact-request-list button{text-align:right}
+:where([dir="rtl"]) .nc-contact-view{margin-left:0;margin-right:auto}
+:where([dir="rtl"]) .nc-contact-message{border-bottom-left-radius:0;border-bottom-right-radius:6px}
+:where([dir="rtl"]) .nc-contact-message.is-mine{border-bottom-left-radius:6px;border-bottom-right-radius:16px}
+:where([dir="rtl"]) .nc-contact-quick-intro{padding-right:0;padding-left:22px;border-right:0;border-left:1px solid #b67cf04d}
+:where([dir="rtl"]) .nc-contact-quick-links>*{text-align:right}
+:where([dir="rtl"]) .nc-contact-facts li+li{border-left:0;border-right:1px solid #b67cf04d}
+:where([dir="rtl"]) .dialog-card.nc-contact-dialog h2{padding-right:0;padding-left:40px}
+:where([dir="rtl"]) .nc-contact-policy{padding-left:0;padding-right:18px}
+@media (max-width:1180px){
+:where([dir="rtl"]) .nc-contact-quick-intro{padding-right:0;padding-left:0;border-right:0;border-left:0}
+}
+@media (max-width:960px){
+:where([dir="rtl"]) .nc-contact-facts li+li{border-left:0;border-right:0}
+}
+@media (max-width:560px){
+:where([dir="rtl"]) .nc-contact-request-list button{padding:12px}
+:where([dir="rtl"]) .nc-contact-view{margin-left:0;margin-right:0}
+}

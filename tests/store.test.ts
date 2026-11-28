@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initialState } from '../src/mocks/fixtures';
 import { useDemoStore } from '../src/stores/demoStore';
+import { useWalletStore } from '../src/stores/walletStore';
+import { customerApi } from '../src/services/customerApi';
 
 describe('local demo state transitions', () => {
   beforeEach(() => {
@@ -8,39 +10,54 @@ describe('local demo state transitions', () => {
     useDemoStore.getState().reset();
   });
 
-  it('deducts sample coins only when the balance can cover the charge', () => {
-    const state = useDemoStore.getState();
-    expect(state.spendCoins(70)).toBe(true);
-    expect(useDemoStore.getState().walletCoins).toBe(430);
-    expect(useDemoStore.getState().spendCoins(500)).toBe(false);
-    expect(useDemoStore.getState().walletCoins).toBe(430);
+  it('has no local wallet, call-history, safety or withdrawal paths that could fake server data', () => {
+    const state = useDemoStore.getState() as unknown as Record<string, unknown>;
+    for (const key of ['walletCoins', 'addCoins', 'spendCoins', 'calls', 'recordCall', 'removeCall', 'blocked', 'blockPerson', 'unblockPerson', 'reports', 'saveReport', 'likes', 'toggleLike', 'toggleInterest', 'rewardCoins', 'requestWithdrawal', 'withdrawals']) expect(state[key]).toBeUndefined();
   });
 
-  it('toggles interest and allows withdrawal balance state to be updated locally', () => {
-    const state = useDemoStore.getState();
-    state.toggleInterest(3);
-    expect(useDemoStore.getState().interestsSent).toEqual([3]);
-    useDemoStore.getState().toggleInterest(3);
-    expect(useDemoStore.getState().interestsSent).toEqual([]);
-    useDemoStore.getState().requestWithdrawal({ id: 'demo-1', amount: 500, method: 'UPI', status: 'Pending review', createdAt: '2026-11-10T00:00:00.000Z' });
-    expect(useDemoStore.getState().rewardCoins).toBe(initialState.rewardCoins - 2000);
-    expect(useDemoStore.getState().withdrawals).toHaveLength(1);
+  it('ignores server-owned data persisted by older versions, including the retired membership preview', async () => {
+    localStorage.setItem('luvzy-react-demo-v1', JSON.stringify({ state: { walletCoins: 9999, calls: [{ id: 'old' }], likes: [4], blocked: [2], reports: [{ id: 'r' }], profile: { name: 'Someone Else' }, membership: 'Plus' }, version: 3 }));
+    const state = useDemoStore.getState() as unknown as Record<string, unknown>;
+    for (const key of ['walletCoins', 'calls', 'likes', 'blocked', 'reports']) expect(state[key]).toBeUndefined();
+    expect(useDemoStore.getState().profile.name).not.toBe('Someone Else');
+    expect(state.membership).toBeUndefined();
   });
 
-  it('records simulated call history and removes selected records', () => {
-    const first = useDemoStore.getState().calls[0];
-    expect(useDemoStore.getState().calls.length).toBeGreaterThan(0);
-    useDemoStore.getState().removeCall(first.id);
-    expect(useDemoStore.getState().calls.some((call) => call.id === first.id)).toBe(false);
-    useDemoStore.getState().recordCall({ id: 'local-call', personId: 3, createdAt: '2026-11-10T00:00:00.000Z', durationSeconds: 60, coinsSpent: 70, status: 'completed', direction: 'outgoing' });
-    expect(useDemoStore.getState().calls[0].id).toBe('local-call');
+  it('clears the member profile and presence on sign-out', () => {
+    useDemoStore.getState().signIn({ name: 'Signed In Member', role: 'girl' });
+    useDemoStore.getState().setOnline(true);
+    useDemoStore.getState().signOut();
+    expect(useDemoStore.getState().profile.name).toBe(initialState.profile.name);
+    expect(useDemoStore.getState().online).toBeNull();
+    expect(useDemoStore.getState().authStatus).toBe('anonymous');
   });
 
   it('does not persist the browser-only signed-in flag', () => {
     useDemoStore.getState().signIn({ name: 'Authenticated Member' });
-    const persisted = JSON.parse(localStorage.getItem('luvzy-react-demo-v1') ?? '{}');
-    expect(persisted.state.signedIn).toBeUndefined();
-    expect(persisted.state.authStatus).toBeUndefined();
+    expect(localStorage.getItem('luvzy-react-demo-v1')).toBeNull();
     expect(useDemoStore.getState().authStatus).toBe('authenticated');
+  });
+});
+
+describe('server wallet state', () => {
+  beforeEach(() => { useWalletStore.getState().reset(); });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('holds the server balance and payments flag from GET /wallet', async () => {
+    const wallet = vi.spyOn(customerApi, 'wallet').mockResolvedValue({ data: { balance: 610, unit: 'COIN', payments: { enabled: true, provider: 'razorpay', mode: 'test', dummy_enabled: false } } });
+    expect(useWalletStore.getState().balance).toBeNull();
+    await Promise.all([useWalletStore.getState().refresh(), useWalletStore.getState().refresh()]);
+    expect(wallet).toHaveBeenCalledOnce();
+    expect(useWalletStore.getState().balance).toBe(610);
+    expect(useWalletStore.getState().payments?.mode).toBe('test');
+    useWalletStore.getState().setBalance(570);
+    expect(useWalletStore.getState().balance).toBe(570);
+  });
+
+  it('keeps the last known balance when a refresh fails', async () => {
+    useWalletStore.getState().setBalance(40);
+    vi.spyOn(customerApi, 'wallet').mockRejectedValue(new Error('offline'));
+    await useWalletStore.getState().refresh();
+    expect(useWalletStore.getState().balance).toBe(40);
   });
 });

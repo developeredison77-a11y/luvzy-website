@@ -79,7 +79,7 @@
 .earnings-inline-form h3{margin:0 0 5px;font-size:14px}.earnings-inline-form>p{margin:0 0 12px;color:#ead6ee;font-size:11px}
 .earnings-inline-form form{display:grid;gap:10px}
 .earnings-inline-form label:not(.earnings-consent){display:grid;gap:5px;color:#f0e2f7;font-size:10px}
-.earnings-inline-form input[type=number],.earnings-inline-form select{width:100%;height:39px;padding:0 10px;border:1px solid #ffffff38;border-radius:10px;background:#1a1028;color:#fff}
+.earnings-inline-form input[type=number],.earnings-inline-form input[type=text],.earnings-inline-form select{width:100%;height:39px;padding:0 10px;border:1px solid #ffffff38;border-radius:10px;background:#1a1028;color:#fff}
 .earnings-inline-form .earnings-consent{display:flex;align-items:flex-start;gap:7px;color:#f1e3f8;font-size:10px;line-height:1.4}
 .earnings-inline-form .earnings-consent input{accent-color:#d934b8}
 .earnings-inline-form form>button{min-height:40px;border:0;border-radius:11px;background:#fff;color:#a12ab4;font-weight:900;cursor:pointer}
@@ -88,3 +88,39 @@
 @media(max-width:1020px){.wrap:has(.nc-earnings-page){width:calc(100% - 34px)}.earnings-dashboard{grid-template-columns:minmax(0,1.55fr) minmax(285px,.85fr);gap:14px}.earnings-summary-grid{grid-template-columns:1fr}.earnings-stat-stack{grid-template-columns:repeat(3,minmax(0,1fr))}.earnings-stat-card{flex-wrap:wrap;gap:7px}.earnings-stat-card>b{margin-left:49px}.earnings-hero-art{right:1%}}
 @media(max-width:720px){.wrap:has(.nc-earnings-page){width:calc(100% - 24px);padding-top:10px;padding-bottom:28px}.earnings-heading{min-height:138px;padding:0 10px 12px}.earnings-heading h1{font-size:36px}.earnings-heading p{max-width:250px;font-size:12px}.earnings-hero-art{right:-62px;top:0;transform:scale(.72);transform-origin:top right}.earnings-dashboard{grid-template-columns:1fr;gap:14px}.earnings-main-column,.earnings-side-column{gap:13px}.earnings-balance-card{min-height:238px;padding:20px}.earnings-balance{font-size:43px}.earnings-balance-actions{gap:8px}.earnings-balance-actions button,.earnings-balance-actions a{flex:1;padding:0 8px;font-size:10px}.earnings-stat-card{min-height:95px;padding:10px 7px;display:grid;grid-template-columns:34px 1fr;gap:5px}.earnings-stat-icon{width:32px;height:32px}.earnings-stat-card strong{font-size:16px}.earnings-stat-card>b{grid-column:2;margin:0;width:max-content}.earnings-chart-card{padding:15px 11px}.earnings-section-heading{align-items:flex-start;flex-direction:column}.earnings-periods{width:100%;gap:5px}.earnings-periods button{flex:1;padding-inline:5px;font-size:9px}.earnings-chart{height:245px;grid-template-columns:30px minmax(0,1fr);gap:5px}.earnings-y-axis{font-size:9px}.earnings-bar-column small{font-size:8px}.earnings-quick-card,.earnings-eligibility-card,.earnings-recent-card{padding:16px}.earnings-eligibility-card .earnings-section-heading{flex-direction:row;align-items:center}}
 @media(prefers-reduced-motion:reduce){.earnings-bar{animation:none}}
+
+
+/* ==== l10n Package R: RTL + non-Latin script safety (additive; English lang="en" dir="ltr" is never matched) ====
+   Everything below is scoped with :where(html:not(:lang(en))) / :where([dir="rtl"]) so specificity equals the original rule
+   (zero extra weight) and cascade order is kept by emitting the overrides in source order at the end of this file.
+   Prefer logical properties (margin-inline-start, inset-inline-end, text-align:start) in new CSS. ==== */
+
+/* Non-Latin scripts: system fonts only fake weights above 700, so cap them. */
+:where(html:not(:lang(en))) .earnings-balance,:where(html:not(:lang(en))) .earnings-balance-actions button,:where(html:not(:lang(en))) .earnings-balance-actions a,:where(html:not(:lang(en))) .earnings-quick-button,:where(html:not(:lang(en))) .earnings-inline-form form>button{font-weight:700}
+
+/* Tall scripts (Indic, Arabic): tight heading/button line-heights clip stacked marks. */
+:where(html:not(:lang(en))) .earnings-heading h1{line-height:var(--l10n-tight-lh,1.35)}
+
+/* Urdu / Sindhi / Kashmiri (Nastaliq/Naskh) need extra leading everywhere. */
+:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .earnings-chart-caption,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .earnings-quick-card>p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .earnings-inline-form .earnings-consent{line-height:var(--l10n-arabic-lh,1.85)}
+
+/* Longer translations: let single-line labels and buttons wrap instead of overflowing. */
+:where(html:not(:lang(en))) .earnings-periods button{white-space:normal}
+
+/* RTL mirror of the physical left/right declarations in this file (12 rules, source order). */
+:where([dir="rtl"]) .earnings-hero-art{right:auto;left:5%}
+:where([dir="rtl"]) .earnings-moneybag{right:auto;left:68px}
+:where([dir="rtl"]) .coin-one{right:auto;left:161px}
+:where([dir="rtl"]) .coin-two{right:auto;left:35px}
+:where([dir="rtl"]) .earnings-balance-card:after{right:auto;left:-60px}
+:where([dir="rtl"]) .earnings-stat-card>b{padding:6px 8px}
+:where([dir="rtl"]) .earnings-y-axis{text-align:left}
+:where([dir="rtl"]) .earnings-eligibility-card li b{margin-left:0;margin-right:auto}
+@media (max-width:1020px){
+:where([dir="rtl"]) .earnings-stat-card>b{margin-left:0;margin-right:49px}
+:where([dir="rtl"]) .earnings-hero-art{right:auto;left:1%}
+}
+@media (max-width:720px){
+:where([dir="rtl"]) .earnings-hero-art{right:auto;left:-62px;transform-origin:top left}
+:where([dir="rtl"]) .earnings-stat-card>b{margin:0}
+}

@@ -1,5 +1,5 @@
 .wrap:has(.nc-chats-page){width:min(calc(100% - 48px),1490px);padding-top:18px}
-.nc-chats-page{position:relative;isolation:isolate;min-height:calc(100dvh - 130px);padding:0 0 28px;color:#f8f2ff}
+.nc-chats-page{position:relative;isolation:isolate;min-height:calc(100dvh - 130px);padding:0 0 28px;color:#f8f2ff;overflow-x:clip}
 .nc-chats-page:before{content:"";position:absolute;z-index:-1;inset:-20px -8vw -60px;background:radial-gradient(ellipse at 100% 5%,#8b1b9c3b,transparent 29%),radial-gradient(ellipse at 0 75%,#7423a444,transparent 32%),radial-gradient(ellipse at 54% 100%,#5b168d30,transparent 35%);pointer-events:none}
 .nc-chats-heading{min-height:128px;display:flex;align-items:center;justify-content:space-between;gap:30px;padding:0 32px 22px}
 .nc-chats-heading .eyebrow{color:#e4a4ff;font-size:11px;letter-spacing:.2em;font-weight:900}
@@ -9,6 +9,7 @@
 .nc-chats-notice svg{flex:none;color:#e7bbfa}
 .nc-chat-workspace{display:grid;grid-template-columns:minmax(330px,.67fr) minmax(0,1fr);gap:18px;min-height:clamp(600px,72dvh,740px)}
 .nc-chat-sidebar,.nc-chat-conversation{min-width:0;border:1px solid #b87de94d;border-radius:26px;background:linear-gradient(145deg,#1b1630f5,#100e20f7);box-shadow:0 18px 55px #05030b50;overflow:hidden}
+.nc-chat-conversation{position:relative}
 .nc-chat-sidebar{display:flex;flex-direction:column;padding:18px 15px 12px}
 .nc-chat-search{height:51px;display:flex;align-items:center;gap:12px;flex:none;padding:0 14px;border:1px solid #bc89dd55;border-radius:18px;background:#171329;color:#cdb4e9}
 .nc-chat-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#fff;font:inherit;font-size:14px}
@@ -41,6 +42,9 @@
 .nc-chat-person small i{display:inline-block}
 .nc-chat-person-actions{display:flex;align-items:center;gap:10px}
 .nc-chat-person-actions button{width:50px;height:50px;border-radius:17px}
+.nc-chat-person-actions .nc-chat-chat-action{display:grid;place-items:center;padding:0;border:1px solid #a77ac54d;border-radius:15px;background:#281b3d;color:#eee2ff;cursor:pointer}
+.nc-chat-person-actions .nc-chat-chat-action-video{color:#eac3ff}
+.nc-chat-person-actions .nc-chat-chat-action-audio{color:#ffb7e9}
 .nc-chat-person-actions button:last-child{width:34px;border:0;background:transparent}
 .nc-chat-back{display:none}
 .nc-chat-messages{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:13px;padding:20px 22px}
@@ -82,5 +86,68 @@
 .nc-chat-compose input{height:49px;flex:1;min-width:0;padding:0 18px;border:1px solid #aa7bca57;border-radius:999px;outline:0;background:#171329;color:#fff;font:inherit;font-size:14px}
 .nc-chat-compose input:focus{border-color:#e363d1;box-shadow:0 0 0 3px #df4ec51c}
 .nc-chat-compose input::placeholder{color:#a99ab9}
+.nc-chat-allowance{flex:none;padding:7px 20px 0;color:#c8bdd9;font-size:12px}
+.nc-chat-allowance .is-normal{color:#c8bdd9}
+.nc-chat-allowance .is-low{color:#ffc96a}
+.nc-chat-allowance .is-limit{color:#ff9bba}
+.nc-chat-limit-panel{display:grid;gap:7px;margin:8px 18px 0;padding:13px 16px;border:1px solid #e8a84c66;border-radius:16px;background:#3c2b1e88;color:#f7e9d4;font-size:13px}
+.nc-chat-limit-panel p{margin:0;color:#d9c6ad;font-size:12px}
+.nc-chat-limit-panel .btn{justify-self:start;min-height:38px;padding:0 14px;border-radius:12px;font-size:12px}
+.nc-chat-limit-panel small{color:#d3bd9e;font-size:11px}
+.nc-chat-extension-confirm{position:absolute;z-index:4;left:50%;top:50%;width:min(calc(100% - 32px),440px);transform:translate(-50%,-50%);display:grid;gap:14px;padding:22px;border:1px solid #df78dc88;border-radius:20px;background:#191329;box-shadow:0 18px 70px #000a;color:#fff}
+.nc-chat-extension-confirm h2{margin:0 0 7px;font-size:19px}
+.nc-chat-extension-confirm p{margin:0 0 5px;color:#e4d4ef;font-size:13px}
+.nc-chat-extension-confirm small{color:#bfb1cf;font-size:12px}
+.nc-chat-extension-confirm>div:last-child{display:flex;justify-content:flex-end;gap:9px}
+.nc-chat-extension-confirm .btn{min-height:40px;padding:0 14px;border-radius:12px;font-size:12px}
+.nc-chat-extension-confirm [role=alert]{color:#ff9bba}
+.nc-chat-list-error,.nc-chat-thread-error,.nc-chat-send-error{color:#ffb3c7;font-size:12px}
+.nc-chat-list-error{display:grid;gap:8px;padding:16px}
+.nc-chat-list-error button,.nc-chat-thread-error button{width:max-content;border:0;background:transparent;color:#f0b0e5;text-decoration:underline;cursor:pointer}
+.nc-chat-thread-error{margin:auto;text-align:center}
+.nc-chat-send-error{padding:0 20px;margin:0}
+.nc-chat-load-older{align-self:center;padding:8px 12px;border:1px solid #a77ac54d;border-radius:999px;background:#281b3d;color:#eee2ff;font-size:12px;cursor:pointer}
+.nc-chat-load-older:disabled{opacity:.6;cursor:wait}
+.nc-chat-avatar:not(:has(img)){display:grid;place-items:center;border:2px solid #b36be3;border-radius:50%;background:#2a1d3b;color:#f5dcff;font-size:20px}
+.nc-chat-message-initial{width:32px;height:32px;display:grid;place-items:center;flex:none;border:1px solid #bd77e788;border-radius:50%;background:#2a1d3b;color:#f5dcff;font-size:13px}
 @media(max-width:900px){.wrap:has(.nc-chats-page){width:calc(100% - 32px)}.nc-chats-heading{padding-inline:12px}.nc-chat-workspace{grid-template-columns:minmax(280px,.72fr) minmax(0,1fr);gap:12px}.nc-chat-sidebar{padding-inline:10px}.nc-chat-row{gap:10px;padding-inline:8px}.nc-chat-avatar{width:50px;height:50px}.nc-chat-person{padding-inline:14px}.nc-chat-person-actions{gap:4px}.nc-chat-person-actions button{width:42px;height:42px}.nc-chat-messages{padding-inline:14px}}
 @media(max-width:680px){.wrap:has(.nc-chats-page){width:calc(100% - 24px);padding-top:12px;padding-bottom:24px}.nc-chats-page{min-height:0}.nc-chats-heading{display:block;padding:10px 5px 16px}.nc-chats-heading h1{font-size:34px}.nc-chats-heading p{font-size:13px}.nc-chats-notice{margin-top:14px;padding:10px 12px;font-size:11px}.nc-chat-workspace{grid-template-columns:1fr;min-height:0}.nc-chat-workspace:not(.has-selected-chat) .nc-chat-conversation{display:none}.nc-chat-workspace.has-selected-chat .nc-chat-sidebar{display:none}.nc-chat-workspace.has-selected-chat .nc-chat-conversation{display:flex}.nc-chat-sidebar{max-height:430px;border-radius:20px}.nc-chat-conversation{min-height:560px;border-radius:20px}.nc-chat-filters{padding:11px 2px}.nc-chat-row{min-height:69px}.nc-chat-person{height:78px;padding:10px 12px;gap:10px}.nc-chat-back{width:34px;height:40px;display:grid;place-items:center;flex:none;border:0;border-radius:10px;background:transparent;color:#f2dfff;cursor:pointer}.nc-chat-person>.nc-chat-avatar{width:52px;height:52px;flex-basis:52px}.nc-chat-person>span:nth-of-type(2)>strong{font-size:15px}.nc-chat-person-actions button{width:36px;height:36px;border-radius:13px}.nc-chat-person-actions button:last-child{width:26px}.nc-chat-messages{gap:10px;padding:15px 10px}.nc-chat-message{max-width:90%}.nc-chat-message p{font-size:12px;padding:9px 11px;gap:8px}.nc-chat-message>img{width:32px;height:32px}.nc-chat-local-note{padding:11px 12px;font-size:10px}.nc-chat-compose{gap:7px;padding:10px}.nc-chat-compose button{width:40px;height:42px;border-radius:14px}.nc-chat-compose input{height:43px;padding-inline:12px}.nc-chat-welcome{width:calc(100% - 28px);padding:32px 0}.nc-chat-suggestions>div{grid-template-columns:1fr}.nc-chat-suggestions a{padding:8px 11px}}
+.nc-chat-safety-note{margin:8px 0;color:var(--muted);font-size:11px;line-height:1.45}
+
+/* Message ticks: one grey = sent, two grey = delivered, two blue = read (thread and conversation list). */
+.nc-chat-ticks{display:inline-flex;align-items:center;vertical-align:-2px;margin-left:4px;color:#a99bbd}
+.nc-chat-ticks svg{display:block}
+.nc-chat-ticks.is-read{color:#4fc3ff}
+.nc-chat-message.mine time .nc-chat-ticks{color:#d9cbe6}
+.nc-chat-message.mine time .nc-chat-ticks.is-read{color:#5cc8ff}
+.nc-chat-row-copy>span .nc-chat-ticks{margin:0 5px 0 0;vertical-align:-3px}
+
+
+/* ==== l10n Package R: RTL + non-Latin script safety (additive; English lang="en" dir="ltr" is never matched) ====
+   Everything below is scoped with :where(html:not(:lang(en))) / :where([dir="rtl"]) so specificity equals the original rule
+   (zero extra weight) and cascade order is kept by emitting the overrides in source order at the end of this file.
+   Prefer logical properties (margin-inline-start, inset-inline-end, text-align:start) in new CSS. ==== */
+
+/* Non-Latin scripts: system fonts only fake weights above 700, so cap them. */
+:where(html:not(:lang(en))) .nc-chats-heading .eyebrow,:where(html:not(:lang(en))) .nc-chat-filters button span,:where(html:not(:lang(en))) .nc-chat-row-copy strong,:where(html:not(:lang(en))) .nc-chat-welcome>.eyebrow{font-weight:700}
+
+/* Tall scripts (Indic, Arabic): tight heading/button line-heights clip stacked marks. */
+:where(html:not(:lang(en))) .nc-chats-heading h1,:where(html:not(:lang(en))) .nc-chat-welcome h2{line-height:var(--l10n-tight-lh,1.35)}
+
+/* Urdu / Sindhi / Kashmiri (Nastaliq/Naskh) need extra leading everywhere. */
+:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-chats-notice,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-chat-message p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-chat-local-note,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-chat-welcome>p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-chat-safety-note{line-height:var(--l10n-arabic-lh,1.85)}
+
+/* RTL mirror of the physical left/right declarations in this file (11 rules, source order). */
+:where([dir="rtl"]) .nc-chat-search button{margin-right:0;margin-left:-10px}
+:where([dir="rtl"]) .nc-chat-row{text-align:right}
+:where([dir="rtl"]) .nc-chat-avatar i{right:auto;left:0}
+:where([dir="rtl"]) .nc-chat-message p{border-radius:17px 17px 5px 17px}
+:where([dir="rtl"]) .nc-chat-message.mine p{border-radius:17px 17px 17px 5px}
+:where([dir="rtl"]) .nc-chat-message.mine time span{margin-left:0;margin-right:4px}
+:where([dir="rtl"]) .nc-chat-suggestions{text-align:right}
+:where([dir="rtl"]) .nc-chat-suggestions>strong{margin:0 3px 10px 0}
+@media (max-width:680px){
+:where([dir="rtl"]) .nc-chat-message p{padding:9px 11px}
+}
+:where([dir="rtl"]) .nc-chat-ticks{margin-left:0;margin-right:4px}
+:where([dir="rtl"]) .nc-chat-row-copy>span .nc-chat-ticks{margin:0 0 0 5px}

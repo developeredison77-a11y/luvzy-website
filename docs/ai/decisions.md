@@ -1,4 +1,48 @@
+# 2026-11-20 — Hide Earnings UI from boy accounts
+
+- Omit the Earnings link from desktop navigation, the all-sections menu, and mobile bottom navigation for boy profiles.
+- Redirect a boy profile visiting `/earnings` to `/home` before mounting the Earnings page. Keep existing host-only API authorization as the data security boundary and preserve girl access.
+- Approved by: user request.
+
+# 2026-11-20 — Home hero skeleton follows request state
+
+- Render the full Home hero skeleton while active profiles, favorites, or chat counts are unresolved. Use the existing request state; add no timer or minimum skeleton duration. On success or handled failure, render the hero immediately.
+- Match the hero's responsive layout and content shape, including the greeting and copy, CTA dimensions, portrait cards, and activity panel. Keep a single accessible loading status and honor reduced-motion settings.
+- Approved by: user request.
+
 # 2026-11-14 — Low coin balance header alert
+
+## 2026-11-20 — Likes and Matches use search and scroll pagination
+
+- Keep Likes and Matches to one search field and use server pagination in batches of 24, loading subsequent batches through an `IntersectionObserver` near the bottom of the page.
+- Reuse the authenticated Explore endpoint with `favorites_only=1`; preserve its existing gender eligibility rules and return each next page on demand.
+- In the backend favorites query, use correlated `EXISTS` predicates instead of plucking every favorite ID into PHP. Skip full favorite-profile reads for Explore-only city/interest facets.
+- Approved by: user request.
+
+## 2026-11-20 — Explore discovery does not require a city
+
+- Do not require a city for Explore, Favorites, Likes, or opening a counterpart profile. City/Interest facet generation is unused by the website and stays out of this paginated query path.
+- Preserve verified opposite-type targeting and known-adult checks. For boy profiles with no stored birth date, follow the existing adult-consent discovery policy; never display a guessed age, and exclude unknown ages from specific age ranges.
+- Approved by: user correction to remove city checks from Explore.
+
+
+## 2026-11-20 — Explore filters and initial result loading
+
+- Remove the City and Interest dropdowns from Explore; retain them on Matches. Keep Explore search, age range, and contact availability filters.
+- Fetch all pages for Explore on initial load using batches of at most five concurrent page requests (100 records per page, matching the API maximum). Keep the Matches list’s existing client-side load-more presentation.
+- Keep pagination internal for Explore: do not render a separate load-more action after the initial fetch completes.
+
+## 2026-11-20 — Explore scroll loading (supersedes initial-load-all)
+
+- Per user correction, limit initial Explore rendering to 24 profiles and fetch the next 24 when an `IntersectionObserver` sentinel reaches a 350 px prefetch margin near the page bottom. This avoids loading/rendering every profile at once while preserving access to every result.
+- Show inline loading and retry feedback for later pages; no Explore load-more button. Matches retains its existing City/Interest and button-based behavior.
+
+## 2026-11-17 — Featured Home profile source
+
+- Add an authenticated `GET /api/v1/home/featured-profile` endpoint selecting the active, verified, adult account with `is_featured=true`; return only fields rendered by the Home card.
+- Serve its photo through a separate authenticated endpoint that rechecks eligibility. Never expose the storage path.
+- Render the card from the endpoint response; omit the section when no eligible featured account exists.
+- Keep existing local preview actions; no live communication or payment is introduced.
 
 ## 2026-11-16 — Random Call uses the displayed sample wallet
 
@@ -36,7 +80,24 @@
 - **Approved by:** user request.
 - **Recorded by:** Codex.
 
+# 2026-11-20 — Reverb page refresh hints
+
+- Use Laravel Echo/Reverb private channels to send resource names only; refresh private REST data after receiving an event.
+- Use a credentialed channel authorization fetch after Sanctum CSRF-cookie bootstrap because Pusher's built-in XHR authorization does not send cross-origin session cookies by default.
+- Keep the Reverb app secret backend-only. The browser receives only the public key and socket endpoint settings.
+- Browser transport works, but current local session auth is unresolved; do not claim live private updates complete until the auth endpoint accepts the browser session.
+
 # Decisions
+
+# 2026-11-20 — Audience role channel naming
+
+- `App.Members.{role}` denotes the member audience role. The browser subscribes using its own authenticated account type; writes by the opposite account type publish invalidations to that audience role.
+- Keep channel authorization constrained to users whose persisted profile `account_type` equals the audience role.
+- Authenticated browser verification confirmed the per-user and audience subscriptions; the earlier 401 report came from an isolated unauthenticated context.
+
+## Story comment thread refresh
+
+- Story resource invalidation refreshes the Home story feed. If a viewer has comments open, also reload the current comment page and any expanded reply threads; skip these REST reads while the comments panel is closed.
 
 ## 2026-11-16 — Active Girls contact options
 
@@ -462,6 +523,18 @@
 - Per the user's explicit correction, Active Girls list, like, and photo endpoints require only an authenticated viewer whose account status is `active`; do not gate the viewer by gender, online presence, or DOB.
 - Keep target profiles restricted to active, online girl accounts with adult DOB. City remains optional and is not queried or returned.
 
+## 2026-11-16 — Active Girls call actions
+
+- Use the shared `CallButton` dialog for enabled video/audio options so profile, mode, sample balance, and mode-specific coin rate stay consistent with existing call previews.
+- Keep chat availability display-only. Retain API-driven capability filtering.
+- Save optional name, photo, and profile key snapshots with call records so calls from API profiles remain readable in local call history despite not having static catalog IDs.
+
+## Paid host pricing disclosure — 2026-11-16
+
+- Mark API-designated paid hosts on Active Girls cards and show the host's plan-based chat package, audio and video rates.
+- Preserve the legacy `coins_per_minute_chat` field. Paid host package amount and included message count use explicit `chat_coins_per_package` and `chat_message_limit` fields.
+- This display does not create chat purchases or call billing; those remain absent from the demo client.
+
 ## Active Girls horizontal overflow (2026-11-15T10:50Z)
 
 - Remove the five-profile limit from the authenticated Active Girls list so the API returns all eligible online girls and count remains total eligible online profiles.
@@ -471,3 +544,104 @@
 
 - Filter Active Girls targets with `users.is_verified = true` and order by `users.order_number` ascending, then `users.id` for deterministic ties, matching the admin users list.
 - Set the response `verified` flag from `users.is_verified`, the same verification property used for inclusion.
+## Account switch profile image — 2026-11-17
+
+- Replace persisted profile state on sign-in and clear it on sign-out so account-specific data, including photos, cannot carry across users.
+- Include the authenticated user’s own photo URL in auth payloads. Keep image delivery behind the authenticated profile-photo route; permit the active owner to read their own image even when they are not discoverable, while other viewers retain counterpart eligibility checks.
+## Viewer-specific active profiles — 2026-11-17
+
+- The authenticated viewer determines the target profile type: girl viewers receive boys; all other supported and legacy viewer states retain girls. The client cannot choose a target type.
+- Keep the existing active, verified, online, adult, and paid-host-plan eligibility checks for listings, likes, and photos. Preserve the legacy `/active-girls` routes as aliases while the website uses `/active-profiles`.
+
+## Active Boys actions — 2026-11-17
+
+- For the girl-viewed Active Boys section, offer interest toggle and existing chat icon, and suppress video/audio calls. Persist toggle state through the backend interests API.
+
+
+## 2026-11-17 — Active Boys Interest uses favorite state
+
+- Keep `user_interactions.type=like` as the canonical favorite for girls viewing boys. Active Boys Interest is the single UI control and calls the existing reversible favorite endpoint; omit the separate heart there.
+- Read legacy girl-to-boy rows from `interests` as favorite state for compatibility, and delete the legacy row on the next favorite toggle.
+- Serve Home favorites through authenticated `GET /home/favorites`. Return eligible opposite-gender profile display fields and opaque profile keys; keep raw account IDs out of this new feed.
+- **Approved by:** User request.
+- **Recorded by:** Codex.
+
+## 2026-11-17 — Spotlight member experience
+
+- Use backend settings, date availability, quote, booking, and history as the page source of truth. Keep an idempotency key stable for retries with the same selected dates.
+- Hide purchase controls when Spotlight is configured invisible and retain existing booking history.
+- Do not route insufficient-balance users into the browser-only demo coin flow; no real top-up endpoint exists.
+- **Approved by:** User's Featured Spotlight prompt.
+- **Recorded by:** Codex.
+
+
+## 2026-11-17 — Dynamic Stories frontend
+
+- Keep the existing Stories section, viewer, reaction bar, and comments sheet styling. Wire the existing surfaces to backend API state and add only needed loading, pending, error, upload, and moderation states.
+- Treat server responses as source of truth for stories, following, views, reactions, comments, replies, reports, and expiry. Pending stories appear only in the owner’s submission status area.
+
+
+## 2026-11-17 — Dynamic Chat UI
+
+- Preserve `/chats` layout and use REST polling with incremental message IDs until Reverb exists. The route parameter remains the counterpart's user ID for profile-to-chat links; server authorization and eligibility checks guard every conversation operation.
+- Do not present the database `presence_status` as live presence because there is no heartbeat/last-active timestamp. Hide the Online filter and online indicators in chat.
+- Reuse the existing call confirmation design but display current server pricing and disable live initiation because only local call previews exist.
+
+## 2026-11-17 — Dynamic Chat frontend
+
+- Use the backend REST APIs as the only source for messages, conversations, allowance and wallet balance. Remove local chat-message storage and fixtures.
+- Poll active conversation incrementally every four seconds; refresh list periodically, skip polling while the document is hidden, and reconcile read-through state from API conversation details.
+- Preserve the existing Chat two-pane styling. Show compact inline allowance warnings and require confirmation for extension purchases.
+- Reuse the current audio/video confirmation popup with Host Plan rates and server balance, but clearly disable start until signaling exists.
+- The app's `/wallet` flow is sample/demo coin UI, not a real top-up. Do not navigate there or imply it adds server coins for Chat.
+# 2026-11-17 — Dynamic Explore source and eligibility
+
+- Explore reads profiles from authenticated `GET /api/v1/home/explore`; existing page markup and styles remain the presentation contract.
+- The API is the enforcement point for active, verified, adult profiles of the opposite profile type. Profile details and photos apply the same verified counterpart rule to prevent stale or forged IDs from bypassing Explore eligibility.
+- Search, city, interest, age, contact availability, and pagination are sent to the API. Filter choices come from eligible profiles. `Matches` keeps its existing local behavior.
+# 2026-11-17 — Earnings data source and withdrawal flow
+
+- Use the authenticated host earnings API for INR balance, eligibility, period statistics, chart series, payout account, and withdrawal history. Do not use demo reward coins or local withdrawal storage on Earnings.
+- Keep the existing layout, card classes, and visual styles. Reuse the existing inline form and apply its current field styling to the payout text inputs.
+- Show unavailable statistics/chart values as unavailable because the backend has no finalized commission ledger source yet; never substitute sample values or convert coin activity.
+- Submit withdrawal requests with the server payout-account ID and a stable per-attempt idempotency key. Explain reservation and manual review; do not claim bank transfer completion.
+- Show payout details masked. Saving/changing account details remains pending manual verification as enforced by the backend.
+
+## 2026-11-17 — Dynamic Likes and Matches
+
+- Keep the authenticated favorites feed's opaque profile-key contract. Add a `favorites_only` filter to the existing Explore endpoint, whose eligible profile payload already supports profile details and chat links.
+- Derive favorites from `user_interactions.type=like`; for girl viewers also include legacy `interests`, matching the existing favorites feed semantics. The backend continues to enforce active, verified, adult opposite-role profiles and block exclusions.
+- Keep Matches search, filters, card layout, and load-more behavior. Populate Likes' existing grid from all matching API pages and link cards to the dynamic profile-detail route.
+
+## 2026-11-17 — Remove Video Lounge
+
+- Remove `/lounge`, its navigation entry, page component, page-only CSS rule, membership copy, and parity-documentation reference. Keep shared call preview and profile-card components used elsewhere.
+
+## 2026-11-18 — Stories empty/error presentation
+
+- Use the same Stories empty-state composition for an empty feed and a failed feed so load failures do not fall back to the crowded avatar row. Keep failure copy truthful. Make `Create Your Story` the primary action, with retry secondary.
+## 2026-11-20 — Directory loading skeletons match page content
+
+- Keep Explore and Favorites/Matches skeletons aligned with their actual headers, search controls, optional Explore filters control, and profile cards. Likes uses its own saved-profile card skeleton matching the existing two-column profile grid and search-only toolbar.
+- Use 24 placeholders to match the API batch size. During scroll pagination, retain loaded cards and append same-shape placeholders until the next response arrives. Mark loading regions `aria-busy` and keep the status announcement.
+- Approved by: user request.
+## 2026-11-20 — Home skeletons follow resolved card geometry
+
+- Render three initial active-profile placeholders and three story slots, matching the Home fixture's initial content (including the viewer's create-story slot).
+- Keep each active placeholder to the loaded card's name and verification row. Use the same carousel card dimensions at desktop/mobile breakpoints; avoid an aspect ratio that narrows skeleton cards.
+- Approved by: user request for exact content-shape parity.
+
+# 2026-11-20 — Shared realtime unread chat badge
+
+- Use the authenticated `chat/unread-count` endpoint for the global unread total instead of loading conversation page 1. Refresh on `chat` events; poll only while Reverb is disconnected. Reuse the count across Home, desktop navigation and mobile navigation.
+- Approved by: user request.
+
+# 2026-11-20 — Home active profiles refresh on realtime presence
+
+- Refresh active cards from `presence`, `profiles`, and `home` invalidation events using a fresh abortable request. Keep the currently loaded list visible during refresh and poll every 15 seconds only while Reverb is disconnected.
+
+# 2026-11-20T11:28:07Z — Coin package storefront
+
+- Reuse `/wallet` as the customer coin package page because it already displays active packages, server balance, purchase history, and Razorpay checkout. Redirect legacy `/premium` and `/coin-packages` URLs there.
+- Demo checkout requires an explicit browser confirmation that no charge will occur; the server remains authoritative for package value and balance. Remove local-only membership preview state.
+- Approved by: user request for coin purchases instead of monthly plans, with dummy payments until the real integration.

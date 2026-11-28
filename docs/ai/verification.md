@@ -1,3 +1,27 @@
+## Reverb verification — 2026-11-20
+
+- `pnpm run build` — PASS; Reverb Echo/Pusher chunks emitted. Existing Agora chunk-size warning remains.
+- Scoped ESLint — PASS with one existing `react-hooks/exhaustive-deps` warning in `src/app/App.tsx`.
+- Chromium — SUPERSEDED 2026-11-20 by Codex: prior request was from an isolated unauthenticated browser context. Authenticated run below passes.
+- Authenticated DB member in Chromium — PASS: private user and `App.Members.girl` audience channels return 200 and both emit `subscription_succeeded`.
+- Notification realtime flow — PASS: queued notification event updated page content and unread badge 0→1; test row removed and refresh event restored 1→0; database row absent afterward.
+- Story UI — source/build PASS: story feed subscribes to `stories`, and an open comment panel refreshes comments plus expanded replies on that resource event. Live upload/comment flow NOT VERIFIED: current database login's story feed request is 403 at the story discovery eligibility check (profile city missing).
+- Backend focused channel/notification tests — PASS, 11 tests / 69 assertions. Independent Level 3 review unavailable.
+
+# 2026-11-20 — Boy Earnings visibility
+
+- `pnpm run build` — PASS; TypeScript and Vite production build. Existing advisory: Agora bundle exceeds 500 kB.
+- `pnpm exec eslint src/app/App.tsx tests/e2e/website.spec.ts` — PASS; no issues. `git diff --check` — PASS.
+- `pnpm exec playwright test tests/e2e/website.spec.ts -g 'Earnings|boy accounts cannot see or open the Earnings page' --workers=1` — PASS (3 tests). Boy account has no Earnings links in desktop, all-sections, or mobile navigation; direct `/earnings` redirects to `/home` and no host earnings API is requested. Existing girl Earnings and payout-account flows pass.
+- Browser tests use mocked APIs. Backend host-only authorization remains the security boundary; no independent reviewer/security/judge role was available.
+
+# 2026-11-20 — Home hero skeleton
+
+- `pnpm run build` — PASS; TypeScript and Vite production build. Existing advisory: Agora bundle exceeds 500 kB.
+- `pnpm exec eslint src/app/App.tsx tests/e2e/website.spec.ts` — PASS; no issues. `git diff --check` — PASS.
+- `pnpm exec playwright test tests/e2e/website.spec.ts -g 'Home shows skeletons that mirror each section' --workers=1` — PASS (1 test). With delayed mocked Home responses, the browser showed the hero skeleton while APIs were pending, then removed it and rendered the greeting after resolution. Skeleton and loaded hero bounds matched at the desktop viewport. The delay is only in the test mock; app code uses no timer.
+- Initial focused browser attempts exposed stale assertions and mock sequencing in the existing test; those test checks were corrected. Final run passes.
+
 ## Public Help page in website (2026-11-13)
 
 - `pnpm lint` — PASS; ESLint reported no issues.
@@ -29,6 +53,37 @@
 - Git diff/scope — UNAVAILABLE; neither checkout has Git metadata.
 
 # Verification log
+
+## 2026-11-20 — Live Explore, Favorites, and Likes across account types
+
+- Signed in through Chromium to one active, verified database account for each profile type; used local demo OTP. No profile interaction or upload was submitted.
+- Live counts — boy account: Explore 10, Matches 4, Likes 4; girl account: Explore 2, Matches 2, Likes 2. Each directory's server-side search narrowed to one result. All tested requests returned HTTP 200.
+- Explore filters — age range and video availability sent server-side parameters and returned HTTP 200 for both roles. Girl-side boy profiles have unknown DOB; they appear under Any age and are excluded from specific age ranges. City/Interest selectors are absent.
+- Opened an Explore profile in the browser — detail API returned HTTP 200 after city-free eligibility was applied.
+- Live result totals are below 24, so the live API had no page 2 to fetch. Focused Chromium Playwright `pnpm exec playwright test tests/e2e/website.spec.ts -g 'Explore fetches the next profile batch|Likes and Matches' --workers=1` — PASS, 3 tests; mock flow loaded 24 → 48 → 49 and checked search.
+- Backend focused PHPUnit — PASS, 5 tests / 84 assertions (role eligibility, cityless accounts, pagination, search/filter behavior, favorites, detail access, and underage rejection).
+- Website `pnpm run build` — PASS; existing bundle advisory: Agora chunk exceeds 500 kB. Read-only local MySQL `EXPLAIN` used `user_interactions_unique` and `user_profiles_user_id_unique`; the small favorites candidate set is sorted for deterministic order. Production-scale load was not measured.
+- Level-3 independent reviewer/judge and production database — NOT RUN / unavailable.
+
+## 2026-11-20 — Likes and Matches search and scroll pagination
+
+- Website `pnpm run build` — PASS; TypeScript and Vite build completed. Existing advisory: Agora chunk exceeds 500 kB.
+- Chromium Playwright `pnpm exec playwright test tests/e2e/website.spec.ts -g 'Likes and Matches|Explore fetches the next profile batch' --workers=1` — PASS, 3 tests. Mocked API verified initial 24, scroll batches 48 and 49, search narrowing to 11 results, and no load-more button on Likes and Matches; Explore regression flow also passed.
+- Backend focused favorites API test — PASS, 1 test / 15 assertions; verifies likes/interests eligibility, verified counterpart filtering, page 2, and empty facet lists for favorites-only requests.
+- Website and backend `git diff --check` — PASS.
+- Live authenticated browser/API behavior and separate level-3 reviewer/judge — NOT RUN / unavailable.
+
+## 2026-11-17 — Dynamic Home featured profile
+
+- `pnpm exec tsc --noEmit` — PASS.
+- `pnpm exec eslint src/app/App.tsx` and `pnpm run lint` — PASS, 0 errors; one pre-existing `react-hooks/exhaustive-deps` warning at the Random Call `randomMode` callback.
+- `pnpm run build` — PASS; 1,620 modules. Existing bundle advisory: 537.47 kB (>500 kB).
+- `php -l app/Http/Controllers/Api/Website/Home/HomeController.php && php -l routes/api.php` — PASS.
+- `vendor/bin/pint --test app/Http/Controllers/Api/Website/Home/HomeController.php routes/api.php` — PASS.
+- `php artisan route:list --path=home/featured-profile` — PASS; both JSON and photo routes are registered inside authenticated Home API middleware.
+- Unauthenticated JSON requests to both routes — PASS; each returns 401.
+- `git diff --check` — PASS.
+- Authenticated UI/API behavior — NOT RUN; no authenticated session was exercised. Automated tests were not run (not requested).
 
 ## 2026-11-16 — Random Call sample wallet alignment
 
@@ -788,3 +843,193 @@ Automated unit and E2E suites were not run for this UI-only request.
 - Independent reviewer, security review, and final judge — PASS after removing the viewer discoverability requirement; auth and target eligibility remain. The judge confirms the screenshot matches a generic request error but cannot attribute it to a specific status without the user's authenticated response.
 - Independent tester — PASS; backend PHP syntax, Pint, and both repository diff checks pass.
 - 403 attribution — INFERRED, NOT REPRODUCED.
+
+## Active Girls call confirmation dialogs (2026-11-16T00:21Z)
+
+- `pnpm exec tsc --noEmit` — PASS; no TypeScript errors.
+- `pnpm run lint` — PASS; no ESLint issues.
+- `pnpm run build` — PASS; 1,620 modules. Existing JS chunk advisory: 535.65 kB (>500 kB).
+- `git diff --check` — PASS.
+- Browser interaction at `http://localhost:5173/home` with mocked authenticated user and Active Girls API — PASS; video opens “Start video call with Ananya?” at 90 coins/min, audio opens “Start audio call with Ananya?” at 60 coins/min, Cancel closes each dialog.
+- Live authenticated backend behavior — NOT RUN; no credentials used. Automated test suites — NOT RUN (not requested).
+
+## Paid host pricing disclosure — 2026-11-16
+
+- `./node_modules/.bin/tsc --noEmit` — PASS.
+- `npm run build` — PASS; 1,620 modules. Existing JS bundle advisory: 536.22 kB (>500 kB).
+- Backend focused paid-host discovery test — PASS; verifies public paid-host marker, plan audio/video rates, package price/message limit, and legacy chat rate.
+- Authenticated browser/API flow — NOT RUN; no authenticated runtime was used.
+
+## Account switch profile image refresh (2026-11-17)
+
+- `./node_modules/.bin/tsc --noEmit` — PASS.
+- `./node_modules/.bin/eslint src/app/App.tsx src/stores/demoStore.ts src/services/customerApi.ts` — PASS with one existing `react-hooks/exhaustive-deps` warning in `App.tsx:1240`.
+- `./node_modules/.bin/vite build` — PASS; 1,620 modules. Existing 537.79 kB JS chunk advisory (>500 kB).
+- Backend PHP syntax checks for customer auth, website OTP auth, and Home controller — PASS.
+- `php artisan route:list --name=api.website.home.profile-photo` — PASS; authenticated photo route registered.
+- `git diff --check` — PASS after trimming trailing blank lines in continuity records.
+- Automated tests — NOT RUN (not requested). Authenticated account-switch browser check — NOT RUN; no account credentials/session were used.
+
+## Viewer-specific active profiles on Home (2026-11-17)
+
+- `./node_modules/.bin/tsc --noEmit` — PASS.
+- `./node_modules/.bin/eslint src/app/App.tsx src/services/customerApi.ts` — PASS with one existing `react-hooks/exhaustive-deps` warning at `src/app/App.tsx:1248` (`randomMode`).
+- `./node_modules/.bin/vite build` — PASS; 1,620 modules. Existing 538.03 kB JS chunk advisory (>500 kB).
+- `git diff --check` — PASS.
+- Automated tests — NOT RUN (not requested). Authenticated girl/boy browser behavior — NOT RUN; no user session was exercised.
+| 2026-11-17 | `npm run build` + targeted diff check for ActiveProfile UI changes | PASS; Vite reports existing >500 kB chunk warning. |
+| 2026-11-17 | `npm run build` + targeted website diff check | PASS; production build reports the >500 kB chunk warning. |
+| 2026-11-17 | `npm run build` + `git diff --check -- src/app/overrides.css` | PASS; Vite reports the >500 kB chunk warning. |
+| 2026-11-17 | `npm run build` + `git diff --check -- src/app/App.tsx` | PASS; existing chunk size warning remains. |
+| 2026-11-17 | `npm run build` + `git diff --check -- src/app/App.tsx` | PASS; existing >500 kB chunk warning remains. |
+
+| 2026-11-17 | `npm run build` | PASS — `tsc -b && vite build`; existing >500 kB chunk warning remains. |
+| 2026-11-17 | Frontend `git diff --check` scoped to App.tsx, overrides.css, and customerApi.ts | PASS. |
+| 2026-11-17 | Authenticated Active Boys favorite toggle and Home favorites visual behavior | NOT RUN — browser had no authenticated session. |
+| 2026-11-17 | Separate level-3 tester/judge review | NOT RUN — no agent-spawn tool available; the repository code graph is empty. |
+
+## Featured Spotlight — 2026-11-17
+
+- `npm run build` — PASS after adding the responsive Spotlight page, server quote details, and remaining-balance summary; existing main JS chunk warning remains.
+- Playwright with mocked Spotlight API — PASS: date selection, quote, confirm, booking history, and no horizontal overflow at 390px, 768px, and 1440px. This did not exercise live API/auth.
+- `npm run test:e2e -- --grep "Home shows its eligible profiles"` — PASS, 1 browser test; girl account sees Active Boys, no Random Video Calls section, Spotlight promotion link, and no horizontal overflow at 390px and 320px.
+- Home Favorites activity link — targeted Vitest PASS; anchor resolves to the explicit section target in the empty state.
+- Full Vitest suite — 23 passed, 4 failed. Failures are stale Home “YOUR DAILY MOMENT”/empty-list/profile-completion assertions and the existing logout error assertion. The old “Featured Girl” expectation was replaced with the Spotlight promotion expectation.
+- No actual coin top-up flow exists; UI reports unavailable and blocks a fake/demo purchase.
+
+
+## Dynamic Stories — 2026-11-17
+
+| Check | Result |
+|---|---|
+| `npm run build` | PASS — TypeScript project build and Vite production build; existing >500 kB chunk warning. |
+| `npx eslint src/app/App.tsx --format stylish` | FAIL — existing empty logout catch (`no-empty`, line 1870) and Random Call hook dependency warning (line 1586); Stories-specific findings were fixed. |
+| `npm test -- --reporter=dot` | FAIL — 23 passed, 4 failed: Home profile fixture not found, stale empty-state text, stale profile-completion heading, stale logout error expectation. |
+| `php artisan route:list --path=home/stories` (backend sibling) | PASS — 15 routes. |
+| Playwright responsive measurements, Stories section at 375px / 768px / 1440px | PASS for section bounds and no horizontal overflow. |
+| Playwright live feed/settings requests | BLOCKED — requests to local backend returned 404 despite CLI route registration; no story content/viewer/admin workflow could be exercised. |
+| Independent Level 3 tester/judge | NOT RUN — no agent-spawn tool available. |
+
+## Dynamic Chat & Host Plan message limits — 2026-11-17
+
+| Check | Result |
+|---|---|
+| Website `npm run build` | PASS — TypeScript and Vite production build; existing >500 kB main chunk advisory. |
+| Targeted Vitest Chat journey | PASS — server conversation, API send, allowance count change, and disabled call-start state. |
+| Full website `npm test -- --reporter=dot` | FAIL — 23 passed, 4 existing unrelated Home/profile/logout assertions; Chat test passed. |
+| Mocked browser REST flow | PASS — send and receive without refresh through 4-second polling; no page errors; responsive widths 375/768/1440 have no horizontal overflow; call start disabled. Mocked API, not live two-account integration. |
+| ESLint on changed frontend sources | FAIL due existing empty logout catch (`no-empty`) in App.tsx; one existing Random Call hook dependency warning. No Chat-specific lint issue. |
+| Live authenticated backend API/two-account journey | NOT RUN — no authenticated session used; local server runtime not migrated for Chat. |
+| Coin top-up and live call start | UNAVAILABLE — no real top-up or call signaling exists; no fake payment or call used. |
+| Independent level-3 tester/judge | NOT RUN — agent-spawn tool unavailable. |
+## Dynamic Explore — 2026-11-17
+
+| Check | Result |
+|---|---|
+| Website `npm run build` | PASS — TypeScript project build and Vite production build; existing >500 kB bundle advisory remains. |
+| Backend `php artisan test --compact --filter=WebsiteHomeApiTest` | PASS — 16 tests, 172 assertions, including verified/opposite-role eligibility, filters, pagination, and unverified detail/photo denial. |
+| `npm run test:e2e -- --grep 'Explore'` | PASS — 2 Playwright tests. Mocked API journeys cover girl→boys, boy→girls, search, city/interest, age/actions, clear, load more, and profile navigation. |
+| PHP syntax and scoped `git diff --check` | PASS — controller, route, feature test, and changed frontend files. |
+| Website ESLint | FAIL on existing shared `App.tsx` findings: empty catch block at line 2292 and `randomMode` dependency warning at line 1662; no Explore-specific lint finding. |
+| Laravel Pint `--test` | FAIL with four formatter adjustments across already-dirty shared HomeController/routes files; formatter was not applied to avoid rewriting unrelated shared work. |
+| Independent Level 3 review/tester/judge | NOT RUN — no agent-spawn capability available in this session. |
+## Dynamic Earnings — 2026-11-17
+
+| Check | Result |
+|---|---|
+| Website `npm run build` | PASS — TypeScript and Vite production build; existing >500 kB main chunk advisory remains. |
+| Backend `php artisan test --compact --filter=HostEarningsApiTest` | PASS — 9 tests, 99 assertions for host authorization, balances, truthful analytics availability, chart periods, payout details, withdrawals, and pagination. |
+| `npm run test:e2e -- --grep 'Earnings'` | PASS — 2 mocked REST browser flows: server balance/unavailable analytics, chart period selector, withdrawal history pagination, request submission, payout-account submission/manual verification, and 390px overflow. |
+| Scoped `git diff --check` | PASS — `App.tsx`, `earnings.css`, `customerApi.ts`, and Earnings E2E tests. |
+| Website ESLint | FAIL on existing shared `App.tsx` findings: `no-empty` at line 2430 and the `randomMode` hook dependency warning at line 1662. |
+| Independent level-3 tester/judge | NOT RUN — no agent-spawn capability is available; code-review graph reported `empty_graph`. |
+| Live authenticated backend browser flow | NOT RUN — browser checks use mocked REST responses; Laravel feature tests exercise the API contracts locally. |
+
+## Dynamic Likes and Matches — 2026-11-17
+
+| Check | Result |
+|---|---|
+| Website `npm run build` | PASS — TypeScript and Vite build; existing >500 kB main chunk advisory remains. |
+| Backend `php artisan test --compact --filter=WebsiteHomeApiTest` | PASS — 17 tests, 185 assertions, including role-scoped favorite and interest behavior, verification filtering, and pagination. |
+| `npm run test:e2e -- --grep 'Likes and Matches'` | PASS — mocked API browser flow covers dynamic Likes, profile navigation, Matches search, city/interest/age filters, clear filters, and cards. |
+| Website ESLint on changed sources | FAIL on existing shared `App.tsx` findings: empty catch (`no-empty`) and `randomMode` hook dependency warning; no finding in the changed Likes/Matches blocks. |
+| Laravel Pint `--test` on changed backend files | FAIL due three formatting adjustments elsewhere in already-dirty `HomeController.php`; formatter was not applied to avoid rewriting shared work. |
+| PHP syntax and scoped `git diff --check` | PASS for controller, feature tests, and changed website files. |
+| Live authenticated browser/API and separate Level 3 tester/judge | NOT RUN — no authenticated browser session or agent-spawn tool available. |
+
+## Remove Video Lounge — 2026-11-17
+
+| Check | Result |
+|---|---|
+| Website `npm run build` | PASS — TypeScript and Vite production build; existing >500 kB main chunk advisory remains. |
+| Repository search for `lounge` / `video lounge` | PASS — no remaining references in source, tests, or project docs. |
+| Scoped `git diff --check` | PASS — `App.tsx`, `overrides.css`, and `PROTOTYPE_PARITY.md`. |
+
+## Stories empty state visual match — 2026-11-18
+
+| Check | Result |
+|---|---|
+| `git diff --check -- src/app/App.tsx src/app/overrides.css` | PASS — no whitespace errors. |
+| Automated tests / browser visual check | NOT RUN — not requested. |
+| Live Stories API behavior | NOT VERIFIED — presentation update only; the supplied screenshot shows the API error state. |
+## 2026-11-20 — Explore filters and initial result loading (Codex)
+
+| Check | Result |
+|---|---|
+| `pnpm run build` | PASS — TypeScript and Vite production build; existing large-chunk advisory remains |
+| `pnpm exec playwright test tests/e2e/website.spec.ts -g 'Explore' --workers=1` | SUPERSEDED 2026-11-20 by Codex: initial-load-all behavior changed per user to scroll loading; original result: PASS — 3 tests; verified all 10 initial results, 101 results across two API pages, removed Explore City/Interest controls, retained filters, and opposite-role results |
+| `pnpm exec vitest run tests/app.test.tsx` | 11 passed / 4 timed out while browser and build ran concurrently; unrelated to Explore. |
+| Initial parallel Explore browser run | Superseded by final pass: 1 passed / 2 failed under CPU contention; found one incorrect expected age in the 101-result fixture, fixed before final run. |
+| Initial production build | Superseded by final pass: TypeScript caught stale Explore-only ternaries in Matches rendering; removed them and rebuilt successfully. |
+| Live authenticated backend/browser | NOT RUN — browser flow uses mocked API responses; API role eligibility is unchanged. |
+
+## 2026-11-20 — Explore infinite scroll correction (Codex)
+
+| Check | Result |
+|---|---|
+| `pnpm run build` | PASS — TypeScript and Vite build; existing large-chunk advisory remains |
+| `pnpm exec playwright test tests/e2e/website.spec.ts -g 'Explore' --workers=1` | PASS — 3 tests; first batch has 24, no Explore load-more button, scrolling loads all 101 mocked profiles in 24-item batches, City/Interest controls absent, search/age/availability filters and opposite-role results work |
+| `git diff --check` | PASS |
+| Live authenticated backend/browser | NOT RUN — browser uses mocked API responses; real account result counts remain unverified |
+
+
+## 2026-11-20 — Directory content-matched skeletons
+
+- `pnpm run build` — PASS; TypeScript and Vite production build succeeded. Existing advisory: JS chunks exceed the 500 kB recommendation.
+- `pnpm exec eslint src/app/App.tsx` — PASS; no issues. `git diff --check` — PASS.
+- Chromium with delayed mocked API: Explore, Favorites/Matches, and Likes each displayed 24 matching skeleton cards, then replaced them with 24 API results. Toolbar placeholders matched each page (Explore: search + More Filters; Matches/Likes: search only).
+- Chromium scroll check: during Explore page 2 fetch, the 24 existing cards remained and 24 skeleton cards appeared; after response, 25 actual profiles rendered and skeletons cleared.
+- Responsive check at 390px: all three pages had document width 390px. Explore/Matches skeleton card: 362×270px. Likes skeleton card: 179×340px, matching loaded profile cards at the same viewport.
+- No production account or production API used for this UI check.
+
+
+## 2026-11-20 — Home skeleton layout parity
+
+- Focused Chromium E2E initially reported a mismatch: active skeleton width 213.2px versus loaded card width 232px. The active skeleton aspect-ratio constraint was removed and its width/height rules aligned to the real carousel.
+- Direct Chromium with a 1.6s delayed mocked API at 1280px — PASS: loading and loaded counts were 3 active cards, 3 story slots, and 3 favorites. Exact measured sizes in both states: active 232×260px; story 150×129.9px; favorite 624.2×332px. No search input appeared in either state.
+- `pnpm run build` — PASS; existing Vite advisory for large Agora bundle.
+- `pnpm exec eslint src/app/App.tsx tests/e2e/website.spec.ts` — PASS; no issues. `git diff --check` — PASS.
+- Focused E2E was not rerun after the final CSS correction; its latest run before that correction caught the 213.2px active skeleton width.
+
+# Realtime unread chat navigation badge — 2026-11-20
+
+- Focused Vitest — PASS; desktop and mobile nav counts update after a chat realtime event without navigation.
+- Scoped ESLint — PASS, 0 errors and 1 existing `react-hooks/exhaustive-deps` warning in `src/app/App.tsx`. `pnpm exec tsc -b` — PASS. `pnpm run build` — PASS; existing Agora chunk-size warning.
+- Chromium live authenticated API — PASS, unread endpoint returned HTTP 200/count 0. Browser fetch stub plus a realtime event changed both desktop and mobile badge counts 2→5; mobile nav showed at 390px.
+- Dispatched a private `MemberPageUpdated(userId, ['chat'])` event to the authenticated Chromium member without database writes — PASS; the page refetched unread count and stayed on `/home`. No actual message row was created; the live count remained 0. Independent Level 3 tester/judge unavailable.
+
+# Realtime Home active-user presence and admin updates — 2026-11-20
+
+- Focused Vitest — PASS; Home list refreshes and removes a profile on presence event without skeleton flash.
+- ESLint — 0 errors / 1 existing React hook warning. TypeScript — PASS. Production build — PASS; existing Agora chunk-size warning.
+- Chromium `/home` — PASS with controlled active-profiles responses; profile appeared/disappeared after resource events, two API refreshes, no route navigation or skeleton flash.
+- Real private Reverb event — PASS; authenticated Chromium received `presence`/`home` and refetched `/api/v1/home/active-profiles` (200), staying on `/home`.
+- Live status switch — BLOCKED by local account discoverability rules (403); UI restored Online and no database change occurred. Admin event mapping and update path covered by backend feature tests.
+
+## Coin package storefront and demo purchase — 2026-11-20T11:28:07Z
+
+- `pnpm exec vitest run tests/wallet.test.tsx tests/store.test.ts` — PASS, 19 tests.
+- `pnpm exec tsc -b` — PASS. Scoped ESLint — PASS, 0 errors and 1 existing `react-hooks/exhaustive-deps` warning in `src/app/App.tsx`. `git diff --check` — PASS.
+- `pnpm run build` — PASS; existing Agora bundle warning (>500 kB chunks).
+- Chromium isolated context — PASS: legacy `/premium` redirected to `/wallet`; server-shaped package was rendered; demo confirmation accepted; stubbed `POST /api/v1/wallet/demo-purchases` returned 200; UI displayed success and wallet balance 500→610. These browser API responses were controlled mocks, not live DB/provider data. Two broadcast-auth 419s were emitted because the isolated context was unauthenticated.
+- No actual customer DB rows or payment provider were used. Independent Level 3 tester/judge unavailable.

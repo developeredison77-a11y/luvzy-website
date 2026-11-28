@@ -1,0 +1,104 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { customerApi, VERIFICATION_PENDING_EVENT } from '../src/services/customerApi';
+
+const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const calledUrls = (fetchMock: ReturnType<typeof vi.fn>) => fetchMock.mock.calls.map(([url]) => String(url));
+
+describe('customerApi requests', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    fetchMock = vi.fn(() => Promise.resolve(jsonResponse({ data: [], meta: { current_page: 1, last_page: 1, total: 0 } })));
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('omits the search parameter when the chat search is empty or blank, and sends it trimmed otherwise', async () => {
+    await customerApi.chatConversations('', 1);
+    await customerApi.chatConversations('   ', 2);
+    await customerApi.chatConversations('  ann ', 1);
+    const [empty, blank, term] = calledUrls(fetchMock);
+    expect(empty).toMatch(/\/chat\/conversations\?page=1$/);
+    expect(empty).not.toContain('search');
+    expect(blank).toMatch(/\/chat\/conversations\?page=2$/);
+    expect(term).toMatch(/\/chat\/conversations\?search=ann&page=1$/);
+  });
+
+  it('shares one request between identical GETs that are in flight together', async () => {
+    const [first, second, mine, mineAgain] = await Promise.all([
+      customerApi.homeStorySettings(), customerApi.homeStorySettings(), customerApi.myHomeStories(), customerApi.myHomeStories(),
+    ]);
+    expect(first).toBe(second);
+    expect(mine).toBe(mineAgain);
+    expect(calledUrls(fetchMock).filter((url) => url.endsWith('/home/stories/settings'))).toHaveLength(1);
+    expect(calledUrls(fetchMock).filter((url) => url.endsWith('/home/stories/mine'))).toHaveLength(1);
+    // Different parameters are different requests; a settled request is fetched again next time.
+    await Promise.all([customerApi.homeStories('all'), customerApi.homeStories('following'), customerApi.homeStories('all')]);
+    expect(calledUrls(fetchMock).filter((url) => url.includes('/home/stories?filter='))).toHaveLength(2);
+    await customerApi.homeStorySettings();
+    expect(calledUrls(fetchMock).filter((url) => url.endsWith('/home/stories/settings'))).toHaveLength(2);
+  });
+
+  it('does not share calls that carry their own AbortSignal', async () => {
+    await Promise.all([customerApi.chatConversations('', 1, new AbortController().signal), customerApi.chatConversations('', 1, new AbortController().signal)]);
+    expect(calledUrls(fetchMock).filter((url) => url.includes('/chat/conversations'))).toHaveLength(2);
+  });
+
+  it('lets every sharer see a failure and then retries from scratch', async () => {
+    fetchMock.mockImplementationOnce(() => Promise.resolve(jsonResponse({ message: 'Server error.' }, 500)));
+    const results = await Promise.allSettled([customerApi.favorites(), customerApi.favorites()]);
+    expect(results.map((result) => result.status)).toEqual(['rejected', 'rejected']);
+    expect(calledUrls(fetchMock)).toHaveLength(1);
+    await expect(customerApi.favorites()).resolves.toBeDefined();
+    expect(calledUrls(fetchMock)).toHaveLength(2);
+  });
+
+  it('never answers a read started after a write with a read that began before it', async () => {
+    let releaseRead!: () => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { releaseRead = () => resolve(jsonResponse({ data: [] })); }));
+    const early = customerApi.favorites();
+    fetchMock.mockImplementation((url: string) => Promise.resolve(jsonResponse(String(url).includes('/interactions/') ? { active: true } : { data: [] })));
+    await customerApi.setHomeInteraction(5, 'interest', true);
+    const late = customerApi.favorites();
+    expect(late).not.toBe(early);
+    releaseRead();
+    await Promise.all([early, late]);
+  });
+});
+
+describe('customerApi 403 verification_pending', () => {
+  const toasts: unknown[] = [];
+  const onToast = (event: Event) => toasts.push((event as CustomEvent).detail);
+  let pendingEvents = 0;
+  const onPending = () => { pendingEvents += 1; };
+  beforeEach(() => {
+    toasts.length = 0; pendingEvents = 0;
+    window.addEventListener('luvzy:toast', onToast);
+    window.addEventListener(VERIFICATION_PENDING_EVENT, onPending);
+  });
+  afterEach(() => {
+    window.removeEventListener('luvzy:toast', onToast);
+    window.removeEventListener(VERIFICATION_PENDING_EVENT, onPending);
+    vi.unstubAllGlobals();
+  });
+
+  it('dispatches VERIFICATION_PENDING_EVENT, skips the server toast and still rejects with the 403', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse({ message: 'Waiting.', code: 'verification_pending', toast: { type: 'warning', title: 'Blocked', message: 'Nope' } }, 403))));
+    await expect(customerApi.favorites()).rejects.toMatchObject({ status: 403, message: 'Waiting.' });
+    expect(pendingEvents).toBe(1);
+    expect(toasts).toEqual([]);
+  });
+
+  it('a plain 403 without the code still shows its toast and does not fire the event', async () => {
+    const toast = { type: 'warning', title: 'Not allowed', message: 'You cannot do that.' };
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse({ message: 'Forbidden.', toast }, 403))));
+    await expect(customerApi.favorites()).rejects.toMatchObject({ status: 403 });
+    expect(pendingEvents).toBe(0);
+    expect(toasts).toEqual([toast]);
+  });
+
+  it('the code on a non-403 status does not fire the event', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse({ message: 'Oops.', code: 'verification_pending' }, 422))));
+    await expect(customerApi.favorites()).rejects.toMatchObject({ status: 422 });
+    expect(pendingEvents).toBe(0);
+  });
+});

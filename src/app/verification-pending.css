@@ -1,0 +1,116 @@
+/* Verification waiting page (/verification-pending) and its plain header. Scoped to .nc-verify-* classes. */
+html body .nc-verify-page{--vp-panel:linear-gradient(155deg,#241339f2,#120a22f5);--vp-line:#b67cf03d;--vp-line-strong:#c98bff70;--vp-muted:#c9bcdb;display:grid;gap:24px;max-width:1120px;margin-inline:auto!important;padding-bottom:40px}
+.nc-verify-page h1,.nc-verify-page h2,.nc-verify-page p{margin:0}
+
+/* Hero */
+.nc-verify-hero{position:relative;display:grid;grid-template-columns:minmax(220px,320px) minmax(0,1fr);align-items:center;gap:clamp(22px,4vw,52px);overflow:hidden;padding:clamp(24px,4vw,44px);border:1px solid var(--vp-line-strong);border-radius:28px;background:radial-gradient(ellipse 40% 70% at 18% 50%,#7d2bd055,transparent 70%),var(--vp-panel);box-shadow:0 24px 60px #00000052,inset 0 1px 0 #ffffff12}
+.nc-verify-art{position:relative;display:grid;width:min(100%,280px);aspect-ratio:1;place-items:center;justify-self:center}
+.nc-verify-ring{position:absolute;inset:12%;border:2px solid #e07bffa8;border-radius:50%;box-shadow:0 0 28px #b44dff77,inset 0 0 22px #e590ff44;animation:nc-verify-pulse 3.2s ease-in-out infinite}
+.nc-verify-ring.is-outer{inset:0;border-color:#c98bff40;border-style:dashed;box-shadow:none;animation:nc-verify-spin 28s linear infinite}
+.nc-verify-avatar{position:relative;display:grid;width:62%;aspect-ratio:1;place-items:center;overflow:hidden;border:3px solid #f2b6ff;border-radius:50%;background:radial-gradient(circle at 40% 30%,#6a2ca8,#2b1146);box-shadow:0 0 34px #c05cff88}
+.nc-verify-avatar img{width:100%;height:100%;object-fit:cover}
+.nc-verify-avatar b{color:#fbe9ff;font-size:clamp(48px,7vw,72px);font-weight:850}
+.nc-verify-badge{position:absolute;right:16%;bottom:14%;display:grid;width:48px;height:48px;place-items:center;border:2px solid #1a0f2c;border-radius:50%;background:linear-gradient(145deg,#ff5ab9,#9b2cf0);color:#fff;box-shadow:0 8px 20px #b13cf066}
+.nc-verify-copy{display:grid;gap:14px;min-width:0}
+.nc-verify-eyebrow{color:#d9a3ff;font-size:12px;font-weight:900;letter-spacing:.24em}
+.nc-verify-page .nc-verify-copy h1{color:#fff;font-size:clamp(30px,3.6vw,44px);font-weight:850;letter-spacing:-.03em;line-height:1.08}
+.nc-verify-copy>p{max-width:620px;color:#ece4f6;font-size:17px;line-height:1.6}
+.nc-verify-status{display:flex;align-items:center;gap:14px;justify-self:start;max-width:100%;padding:12px 18px;border:1px solid #f5b94a59;border-radius:16px;background:#3a28124d}
+.nc-verify-status i{flex:none;width:12px;height:12px;border-radius:50%;background:#ffbe3b;box-shadow:0 0 0 0 #ffbe3b99;animation:nc-verify-dot 1.8s ease-out infinite}
+.nc-verify-status span{display:grid;gap:2px;min-width:0}
+.nc-verify-status strong{color:#ffd88a;font-size:15px}
+.nc-verify-status small{color:var(--vp-muted);font-size:13px}
+.nc-verify-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:4px}
+.nc-verify-page .nc-verify-actions button{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 24px;border-radius:999px;font:inherit;font-size:16px;font-weight:800;cursor:pointer}
+.nc-verify-page .nc-verify-primary{border:0;background:linear-gradient(90deg,#f45fd5,#b23cf0 55%,#6a2bf0);color:#fff;box-shadow:0 10px 28px #b13cf04d}
+.nc-verify-page .nc-verify-secondary{border:1.5px solid #c98bff8c;background:#1c0f30b3;color:#fff}
+.nc-verify-page .nc-verify-actions button:disabled{cursor:wait;opacity:.7}
+.nc-verify-page .nc-verify-actions button:focus-visible,.nc-verify-page .nc-verify-links a:focus-visible{outline:3px solid #f3b6ff;outline-offset:3px}
+.nc-verify-page .is-spinning{animation:nc-verify-spin 1s linear infinite}
+
+/* Host Terms consent (shown while the Host Terms must be accepted) */
+.nc-verify-consent{display:grid;gap:16px;width:100%;max-width:620px;text-align:left}
+.nc-verify-page .nc-verify-consent .nc-consent{gap:12px;color:#ece4f6;font-size:15px;line-height:1.5}
+.nc-verify-page .nc-verify-consent .nc-consent input{flex:none;width:20px;height:20px;margin-top:1px}
+.nc-verify-page .nc-verify-consent-note{margin-left:32px;color:var(--vp-muted);font-size:13px;line-height:1.5}
+.nc-verify-page .nc-verify-consent .nc-consent-error{margin:0 0 0 32px}
+.nc-verify-page .nc-verify-consent a{color:#f0c4ff;text-decoration:underline;text-underline-offset:3px}
+.nc-verify-page .nc-verify-consent .nc-verify-earnings-link{margin:0;font-size:15px;font-weight:700}
+.nc-verify-page .nc-verify-consent a:focus-visible,.nc-verify-page .nc-verify-consent input:focus-visible{outline:3px solid #f3b6ff;outline-offset:3px}
+.nc-verify-page .nc-verify-actions button:disabled:not([aria-busy="true"]){cursor:not-allowed}
+
+/* Steps */
+.nc-verify-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0;padding:0;list-style:none}
+.nc-verify-steps li{display:flex;align-items:flex-start;gap:14px;padding:20px;border:1px solid var(--vp-line);border-radius:20px;background:#1a0f2cd9}
+.nc-verify-steps li.is-current{border-color:#e07bffa8;box-shadow:0 0 0 1px #e07bff40,0 12px 30px #9333ea33}
+.nc-verify-step-icon{display:grid;flex:none;width:40px;height:40px;place-items:center;border-radius:12px;background:#3a1d5c;color:#e7d4ff}
+.nc-verify-steps li.is-done .nc-verify-step-icon{background:#1f5a3a;color:#7df0ae}
+.nc-verify-steps li.is-current .nc-verify-step-icon{background:linear-gradient(145deg,#ff5ab9,#9b2cf0);color:#fff}
+.nc-verify-steps li>span:last-child{display:grid;gap:4px;min-width:0}
+.nc-verify-steps small{color:#d9a3ff;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.nc-verify-steps strong{color:#fff;font-size:17px}
+.nc-verify-steps em{color:var(--vp-muted);font-size:14px;font-style:normal;line-height:1.5}
+
+/* While you wait */
+.nc-verify-wait{display:grid;gap:14px}
+.nc-verify-page .nc-verify-wait h2{color:#fff;font-size:22px;font-weight:800}
+.nc-verify-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.nc-verify-page .nc-verify-links a{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:4px 14px;padding:18px 20px;border:1px solid var(--vp-line-strong);border-radius:20px;background:var(--vp-panel);color:#fff;text-decoration:none;transition:border-color .15s,background .15s}
+.nc-verify-page .nc-verify-links a:hover{border-color:#e7a6ff;background:#2a1545}
+.nc-verify-links a>span{display:grid;grid-row:1/3;width:46px;height:46px;place-items:center;border-radius:14px;background:#3a1d5c;color:#f0c4ff}
+.nc-verify-links strong{font-size:16px}
+.nc-verify-links small{grid-column:2;color:var(--vp-muted);font-size:13px;line-height:1.45}
+.nc-verify-links a>svg{grid-column:3;grid-row:1/3;color:#d9a3ff}
+
+/* Plain header while waiting */
+html body .nc-verify-header .top-right{display:flex;align-items:center;gap:12px;margin-left:auto}
+.nc-verify-header-pill{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid #f5b94a59;border-radius:999px;background:#3a28124d;color:#ffd88a;font-size:14px;font-weight:750}
+html body .nc-verify-header .nc-verify-header-signout{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;border:1.5px solid #c98bff8c;border-radius:999px;background:#1c0f30b3;color:#fff;font:inherit;font-size:14px;font-weight:750;cursor:pointer}
+html body .nc-verify-header .nc-verify-header-signout:disabled{cursor:wait;opacity:.7}
+
+@keyframes nc-verify-spin{to{transform:rotate(360deg)}}
+@keyframes nc-verify-pulse{0%,100%{opacity:.75;transform:scale(1)}50%{opacity:1;transform:scale(1.03)}}
+@keyframes nc-verify-dot{0%{box-shadow:0 0 0 0 #ffbe3b99}100%{box-shadow:0 0 0 12px #ffbe3b00}}
+
+@media (max-width:900px){
+  .nc-verify-hero{grid-template-columns:minmax(0,1fr);text-align:center}
+  .nc-verify-copy{justify-items:center}
+  .nc-verify-copy>p{margin-inline:auto}
+  .nc-verify-art{width:min(70%,240px)}
+  .nc-verify-actions{justify-content:center}
+  .nc-verify-steps,.nc-verify-links{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:520px){
+  .nc-verify-hero{padding:22px 18px;border-radius:22px}
+  .nc-verify-copy>p{font-size:16px}
+  .nc-verify-status{text-align:left}
+  .nc-verify-actions{display:grid;grid-template-columns:minmax(0,1fr);width:100%}
+  .nc-verify-header-pill{display:none}
+}
+@media (prefers-reduced-motion:reduce){.nc-verify-ring,.nc-verify-ring.is-outer,.nc-verify-status i,.nc-verify-page .is-spinning{animation:none}}
+
+
+/* ==== l10n Package R: RTL + non-Latin script safety (additive; English lang="en" dir="ltr" is never matched) ====
+   Everything below is scoped with :where(html:not(:lang(en))) / :where([dir="rtl"]) so specificity equals the original rule
+   (zero extra weight) and cascade order is kept by emitting the overrides in source order at the end of this file.
+   Prefer logical properties (margin-inline-start, inset-inline-end, text-align:start) in new CSS. ==== */
+
+/* Non-Latin scripts: system fonts only fake weights above 700, so cap them. */
+:where(html:not(:lang(en))) .nc-verify-avatar b,:where(html:not(:lang(en))) .nc-verify-eyebrow,:where(html:not(:lang(en))) .nc-verify-page .nc-verify-copy h1,:where(html:not(:lang(en))) .nc-verify-page .nc-verify-actions button,:where(html:not(:lang(en))) .nc-verify-steps small,:where(html:not(:lang(en))) .nc-verify-page .nc-verify-wait h2,:where(html:not(:lang(en))) .nc-verify-header-pill,html:where(:not(:lang(en))) body .nc-verify-header .nc-verify-header-signout{font-weight:700}
+
+/* Tall scripts (Indic, Arabic): tight heading/button line-heights clip stacked marks. */
+:where(html:not(:lang(en))) .nc-verify-page .nc-verify-copy h1{line-height:var(--l10n-tight-lh,1.35)}
+
+/* Urdu / Sindhi / Kashmiri (Nastaliq/Naskh) need extra leading everywhere. */
+:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-verify-copy>p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-verify-page .nc-verify-consent .nc-consent,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-verify-page .nc-verify-consent-note,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-verify-steps em,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-verify-links small{line-height:var(--l10n-arabic-lh,1.85)}
+
+/* RTL mirror of the physical left/right declarations in this file (7 rules, source order). */
+:where([dir="rtl"]) .nc-verify-badge{right:auto;left:16%}
+:where([dir="rtl"]) .nc-verify-status{padding:12px 18px}
+:where([dir="rtl"]) .nc-verify-consent{text-align:right}
+:where([dir="rtl"]) .nc-verify-page .nc-verify-consent-note{margin-left:0;margin-right:32px}
+:where([dir="rtl"]) .nc-verify-page .nc-verify-consent .nc-consent-error{margin:0 32px 0 0}
+html:where([dir="rtl"]) body .nc-verify-header .top-right{margin-left:0;margin-right:auto}
+@media (max-width:520px){
+:where([dir="rtl"]) .nc-verify-status{text-align:right}
+}

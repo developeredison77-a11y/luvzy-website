@@ -1,11 +1,13 @@
 export type Role = 'boy' | 'girl';
-export type Membership = 'Starter' | 'Plus' | 'Unlimited';
 export type ContactAction = 'video' | 'audio' | 'chat';
 
 export interface Person {
   id: number;
+  /** Website handle for links ("meera-nair-k7x9q2mb"); links fall back to the id when it is missing. */
+  handle?: string;
   name: string;
   age: number;
+  ageKnown?: boolean;
   city: string;
   bio: string;
   work: string;
@@ -15,75 +17,41 @@ export interface Person {
   distance: string;
   availableActions?: ContactAction[];
   coinsPerMinute?: number;
+  /** True when the host's call rate is not known to this view; the server confirms it when the call starts. */
+  rateUnknown?: boolean;
+  audioCoinsPerMinute?: number;
   profileKey?: string;
   verified?: boolean;
+  online?: boolean;
+  /** Explore: whether I have liked this member (the heart) or sent them interest. */
+  liked?: boolean;
+  interestSent?: boolean;
+}
+
+/** A host's acceptance of the Host Terms & Conditions: `required` until she accepts the current version. */
+export interface HostTermsState {
+  status: 'accepted' | 'required';
+  currentVersion: string;
+  acceptedVersion: string | null;
+  acceptedAt: string | null;
 }
 
 export interface Profile {
+  id?: number;
   name: string;
   age: number;
   city: string;
   role: Role;
   photo?: string;
-  bio: string;
-  interests: string[];
-}
-
-export interface Message {
-  id: string;
-  personId: number;
-  text: string;
-  createdAt: string;
-  mine: boolean;
-}
-
-export interface Withdrawal {
-  id: string;
-  amount: number;
-  method: 'UPI' | 'Bank transfer';
-  status: 'Pending review';
-  createdAt: string;
-}
-
-export interface LocalReport {
-  id: string;
-  personId: number;
-  reason: string;
-  details: string;
-  createdAt: string;
-}
-
-export interface CallRecord {
-  id: string;
-  personId: number;
-  createdAt: string;
-  mode?: 'video' | 'audio';
-  durationSeconds: number;
-  coinsSpent: number;
-  status: 'completed' | 'missed';
-  direction: 'incoming' | 'outgoing';
+  /** A girl whose profile the LUVZY team has not verified yet: she only sees the waiting page (/verification-pending). */
+  verificationPending?: boolean;
+  /** Host Terms acceptance (girls only; null/absent for everyone else). `required` also sends her to /verification-pending. */
+  hostTerms?: HostTermsState | null;
 }
 
 export interface DemoState {
   signedIn: boolean;
   profile: Profile;
-  likes: number[];
-  interestsSent: number[];
-  passes: number[];
-  blocked: number[];
-  unreadNotifications: number[];
-  messages: Message[];
-  walletCoins: number;
-  rewardCoins: number;
-  online: boolean;
-  discoverable: boolean;
-  quietMode: boolean;
-  notificationsEnabled: boolean;
-  membership: Membership;
-  withdrawals: Withdrawal[];
-  reports: LocalReport[];
-  calls: CallRecord[];
-  faqOpen: number | null;
-  storyReactions: Record<number, string>;
-  storyComments: Record<number, string[]>;
+  /** Server-reported presence (girls only can change it); null until it has been read from the API. */
+  online: boolean | null;
 }

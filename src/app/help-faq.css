@@ -18,3 +18,58 @@
 .luvzy-help .support-backdrop{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:rgba(4,3,10,.8);backdrop-filter:blur(5px);padding:18px}.luvzy-help .react-dialog{position:relative;inset:auto;margin:0;width:min(560px,100%);max-height:90vh;overflow:auto}.luvzy-help .support-backdrop .react-dialog .dialog-header{margin-bottom:24px}.luvzy-help .support-backdrop .react-dialog form{display:grid;gap:14px}
 
 .luvzy-help .contact-section{scroll-margin-top:88px}
+
+
+/* ==== l10n Package R: RTL + non-Latin script safety (additive; English lang="en" dir="ltr" is never matched) ====
+   Everything below is scoped with :where(html:not(:lang(en))) / :where([dir="rtl"]) so specificity equals the original rule
+   (zero extra weight) and cascade order is kept by emitting the overrides in source order at the end of this file.
+   Prefer logical properties (margin-inline-start, inset-inline-end, text-align:start) in new CSS. ==== */
+
+/* Non-Latin scripts: system fonts only fake weights above 700, so cap them. */
+:where(html:not(:lang(en))) .luvzy-help .nav-link,:where(html:not(:lang(en))) .luvzy-help .join,:where(html:not(:lang(en))) .luvzy-help .support-primary,:where(html:not(:lang(en))) .luvzy-help .eyebrow,:where(html:not(:lang(en))) .luvzy-help .hero h1,:where(html:not(:lang(en))) .luvzy-help .help-search button,:where(html:not(:lang(en))) .luvzy-help .section-overline,:where(html:not(:lang(en))) .luvzy-help .quick-section-heading h2,:where(html:not(:lang(en))) .luvzy-help .faq-heading h2,:where(html:not(:lang(en))) .luvzy-help .quick-card-copy strong,:where(html:not(:lang(en))) .luvzy-help .answer-total strong,:where(html:not(:lang(en))) .luvzy-help .sidebar-title,:where(html:not(:lang(en))) .luvzy-help #result-label,:where(html:not(:lang(en))) .luvzy-help .expand-button,:where(html:not(:lang(en))) .luvzy-help .faq-q,:where(html:not(:lang(en))) .luvzy-help .faq-answer a,:where(html:not(:lang(en))) .luvzy-help .reset-button,:where(html:not(:lang(en))) .luvzy-help .support-copy>span,:where(html:not(:lang(en))) .luvzy-help .support-secondary,:where(html:not(:lang(en))) .luvzy-help .dialog-overline,:where(html:not(:lang(en))) .luvzy-help .dialog-header h2,:where(html:not(:lang(en))) .luvzy-help .support-dialog label,:where(html:not(:lang(en))) .luvzy-help .cancel-button{font-weight:700}
+
+/* Tall scripts (Indic, Arabic): tight heading/button line-heights clip stacked marks. */
+:where(html:not(:lang(en))) .luvzy-help .hero h1,:where(html:not(:lang(en))) .luvzy-help .support-copy h2{line-height:var(--l10n-tight-lh,1.35)}
+
+/* Urdu / Sindhi / Kashmiri (Nastaliq/Naskh) need extra leading everywhere. */
+:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-help,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-help .art-bubble,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-help .quick-card-copy small,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-help .side-tip,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-help .faq-q,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-help .dialog-header p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-help .form-notice{line-height:var(--l10n-arabic-lh,1.85)}
+
+/* Longer translations: let single-line labels and buttons wrap instead of overflowing. */
+:where(html:not(:lang(en))) .luvzy-help .help-search button,:where(html:not(:lang(en))) .luvzy-help .expand-button,:where(html:not(:lang(en))) .luvzy-help .category-button{white-space:normal}
+
+/* RTL mirror of the physical left/right declarations in this file (27 rules, source order). */
+:where([dir="rtl"]) .luvzy-help .brand img{object-position:right}
+:where([dir="rtl"]) .luvzy-help .help-search{padding:7px 17px 7px 7px}
+:where([dir="rtl"]) .luvzy-help .search-hint>span{margin-right:0;margin-left:4px}
+:where([dir="rtl"]) .luvzy-help .popular-chip{padding:7px 10px}
+:where([dir="rtl"]) .luvzy-help .art-star-one{right:auto;left:35px}
+:where([dir="rtl"]) .luvzy-help .art-star-two{left:auto;right:20px}
+:where([dir="rtl"]) .luvzy-help .art-online{margin-left:0;margin-right:auto}
+:where([dir="rtl"]) .luvzy-help .art-question{margin-left:0;margin-right:auto;border-bottom-right-radius:0;border-bottom-left-radius:4px}
+:where([dir="rtl"]) .luvzy-help .art-answer{margin:13px 5px 0 0;border-bottom-left-radius:0;border-bottom-right-radius:4px}
+:where([dir="rtl"]) .luvzy-help .art-typing{padding:20px 14px 0 0}
+:where([dir="rtl"]) .luvzy-help .mini-ticket{right:auto;left:-1px}
+:where([dir="rtl"]) .luvzy-help .quick-card{text-align:right}
+:where([dir="rtl"]) .luvzy-help .quick-arrow{right:auto;left:20px}
+:where([dir="rtl"]) .luvzy-help .answer-total{text-align:left}
+:where([dir="rtl"]) .luvzy-help .category-button{text-align:right}
+:where([dir="rtl"]) .luvzy-help .category-button .cat-count{margin-left:0;margin-right:auto}
+:where([dir="rtl"]) .luvzy-help .support-glow{right:auto;left:-20px}
+@media (max-width:1050px){
+:where([dir="rtl"]) .luvzy-help .quick-card{padding:21px 17px}
+}
+@media (max-width:850px){
+:where([dir="rtl"]) .luvzy-help .category-button{padding:10px 11px}
+}
+@media (max-width:700px){
+:where([dir="rtl"]) .luvzy-help .mobile-menu-panel{right:auto;left:0}
+:where([dir="rtl"]) .luvzy-help .help-search{padding:7px 13px 7px 7px}
+:where([dir="rtl"]) .luvzy-help .popular-chip{text-align:right}
+:where([dir="rtl"]) .luvzy-help .quick-card{padding:18px 15px}
+:where([dir="rtl"]) .luvzy-help .quick-arrow{right:auto;left:13px}
+}
+@media (max-width:375px){
+:where([dir="rtl"]) .luvzy-help .quick-card{padding:17px}
+:where([dir="rtl"]) .luvzy-help .quick-card-copy{padding-right:0;padding-left:13px}
+:where([dir="rtl"]) .luvzy-help .quick-arrow{right:auto;left:12px}
+}

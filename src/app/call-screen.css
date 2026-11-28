@@ -1,0 +1,389 @@
+/*
+ * Full-screen calling interface (live call + incoming ring). Class prefix: nc-callscreen.
+ * This file is imported before styles.css / overrides.css, so selectors that could meet a global rule
+ * of equal weight (.modal-backdrop, .toast) are written with extra specificity.
+ */
+
+/* ModalPortal wraps the screen in .modal-backdrop (centred grid with padding and a blur): neutralise it. */
+.modal-backdrop:has(> .nc-callscreen) {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  background: #05030e;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* While a call screen is open, toasts sit above it and at the top so they never cover the call controls. */
+body.nc-callscreen-open .toast {
+  z-index: 20100;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  bottom: auto;
+  right: max(12px, env(safe-area-inset-right, 0px));
+  transform: translateY(-12px);
+}
+body.nc-callscreen-open .toast.show { transform: translateY(0); }
+
+.nc-callscreen {
+  --cs-ctl: clamp(46px, 14vw, 60px);
+  --cs-gap: clamp(8px, 2.4vw, 22px);
+  --cs-top: calc(env(safe-area-inset-top, 0px) + 84px);
+  --cs-bottom: calc(env(safe-area-inset-bottom, 0px) + 150px);
+  --cs-side: max(14px, env(safe-area-inset-left, 0px));
+  --cs-side-end: max(14px, env(safe-area-inset-right, 0px));
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  isolation: isolate;
+  color: #fff;
+  background: #07050f;
+  overscroll-behavior: contain;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.nc-callscreen.nc-callscreen-incoming { grid-template-rows: minmax(0, 1fr) auto; }
+
+/* ---------- Backdrop (blurred photo or gradient) ---------- */
+.nc-callscreen .nc-callscreen-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: linear-gradient(160deg, #2b1262 0%, #130a30 52%, #3b0f4c 100%);
+}
+.nc-callscreen .nc-callscreen-backdrop img {
+  position: absolute;
+  inset: -8%;
+  width: 116%;
+  height: 116%;
+  object-fit: cover;
+  filter: blur(46px) saturate(1.25) brightness(.5);
+}
+.nc-callscreen .nc-callscreen-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 70% 50% at 50% 38%, rgba(124, 58, 237, .32), transparent 70%),
+    linear-gradient(180deg, rgba(9, 11, 24, .35), rgba(9, 11, 24, .72));
+}
+
+/* ---------- Remote video ---------- */
+.nc-callscreen .nc-callscreen-remote {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: #000;
+}
+.nc-callscreen .nc-callscreen-remote > div,
+.nc-callscreen .nc-callscreen-remote video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ---------- Top bar ---------- */
+.nc-callscreen .nc-callscreen-top {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) var(--cs-side-end) 22px var(--cs-side);
+  background: linear-gradient(180deg, rgba(5, 3, 14, .72), rgba(5, 3, 14, 0));
+}
+.nc-callscreen .nc-callscreen-peer { display: flex; align-items: center; gap: 10px; min-width: 0; order: 1; flex: 1 1 auto; }
+.nc-callscreen .nc-callscreen-mini {
+  display: grid; place-items: center; flex: none; width: 44px; height: 44px; overflow: hidden; border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, .35); background: linear-gradient(145deg, #7c3aed, #ea68c9);
+}
+.nc-callscreen .nc-callscreen-mini img { width: 100%; height: 100%; object-fit: cover; }
+.nc-callscreen .nc-callscreen-mini .nc-callscreen-initial { font-size: 18px; font-weight: 800; }
+.nc-callscreen .nc-callscreen-peer-text { min-width: 0; display: grid; }
+.nc-callscreen .nc-callscreen-peer-text strong {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 800; line-height: 1.25;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, .5);
+}
+.nc-callscreen .nc-callscreen-peer-text h2 {
+  margin: 0; font-size: 13px; font-weight: 600; line-height: 1.3; color: rgba(255, 255, 255, .82);
+  font-variant-numeric: tabular-nums; text-shadow: 0 1px 8px rgba(0, 0, 0, .5);
+}
+.nc-callscreen .nc-callscreen-rate {
+  order: 2; display: inline-flex; align-items: center; gap: 7px; margin: 0 auto; padding: 7px 13px;
+  border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; background: rgba(15, 10, 36, .55);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  font-size: 12px; font-weight: 650; line-height: 1.3; color: #ffe9a8;
+}
+.nc-callscreen .nc-callscreen-rate svg { flex: none; color: var(--gold, #facc15); }
+.nc-callscreen .nc-callscreen-top-actions { order: 3; display: flex; align-items: center; gap: 8px; flex: none; }
+.nc-callscreen .nc-callscreen-chip {
+  display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .18); background: rgba(15, 10, 36, .55);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap;
+}
+.nc-callscreen .nc-callscreen-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--violet, #a855f7); }
+.nc-callscreen .nc-callscreen-chip.is-live i { background: var(--good, #22c55e); box-shadow: 0 0 0 3px rgba(34, 197, 94, .25); }
+.nc-callscreen .nc-callscreen-chip.is-ringing i { background: var(--pink, #ea68c9); animation: ncCallBlink 1.2s ease-in-out infinite; }
+.nc-callscreen .nc-callscreen-chip.is-warn { color: #ffd766; border-color: rgba(250, 204, 21, .45); }
+.nc-callscreen .nc-callscreen-chip.is-warn i { background: var(--gold, #facc15); animation: ncCallBlink 1s ease-in-out infinite; }
+.nc-callscreen .nc-callscreen-iconbtn {
+  display: grid; place-items: center; width: 40px; height: 40px; padding: 0; color: #fff; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .18); border-radius: 50%; background: rgba(15, 10, 36, .55);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.nc-callscreen .nc-callscreen-iconbtn:hover { background: rgba(255, 255, 255, .2); }
+
+/* ---------- Stage (avatar / name / status) ---------- */
+.nc-callscreen .nc-callscreen-stage {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 0;
+  padding: 8px 20px;
+  text-align: center;
+}
+.nc-callscreen.has-remote .nc-callscreen-stage { justify-content: flex-end; }
+.nc-callscreen .nc-callscreen-hero { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 100%; }
+.nc-callscreen .nc-callscreen-avatar {
+  --cs-avatar: clamp(120px, 32vmin, 220px);
+  position: relative;
+  width: var(--cs-avatar);
+  height: var(--cs-avatar);
+  margin-bottom: calc(var(--cs-avatar) * .12 + 10px);
+  border-radius: 50%;
+}
+.nc-callscreen .nc-callscreen-avatar-img {
+  position: relative; z-index: 1; display: grid; place-items: center; width: 100%; height: 100%; overflow: hidden; border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, .3); background: linear-gradient(145deg, #7c3aed, #ea68c9);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .5), 0 0 60px rgba(168, 85, 247, .35);
+}
+.nc-callscreen .nc-callscreen-avatar-img img { width: 100%; height: 100%; object-fit: cover; }
+.nc-callscreen .nc-callscreen-avatar-img .nc-callscreen-initial { font-size: calc(var(--cs-avatar) * .42); font-weight: 800; }
+.nc-callscreen .nc-callscreen-avatar::before,
+.nc-callscreen .nc-callscreen-avatar::after {
+  content: ''; position: absolute; inset: 0; z-index: 0; border-radius: 50%; border: 2px solid rgba(234, 104, 201, .6); opacity: 0;
+}
+.nc-callscreen .nc-callscreen-avatar.is-ringing::before { animation: ncCallRipple 2.6s ease-out infinite; }
+.nc-callscreen .nc-callscreen-avatar.is-ringing::after { animation: ncCallRipple 2.6s ease-out 1.3s infinite; }
+.nc-callscreen .nc-callscreen-avatar.is-live .nc-callscreen-avatar-img { animation: ncCallGlow 3.4s ease-in-out infinite; }
+.nc-callscreen .nc-callscreen-name {
+  max-width: 100%; overflow-wrap: anywhere; font-size: clamp(22px, 5vw, 34px); font-weight: 800; line-height: 1.2; letter-spacing: -.01em;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, .55);
+}
+.nc-callscreen .nc-callscreen-time {
+  font-size: clamp(18px, 3.4vw, 24px); font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, .85);
+}
+.nc-callscreen .nc-callscreen-caption {
+  max-width: min(440px, 100%); margin: 0; padding: 7px 14px; border-radius: 999px; font-size: 13px; line-height: 1.35; color: rgba(255, 255, 255, .9);
+  background: rgba(15, 10, 36, .45); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.nc-callscreen .nc-callscreen-hero .nc-callscreen-caption { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: rgba(255, 255, 255, .78); font-size: 14px; }
+.nc-callscreen .nc-callscreen-wave { display: flex; align-items: center; justify-content: center; gap: 5px; height: 34px; }
+.nc-callscreen .nc-callscreen-wave i {
+  width: 4px; height: 100%; border-radius: 4px; background: linear-gradient(180deg, #ea68c9, #a855f7); transform-origin: center;
+  animation: ncCallWave 1.1s ease-in-out infinite;
+}
+.nc-callscreen .nc-callscreen-wave i:nth-child(2) { animation-delay: .15s; }
+.nc-callscreen .nc-callscreen-wave i:nth-child(3) { animation-delay: .3s; }
+.nc-callscreen .nc-callscreen-wave i:nth-child(4) { animation-delay: .45s; }
+.nc-callscreen .nc-callscreen-wave i:nth-child(5) { animation-delay: .6s; }
+
+/* ---------- Incoming title ---------- */
+.nc-callscreen .nc-callscreen-incoming-title {
+  margin: 0; font-size: 14px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: rgba(255, 255, 255, .78);
+}
+.nc-callscreen .nc-callscreen-incoming-title em {
+  display: block; margin-top: 6px; font-style: normal; font-size: clamp(26px, 6vw, 38px); font-weight: 800; letter-spacing: -.01em;
+  text-transform: none; color: #fff; text-shadow: 0 2px 16px rgba(0, 0, 0, .55); overflow-wrap: anywhere;
+}
+.nc-callscreen .nc-callscreen-age { font-size: 15px; }
+
+/* ---------- Local preview (draggable) ---------- */
+.nc-callscreen .nc-callscreen-pip {
+  position: absolute;
+  z-index: 4;
+  width: 112px;
+  height: 150px;
+  overflow: hidden;
+  border: 1.5px solid rgba(255, 255, 255, .45);
+  border-radius: 16px;
+  background: #120d25;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .5);
+  cursor: grab;
+  touch-action: none;
+  will-change: transform;
+}
+.nc-callscreen .nc-callscreen-pip[data-dragging] { cursor: grabbing; box-shadow: 0 20px 56px rgba(0, 0, 0, .65); border-color: rgba(255, 255, 255, .8); }
+.nc-callscreen .nc-callscreen-pip.is-tr { top: var(--cs-top); right: var(--cs-side-end); }
+.nc-callscreen .nc-callscreen-pip.is-tl { top: var(--cs-top); left: var(--cs-side); }
+.nc-callscreen .nc-callscreen-pip.is-br { bottom: var(--cs-bottom); right: var(--cs-side-end); }
+.nc-callscreen .nc-callscreen-pip.is-bl { bottom: var(--cs-bottom); left: var(--cs-side); }
+.nc-callscreen .nc-callscreen-pip-video,
+.nc-callscreen .nc-callscreen-pip-video > div,
+.nc-callscreen .nc-callscreen-pip-video video { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.nc-callscreen .nc-callscreen-pip[data-camera-off] .nc-callscreen-pip-video { visibility: hidden; }
+.nc-callscreen .nc-callscreen-pip-off {
+  position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255, 255, 255, .8);
+  background: linear-gradient(160deg, #2b1262, #130a30);
+}
+
+/* ---------- Bottom: low balance banner + controls ---------- */
+.nc-callscreen .nc-callscreen-bottom {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 30px 12px calc(env(safe-area-inset-bottom, 0px) + 18px);
+  background: linear-gradient(0deg, rgba(5, 3, 14, .82), rgba(5, 3, 14, 0));
+}
+.nc-callscreen .nc-callscreen-balance.nc-call-balance-note.is-low {
+  width: min(480px, calc(100vw - 24px)); align-items: center; gap: 12px; padding: 11px 15px;
+  border: 1px solid rgba(250, 204, 21, .6); border-radius: 18px;
+  background: linear-gradient(110deg, rgba(92, 52, 22, .88), rgba(104, 24, 74, .88));
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  box-shadow: 0 12px 36px rgba(234, 104, 201, .28);
+}
+.nc-callscreen .nc-callscreen-balance.nc-call-balance-note.is-low > svg { width: 24px; height: 24px; color: var(--gold, #facc15); }
+.nc-callscreen .nc-callscreen-balance.nc-call-balance-note.is-low strong { font-size: 14px; }
+.nc-callscreen .nc-callscreen-balance.nc-call-balance-note.is-low p { margin: 2px 0 0; font-size: 12px; color: #ffe9b8; }
+
+.nc-callscreen .nc-callscreen-controls {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: var(--cs-gap);
+  max-width: 100%;
+}
+.nc-callscreen .nc-callscreen-ctl {
+  display: flex; flex: 0 0 auto; flex-direction: column; align-items: center; gap: 7px; width: calc(var(--cs-ctl) + 8px); padding: 0;
+  border: 0; border-radius: 14px; background: none; color: #fff; font: inherit; font-size: 11px; font-weight: 650; line-height: 1.15; text-align: center;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.nc-callscreen .nc-callscreen-ctl:focus-visible { outline: none; }
+.nc-callscreen .nc-callscreen-ctl:focus-visible .nc-callscreen-ctl-icon { outline: 3px solid #d3a7ff; outline-offset: 3px; }
+.nc-callscreen .nc-callscreen-ctl:disabled { opacity: 1; cursor: not-allowed; }
+.nc-callscreen .nc-callscreen-ctl:disabled .nc-callscreen-ctl-icon,
+.nc-callscreen .nc-callscreen-ctl:disabled .nc-callscreen-ctl-label { opacity: .42; }
+.nc-callscreen .nc-callscreen-ctl-icon {
+  display: grid; place-items: center; width: var(--cs-ctl); height: var(--cs-ctl); border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, .2); background: rgba(255, 255, 255, .15);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  transition: background-color .18s, color .18s, transform .18s;
+}
+.nc-callscreen .nc-callscreen-ctl:not(:disabled):hover .nc-callscreen-ctl-icon { background: rgba(255, 255, 255, .26); }
+.nc-callscreen .nc-callscreen-ctl[aria-pressed='true'] .nc-callscreen-ctl-icon { background: #fff; color: #1b1033; border-color: #fff; }
+.nc-callscreen .nc-callscreen-ctl-label { max-width: 100%; text-shadow: 0 1px 6px rgba(0, 0, 0, .6); }
+.nc-callscreen .nc-callscreen-ctl.is-end { width: calc(var(--cs-ctl) * 1.22 + 8px); }
+.nc-callscreen .nc-callscreen-ctl.is-end .nc-callscreen-ctl-icon {
+  width: calc(var(--cs-ctl) * 1.22); height: calc(var(--cs-ctl) * 1.22); color: #fff; border-color: transparent;
+  background: linear-gradient(145deg, #ff5d7e, #e11d48); box-shadow: 0 10px 30px rgba(225, 29, 72, .5);
+}
+.nc-callscreen .nc-callscreen-ctl.is-end:not(:disabled):hover .nc-callscreen-ctl-icon { background: linear-gradient(145deg, #ff7391, #f0295a); }
+.nc-callscreen .nc-callscreen-ctl.is-accept .nc-callscreen-ctl-icon {
+  width: calc(var(--cs-ctl) * 1.22); height: calc(var(--cs-ctl) * 1.22); color: #fff; border-color: transparent;
+  background: linear-gradient(145deg, #22c55e, #7c3aed); box-shadow: 0 10px 30px rgba(34, 197, 94, .4);
+}
+.nc-callscreen .nc-callscreen-ctl.is-accept { width: calc(var(--cs-ctl) * 1.22 + 8px); }
+.nc-callscreen .nc-callscreen-incoming-actions { --cs-ctl: clamp(60px, 18vw, 76px); gap: clamp(48px, 16vw, 120px); }
+.nc-callscreen .nc-callscreen-incoming-actions .nc-callscreen-ctl { font-size: 13px; }
+.nc-callscreen .nc-callscreen-incoming-actions .nc-callscreen-ctl-label { font-weight: 700; }
+
+/* ---------- Responsive ---------- */
+@media (min-width: 701px) {
+  .nc-callscreen .nc-callscreen-top { padding-inline: max(24px, env(safe-area-inset-left, 0px)) max(24px, env(safe-area-inset-right, 0px)); }
+  .nc-callscreen .nc-callscreen-peer { flex: 0 1 auto; }
+  .nc-callscreen .nc-callscreen-top-actions { margin-left: 0; }
+  .nc-callscreen .nc-callscreen-pip { width: 150px; height: 200px; }
+  .nc-callscreen { --cs-side: max(24px, env(safe-area-inset-left, 0px)); --cs-side-end: max(24px, env(safe-area-inset-right, 0px)); }
+}
+@media (max-width: 700px) {
+  .nc-callscreen { --cs-top: calc(env(safe-area-inset-top, 0px) + 132px); }
+  .nc-callscreen .nc-callscreen-rate { order: 3; flex: 1 0 100%; justify-content: center; margin: 0; border-radius: 14px; font-size: 11.5px; }
+  .nc-callscreen .nc-callscreen-pip { width: 84px; height: 112px; border-radius: 13px; }
+  .nc-callscreen .nc-callscreen-top-actions { order: 2; }
+  .nc-callscreen .nc-callscreen-peer { flex: 1 1 0; }
+}
+@media (max-width: 380px) {
+  .nc-callscreen { --cs-gap: 4px; }
+  .nc-callscreen .nc-callscreen-ctl { width: calc(var(--cs-ctl) + 2px); font-size: 10px; }
+  .nc-callscreen .nc-callscreen-ctl.is-end { width: calc(var(--cs-ctl) * 1.22 + 2px); }
+  .nc-callscreen .nc-callscreen-bottom { padding-inline: 8px; }
+  .nc-callscreen .nc-callscreen-chip { padding: 6px 9px; letter-spacing: .06em; }
+  .nc-callscreen .nc-callscreen-peer-text strong { font-size: 15px; }
+}
+/* Short landscape screens: tighter hero and bars so nothing overlaps. */
+@media (max-height: 520px) {
+  .nc-callscreen { --cs-bottom: calc(env(safe-area-inset-bottom, 0px) + 120px); }
+  .nc-callscreen .nc-callscreen-avatar { --cs-avatar: clamp(72px, 26vmin, 120px); margin-bottom: 4px; }
+  .nc-callscreen .nc-callscreen-wave { display: none; }
+  .nc-callscreen .nc-callscreen-bottom { padding-top: 14px; gap: 8px; }
+  .nc-callscreen .nc-callscreen-ctl-label { display: none; }
+  .nc-callscreen .nc-callscreen-ctl { width: var(--cs-ctl); }
+  .nc-callscreen .nc-callscreen-ctl.is-end { width: calc(var(--cs-ctl) * 1.22); }
+}
+
+/* ---------- Motion ---------- */
+@keyframes ncCallRipple { 0% { transform: scale(1); opacity: .7; } 100% { transform: scale(1.6); opacity: 0; } }
+@keyframes ncCallGlow {
+  0%, 100% { box-shadow: 0 24px 70px rgba(0, 0, 0, .5), 0 0 46px rgba(168, 85, 247, .3); }
+  50% { box-shadow: 0 24px 70px rgba(0, 0, 0, .5), 0 0 84px rgba(234, 104, 201, .5); }
+}
+@keyframes ncCallWave { 0%, 100% { transform: scaleY(.25); } 50% { transform: scaleY(1); } }
+@keyframes ncCallBlink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .nc-callscreen *,
+  .nc-callscreen *::before,
+  .nc-callscreen *::after { animation: none !important; transition: none !important; }
+  .nc-callscreen .nc-callscreen-avatar::before,
+  .nc-callscreen .nc-callscreen-avatar::after { opacity: 0; }
+  .nc-callscreen .nc-callscreen-avatar.is-ringing::before { opacity: .45; transform: scale(1.18); }
+  .nc-callscreen .nc-callscreen-avatar.is-ringing::after { opacity: .25; transform: scale(1.4); }
+  .nc-callscreen .nc-callscreen-wave i { transform: scaleY(.6); }
+  .nc-callscreen .nc-callscreen-wave i:nth-child(odd) { transform: scaleY(.9); }
+}
+
+
+/* ==== l10n Package R: RTL + non-Latin script safety (additive; English lang="en" dir="ltr" is never matched) ====
+   Everything below is scoped with :where(html:not(:lang(en))) / :where([dir="rtl"]) so specificity equals the original rule
+   (zero extra weight) and cascade order is kept by emitting the overrides in source order at the end of this file.
+   Prefer logical properties (margin-inline-start, inset-inline-end, text-align:start) in new CSS. ==== */
+
+/* Non-Latin scripts: system fonts only fake weights above 700, so cap them. */
+:where(html:not(:lang(en))) .nc-callscreen .nc-callscreen-mini .nc-callscreen-initial,:where(html:not(:lang(en))) .nc-callscreen .nc-callscreen-peer-text strong,:where(html:not(:lang(en))) .nc-callscreen .nc-callscreen-chip,:where(html:not(:lang(en))) .nc-callscreen .nc-callscreen-avatar-img .nc-callscreen-initial,:where(html:not(:lang(en))) .nc-callscreen .nc-callscreen-name,:where(html:not(:lang(en))) .nc-callscreen .nc-callscreen-incoming-title em{font-weight:700}
+
+/* Tall scripts (Indic, Arabic): tight heading/button line-heights clip stacked marks. */
+:where(html:not(:lang(en))) .nc-callscreen .nc-callscreen-peer-text strong,:where(html:not(:lang(en))) .nc-callscreen .nc-callscreen-name,:where(html:not(:lang(en))) .nc-callscreen .nc-callscreen-ctl{line-height:var(--l10n-tight-lh,1.35)}
+
+/* Urdu / Sindhi / Kashmiri (Nastaliq/Naskh) need extra leading everywhere. */
+:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-callscreen .nc-callscreen-peer-text h2,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-callscreen .nc-callscreen-rate,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-callscreen .nc-callscreen-caption{line-height:var(--l10n-arabic-lh,1.85)}
+
+/* Longer translations: let single-line labels and buttons wrap instead of overflowing. */
+:where(html:not(:lang(en))) .nc-callscreen .nc-callscreen-chip{white-space:normal}
+
+/* RTL mirror of the physical left/right declarations in this file (7 rules, source order). */
+:where([dir="rtl"]) body.nc-callscreen-open .toast{right:auto;left:max(12px, env(safe-area-inset-right, 0px))}
+:where([dir="rtl"]) .nc-callscreen .nc-callscreen-top{padding:calc(env(safe-area-inset-top, 0px) + 12px) var(--cs-side) 22px var(--cs-side-end)}
+:where([dir="rtl"]) .nc-callscreen .nc-callscreen-pip.is-tr{right:auto;left:var(--cs-side-end)}
+:where([dir="rtl"]) .nc-callscreen .nc-callscreen-pip.is-tl{left:auto;right:var(--cs-side)}
+:where([dir="rtl"]) .nc-callscreen .nc-callscreen-pip.is-br{right:auto;left:var(--cs-side-end)}
+:where([dir="rtl"]) .nc-callscreen .nc-callscreen-pip.is-bl{left:auto;right:var(--cs-side)}
+@media (min-width: 701px){
+:where([dir="rtl"]) .nc-callscreen .nc-callscreen-top-actions{margin-left:0;margin-right:0}
+}

@@ -18,3 +18,45 @@
     padding-bottom: 86px;
   }
 }
+
+.nav-btn,
+.bottom-btn {
+  position: relative;
+}
+
+.nc-chat-unread-badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 2px solid #20102e;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #ff4aa2, #e63a83);
+  box-shadow: 0 1px 9px #fa42ac72;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.bottom-btn .nc-chat-unread-badge {
+  top: 0;
+  right: calc(50% - 19px);
+}
+
+
+/* ==== l10n Package R: RTL + non-Latin script safety (additive; English lang="en" dir="ltr" is never matched) ====
+   Everything below is scoped with :where(html:not(:lang(en))) / :where([dir="rtl"]) so specificity equals the original rule
+   (zero extra weight) and cascade order is kept by emitting the overrides in source order at the end of this file.
+   Prefer logical properties (margin-inline-start, inset-inline-end, text-align:start) in new CSS. ==== */
+
+/* Non-Latin scripts: system fonts only fake weights above 700, so cap them. */
+:where(html:not(:lang(en))) .nc-chat-unread-badge{font-weight:700}
+
+/* RTL mirror of the physical left/right declarations in this file (2 rules, source order). */
+:where([dir="rtl"]) .nc-chat-unread-badge{right:auto;left:-7px}
+:where([dir="rtl"]) .bottom-btn .nc-chat-unread-badge{right:auto;left:calc(50% - 19px)}

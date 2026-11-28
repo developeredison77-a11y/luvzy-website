@@ -1,7 +1,12 @@
+import { formatInr, englishText } from '../text';
+
+/** Smallest balance a member can request to withdraw (demo rule). */
+const MINIMUM_WITHDRAWAL = 500;
+
 export function validateIndianMobile(value: string): string | undefined {
-  if (!value) return 'Please enter your mobile number.';
-  if (!/^\d{10}$/.test(value)) return 'Enter exactly 10 digits for your mobile number.';
-  if (!/^[6-9]/.test(value)) return 'Mobile number should start with 6, 7, 8 or 9.';
+  if (!value) return "Please enter your mobile number.";
+  if (!/^\d{10}$/.test(value)) return "Enter exactly 10 digits for your mobile number.";
+  if (!/^[6-9]/.test(value)) return "Mobile number should start with 6, 7, 8 or 9.";
   return undefined;
 }
 
@@ -15,8 +20,8 @@ export function ageFromDateOfBirth(value: string, now = new Date()): number | un
 }
 
 export function withdrawalEligibility(age: number, available: number, hasPending: boolean): string | undefined {
-  if (age < 18) return 'You must be 18 or older to request a withdrawal.';
-  if (available < 500) return 'The minimum demo withdrawal is ₹500.';
-  if (hasPending) return 'You already have a request pending review.';
+  if (age < 18) return "You must be 18 or older to request a withdrawal.";
+  if (available < MINIMUM_WITHDRAWAL) return englishText('validation.withdrawal.minimum', { amount: formatInr(MINIMUM_WITHDRAWAL, { minimumFractionDigits: 0, maximumFractionDigits: 0 }) });
+  if (hasPending) return "You already have a request pending review.";
   return undefined;
 }

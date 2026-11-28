@@ -866,3 +866,141 @@ body.nc-story-open{overflow:hidden!important;overscroll-behavior:none}
 @media(max-width:370px){.nc-story-footer-actions.nc-story-instagram-actions{gap:10px!important}.nc-story-icon-action{width:27px!important}.nc-story-icon-action .i{width:25px;height:25px}.nc-story-instagram-actions .nc-story-comment-open{font-size:12px!important;padding:0 12px!important}}
 @media(max-height:620px){.nc-story-fallback-portrait,.nc-story-media{top:98px!important;height:calc(100% - 205px)!important}.nc-story-tap{inset:98px 0 107px!important}.nc-story-caption{bottom:118px!important}.nc-story-header .nc-story-author small{display:none}}
 @media(prefers-reduced-motion:reduce){.nc-story-react{transition:none!important}}
+
+
+/* ==== l10n Package R: RTL + non-Latin script safety (additive; English lang="en" dir="ltr" is never matched) ====
+   Everything below is scoped with :where(html:not(:lang(en))) / :where([dir="rtl"]) so specificity equals the original rule
+   (zero extra weight) and cascade order is kept by emitting the overrides in source order at the end of this file.
+   Prefer logical properties (margin-inline-start, inset-inline-end, text-align:start) in new CSS. ==== */
+
+/* Non-Latin scripts: system fonts only fake weights above 700, so cap them. */
+:where(html:not(:lang(en))) .eyebrow,:where(html:not(:lang(en))) .pill,:where(html:not(:lang(en))) .btn,:where(html:not(:lang(en))) .logo-text strong,:where(html:not(:lang(en))) .logo-text small,:where(html:not(:lang(en))) .nav-btn,:where(html:not(:lang(en))) .trial-chip,:where(html:not(:lang(en))) .avatar-top,:where(html:not(:lang(en))) .img-shell:after,:where(html:not(:lang(en))) .feature-badge,:where(html:not(:lang(en))) .link,:where(html:not(:lang(en))) .card-location,:where(html:not(:lang(en))) .filter,:where(html:not(:lang(en))) .field span,:where(html:not(:lang(en))) .bottom-btn,:where(html:not(:lang(en))) .landing-tag,:where(html:not(:lang(en))) .country-code,:where(html:not(:lang(en))) .auth-bottom button,:where(html:not(:lang(en))) .otp-box,:where(html:not(:lang(en))) .auth-help button,:where(html:not(:lang(en))) .plan-card .plan-price,:where(html:not(:lang(en))) .safety-label,:where(html:not(:lang(en))) .video-preview-tag,:where(html:not(:lang(en))) .nc-adults-chip,:where(html:not(:lang(en))) .nc-premium-welcome .onboarding-content h1,:where(html:not(:lang(en))) .nc-already button,:where(html:not(:lang(en))) .nc-field>span:first-child,:where(html:not(:lang(en))) .nc-field>span:first-child i,:where(html:not(:lang(en))) .nc-visibility,:where(html:not(:lang(en))) .nc-welcome-actions .nc-signin-cta,:where(html:not(:lang(en))) .nc-continue-cta,:where(html:not(:lang(en))) .nc-welcome-actions .nc-main-cta,:where(html:not(:lang(en))) .nc-welcome-actions .nc-already button,:where(html:not(:lang(en))) .nc-landing-entry .nc-already button,:where(html:not(:lang(en))) .nc-landing-entry .nc-landing-primary,:where(html:not(:lang(en))) .nc-home .nc-kicker,:where(html:not(:lang(en))) .nc-home-avatar>span,:where(html:not(:lang(en))) .nc-profile-edit,:where(html:not(:lang(en))) .nc-level-badge,:where(html:not(:lang(en))) .nc-level-rating,:where(html:not(:lang(en))) .nc-availability,:where(html:not(:lang(en))) .nc-earn-detail,:where(html:not(:lang(en))) .nc-earn-amount,:where(html:not(:lang(en))) .nc-go-btn,:where(html:not(:lang(en))) .nc-streak,:where(html:not(:lang(en))) .nc-post-like,:where(html:not(:lang(en))) .nc-addpost span,:where(html:not(:lang(en))) .nc-home-shortcut,:where(html:not(:lang(en))) .nc-activity em,:where(html:not(:lang(en))) .nc-withdraw-amount,:where(html:not(:lang(en))) .nc-withdraw-meta .coin,:where(html:not(:lang(en))) .nc-withdraw-btn,:where(html:not(:lang(en))) .nc-chart-title,:where(html:not(:lang(en))) .nc-chart-day,:where(html:not(:lang(en))) .nc-activity-title,:where(html:not(:lang(en))) .nc-paid-badge,:where(html:not(:lang(en))) .nc-calls-title,:where(html:not(:lang(en))) .nc-call-kpis strong,:where(html:not(:lang(en))) .nc-calls-filter button,:where(html:not(:lang(en))) .nc-call-day,:where(html:not(:lang(en))) .nc-call-name,:where(html:not(:lang(en))) .nc-call-direction,:where(html:not(:lang(en))) .nc-call-reward,:where(html:not(:lang(en))) .nc-call-remove,:where(html:not(:lang(en))) .nc-d-eyebrow,:where(html:not(:lang(en))) .nc-d-head h1,:where(html:not(:lang(en))) .nc-d-filter,:where(html:not(:lang(en))) .nc-d-link,:where(html:not(:lang(en))) .nc-d-story-label,:where(html:not(:lang(en))) .nc-d-story h2,:where(html:not(:lang(en))) .nc-d-ph-chip,:where(html:not(:lang(en))) .nc-d-ph-counter,:where(html:not(:lang(en))) .nc-d-photo-copy h2,:where(html:not(:lang(en))) .nc-d-photo-interests span,:where(html:not(:lang(en))) .nc-d-btn,:where(html:not(:lang(en))) .nc-site-menu-title,:where(html:not(:lang(en))) .nc-site-menu-item,:where(html:not(:lang(en))) .nc-story-section-head .nc-story-eyebrow,:where(html:not(:lang(en))) .nc-story-section-head h2,:where(html:not(:lang(en))) .nc-story-avatar-inner,:where(html:not(:lang(en))) .nc-story-add-icon,:where(html:not(:lang(en))) .nc-story-author strong,:where(html:not(:lang(en))) .nc-story-caption span,:where(html:not(:lang(en))) .nc-story-comment-total,:where(html:not(:lang(en))) .nc-story-comment-avatar,:where(html:not(:lang(en))) .nc-story-reply-indicator button,:where(html:not(:lang(en))) .nc-story-comment-form button,:where(html:not(:lang(en))) .nc-role-picker .nc-role-label,:where(html:not(:lang(en))) .nc-role-option,:where(html:not(:lang(en))) .nc-connect-kicker,:where(html:not(:lang(en))) .nc-connect-count,:where(html:not(:lang(en))) .nc-active-avatar,:where(html:not(:lang(en))) .nc-connect-action,:where(html:not(:lang(en))) .nc-random-tag,:where(html:not(:lang(en))) .nc-random-button,:where(html:not(:lang(en))) .nc-call-feature-kicker,:where(html:not(:lang(en))) .nc-call-feature-copy h2,:where(html:not(:lang(en))) .nc-home-call-button,:where(html:not(:lang(en))) .nc-call-browse,:where(html:not(:lang(en))) .nc-call-feature-profile>span,:where(html:not(:lang(en))) .nc-card-call-button,:where(html:not(:lang(en))) .nc-wallet-pack .nc-pack-badge,:where(html:not(:lang(en))) .nc-wallet-pack .nc-pack-price,:where(html:not(:lang(en))) .nc-random-shuffle,:where(html:not(:lang(en))) .nc-call-coin-hud,:where(html:not(:lang(en))) .nc-mobile-coin-strip .nc-call-coins-panel summary,:where(html:not(:lang(en))) .nc-header-wallet,:where(html:not(:lang(en))) .nc-notification-badge{font-weight:700}
+
+/* Tall scripts (Indic, Arabic): tight heading/button line-heights clip stacked marks. */
+:where(html:not(:lang(en))) .btn,:where(html:not(:lang(en))) .main-heading h1,:where(html:not(:lang(en))) .feature-copy h2,:where(html:not(:lang(en))) .page-hero-row h1,:where(html:not(:lang(en))) .landing-copy h1,:where(html:not(:lang(en))) .auth-art h2,:where(html:not(:lang(en))) .auth-card h1,:where(html:not(:lang(en))) .discover-meta h2,:where(html:not(:lang(en))) .discover-intro h1,:where(html:not(:lang(en))) .nc-premium-welcome .onboarding-content h1,:where(html:not(:lang(en))) .nc-auth-intro h1,html:where(:not(:lang(en)))[data-platform="mobile"] .nc-welcome-actions .nc-already,html:where(:not(:lang(en)))[data-platform="mobile"] .nc-premium-welcome .onboarding-content h1,:where(html:not(:lang(en))) .nc-home-head h1,:where(html:not(:lang(en))) .nc-earn-activity-copy strong,:where(html:not(:lang(en))) .nc-calls-title,:where(html:not(:lang(en))) .nc-call-name,:where(html:not(:lang(en))) .nc-d-head h1,:where(html:not(:lang(en))) .nc-d-story h2,:where(html:not(:lang(en))) .nc-d-ph-chip,:where(html:not(:lang(en))) .nc-d-photo-copy h2,:where(html:not(:lang(en))) .nc-story-caption h3,:where(html:not(:lang(en))) .nc-connect-head h2,:where(html:not(:lang(en))) .nc-random-copy h2,:where(html:not(:lang(en))) .nc-call-feature-copy h2,:where(html:not(:lang(en))) .nc-random-call-home .nc-random-copy h2{line-height:var(--l10n-tight-lh,1.35)}
+
+/* Urdu / Sindhi / Kashmiri (Nastaliq/Naskh) need extra leading everywhere. */
+:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .info-tile p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .bubble,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .modal-content p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .call-side p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .landing-copy p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .marketing-tile p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .privacy-box p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .profile-detail-info p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .msg,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .modal-card p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .call-sidebar p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .muted-line,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-premium-welcome .onboarding-content p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-auth-intro p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-field .field-note,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-field-error,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-consent,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-auth-disclaimer,html:where(:is(:lang(ur),:lang(sd),:lang(ks)))[data-platform="mobile"] .nc-premium-welcome .onboarding-content p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-welcome-actions .nc-already,html:where(:is(:lang(ur),:lang(sd),:lang(ks)))[data-platform="mobile"] .nc-welcome-footnote,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-status-note,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-live-info p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-goal-text p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-xp-note,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-demo-note,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-withdraw-note,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-earn-demo-note,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-call-footnote,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-d-head p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-d-story p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-d-story-foot,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-d-photo-bio,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-d-hint,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-story-section-head p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-story-comment-content p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-connect-head p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-connect-foot,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-random-copy p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-call-feature-copy>p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-call-feature-note,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-random-call-home .nc-random-copy p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-random-demo-note,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-wallet-disclaimer,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-coin-warning,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .nc-call-warning{line-height:var(--l10n-arabic-lh,1.85)}
+
+/* Longer translations: let single-line labels and buttons wrap instead of overflowing. */
+:where(html:not(:lang(en))) .pill,:where(html:not(:lang(en))) .chip,:where(html:not(:lang(en))) .quick-replies button,html:where(:not(:lang(en)))[data-platform="mobile"] .top .btn.outline,:where(html:not(:lang(en))) .nc-profile-edit,:where(html:not(:lang(en))) .nc-go-btn,:where(html:not(:lang(en))) .nc-d-filter,:where(html:not(:lang(en))) .nc-d-link,html:where(:not(:lang(en)))[data-platform="web"] .nav-btn,:where(html:not(:lang(en))) .nc-story-comment-total,:where(html:not(:lang(en))) .nc-role-picker .nc-role-label,:where(html:not(:lang(en))) .nc-random-button,:where(html:not(:lang(en))) .nc-random-actions .nc-home-call-button,:where(html:not(:lang(en))) .nc-header-wallet{white-space:normal}
+
+/* RTL mirror of the physical left/right declarations in this file (94 rules, source order). */
+:where([dir="rtl"]) .top-nav{margin-left:0;margin-right:auto}
+:where([dir="rtl"]) .top-right{margin-left:0;margin-right:4px}
+:where([dir="rtl"]) .faces{padding-left:0;padding-right:8px}
+:where([dir="rtl"]) .face-small{margin-left:0;margin-right:-7px}
+:where([dir="rtl"]) .feature-badge{left:auto;right:20px}
+:where([dir="rtl"]) .card-location{left:auto;right:12px}
+:where([dir="rtl"]) .thread-list{border-right:0;border-left:1px solid var(--line)}
+:where([dir="rtl"]) .thread-item{text-align:right;border-left:0;border-right:3px solid transparent}
+:where([dir="rtl"]) .call-cover .preview-stamp{left:auto;right:12px}
+:where([dir="rtl"]) .modal-close{right:auto;left:16px}
+:where([dir="rtl"]) .local-preview{right:auto;left:30px}
+:where([dir="rtl"]) .local-label{left:auto;right:10px}
+:where([dir="rtl"]) .call-side{border-left:0;border-right:1px solid #ffffff18}
+:where([dir="rtl"]) .toast{text-align:center;padding:13px 18px}
+@media (max-width:760px){
+:where([dir="rtl"]) .top-right{margin-left:0;margin-right:auto}
+:where([dir="rtl"]) .thread-item{border-left:0;border-right:0}
+:where([dir="rtl"]) .local-preview{right:auto;left:13px}
+}
+@media (max-width:430px){
+:where([dir="rtl"]) .card-location{left:auto;right:8px}
+}
+:where([dir="rtl"]) .landing-copy{padding:clamp(25px,4.5vw,62px)}
+:where([dir="rtl"]) .auth-art::after{right:auto;left:15%}
+:where([dir="rtl"]) .country-code{padding-right:0;padding-left:10px;border-right:0;border-left:1px solid #ffffff30}
+:where([dir="rtl"]) .discovery-card .profile-badge{left:auto;right:20px}
+:where([dir="rtl"]) .profile-tile .topbadge{left:auto;right:12px}
+:where([dir="rtl"]) .match-tile{text-align:right}
+:where([dir="rtl"]) .notice{padding:15px}
+:where([dir="rtl"]) .notice.unread h3:after{margin-left:0;margin-right:7px}
+:where([dir="rtl"]) .plan-card{text-align:right}
+:where([dir="rtl"]) .plan-card ul{padding-left:0;padding-right:18px}
+:where([dir="rtl"]) .setting-row{text-align:right}
+:where([dir="rtl"]) .toggle::after{left:auto;right:2px}
+:where([dir="rtl"]) .toggle.on::after{left:auto;right:20px}
+:where([dir="rtl"]) .chat-thread{text-align:right}
+:where([dir="rtl"]) .msg{border-radius:16px 16px 4px 16px}
+:where([dir="rtl"]) .msg.out{margin-left:0;margin-right:auto;border-radius:16px 16px 16px 4px}
+:where([dir="rtl"]) .msg small{text-align:left}
+:where([dir="rtl"]) .call-self{right:auto;left:24px}
+:where([dir="rtl"]) .call-sidebar{border-left:0;border-right:1px solid var(--line)}
+html:where([dir="rtl"])[data-platform="mobile"] .top-right{margin-left:0;margin-right:auto}
+html:where([dir="rtl"])[data-platform="mobile"] .call-self{right:auto;left:12px}
+@media (max-width:900px){
+:where([dir="rtl"]) .landing-copy{padding:29px}
+}
+:where([dir="rtl"]) .video-preview-tag{left:auto;right:16px}
+:where([dir="rtl"]) .video-preview-toggle{right:auto;left:12px}
+:where([dir="rtl"]) .auth-art::after{inset:0}
+:where([dir="rtl"]) .nc-strength-label{text-align:left}
+:where([dir="rtl"]) .nc-welcome-actions .nc-main-cta .nc-cta-arrow{right:auto;left:13px}
+:where([dir="rtl"]) .nc-welcome-actions .nc-already button,:where([dir="rtl"]) .nc-landing-entry .nc-already button{margin-left:0;margin-right:1px}
+:where([dir="rtl"]) .nc-landing-entry .nc-already{margin:0}
+:where([dir="rtl"]) .nc-home-avatar b{right:auto;left:-5px}
+:where([dir="rtl"]) .nc-profile-edit{padding:7px 9px}
+:where([dir="rtl"]) .nc-home-stats div+div{border-left:0;border-right:1px solid #d3c0fb24}
+:where([dir="rtl"]) .nc-availability{padding:6px 6px 6px 13px}
+:where([dir="rtl"]) .nc-home-earn:before{right:auto;left:-35px}
+:where([dir="rtl"]) .nc-post-like{left:auto;right:9px}
+:where([dir="rtl"]) .nc-earn-kpi{padding:16px 16px 14px}
+:where([dir="rtl"]) .nc-earn-amount-col{text-align:left}
+@media (max-width:600px){
+:where([dir="rtl"]) .nc-earn-kpi{padding:14px 12px}
+}
+@media (max-width:420px){
+:where([dir="rtl"]) .nc-earn-kpi{padding:10px 8px}
+}
+@media (max-width:350px){
+:where([dir="rtl"]) .nc-profile-edit{margin-left:0;margin-right:auto}
+}
+:where([dir="rtl"]) .nc-call-kpis>div:not(:first-child){padding-left:0;padding-right:16px;border-left:0;border-right:1px solid #ffffff5c}
+:where([dir="rtl"]) .nc-call-open{text-align:right}
+:where([dir="rtl"]) .nc-call-remove{right:auto;left:0}
+@media (max-width:600px){
+:where([dir="rtl"]) .nc-call-kpis>div:not(:first-child){padding-left:0;padding-right:10px}
+:where([dir="rtl"]) .nc-call-open{padding:13px 12px}
+}
+@media (max-width:355px){
+:where([dir="rtl"]) .nc-call-open{padding:12px 9px}
+}
+:where([dir="rtl"]) .nc-d-story:before{right:auto;left:-125px}
+:where([dir="rtl"]) .nc-site-menu{right:auto;left:max(16px,calc((100vw - 1240px)/2))}
+:where([dir="rtl"]) .nc-site-menu-item{text-align:right}
+@media (max-width:1130px){
+html:where([dir="rtl"])[data-platform="web"] .top-right{margin-left:0;margin-right:auto}
+}
+:where([dir="rtl"]) .nc-story-add-icon{right:auto;left:-3px}
+:where([dir="rtl"]) .nc-story-fallback-portrait{left:auto;right:13%}
+:where([dir="rtl"]) .nc-story-caption{left:22px;right:22px}
+:where([dir="rtl"]) .nc-story-comment-open{text-align:right}
+:where([dir="rtl"]) .nc-story-floating-nav.prev{left:auto;right:max(13px,calc(50vw - 290px))}
+:where([dir="rtl"]) .nc-story-floating-nav.next{right:auto;left:max(13px,calc(50vw - 290px))}
+:where([dir="rtl"]) .nc-story-comment-reply{padding-left:0;padding-right:34px}
+:where([dir="rtl"]) .nc-role-picker .nc-role-label{padding:4px 6px 4px 8px}
+:where([dir="rtl"]) .nc-active-card{text-align:center;padding:11px 11px 12px}
+:where([dir="rtl"]) .nc-active-online{right:auto;left:3px}
+:where([dir="rtl"]) .nc-call-feature:before{right:auto;left:20%}
+:where([dir="rtl"]) .nc-call-feature-play{right:auto;left:15px}
+:where([dir="rtl"]) .logo.luvzy-header-brand .luvzy-header-logo{object-position:right center}
+:where([dir="rtl"]) .nc-status-switch{padding:7px 9px}
+:where([dir="rtl"]) .nc-status-thumb{left:auto;right:2px}
+@media (max-width:410px){
+:where([dir="rtl"]) .nc-status-switch{padding:6px 7px}
+}
+:where([dir="rtl"]) .nc-call-coins-panel button{margin:4px 0 4px 4px}
+@media (max-width:360px){
+:where([dir="rtl"]) .nc-status-switch{padding:5px !important}
+}
+:where([dir="rtl"]) .nc-notification-badge{right:auto;left:-6px}
+:where([dir="rtl"]) .nc-story-fallback-portrait,:where([dir="rtl"]) .nc-story-media{left:auto !important;right:clamp(10px,4%,28px) !important}
+:where([dir="rtl"]) .nc-story-caption{text-align:right !important}
+:where([dir="rtl"]) .nc-story-instagram-actions .nc-story-comment-open{text-align:right !important}
+:where([dir="rtl"]) .nc-story-small-count{right:auto;left:-5px}
+:where([dir="rtl"]) .nc-story-floating-nav.prev{left:auto !important;right:max(9px,calc(50vw - 310px)) !important}
+:where([dir="rtl"]) .nc-story-floating-nav.next{right:auto !important;left:max(9px,calc(50vw - 310px)) !important}
+@media (max-width:370px){
+:where([dir="rtl"]) .nc-story-instagram-actions .nc-story-comment-open{padding:0 12px !important}
+}

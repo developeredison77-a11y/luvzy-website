@@ -78,6 +78,10 @@
 .terms-card h2, .terms-questions h2 { margin: 0 0 15px; color: #efe8f5; font-family: Outfit, Inter, sans-serif; font-size: 23px; font-weight: 700; letter-spacing: -.035em; line-height: 1.35; }
 .terms-card > p { margin: 0 0 15px; color: #b8adbf; font-size: 13px; line-height: 2.05; }
 .terms-card > p:last-of-type { margin-bottom: 0; }
+.terms-subsection { margin-top: 26px; padding-top: 24px; scroll-margin-top: 20px; border-top: 1px solid #30233a; }
+.terms-card h3 { margin: 0 0 11px; color: #e6dcee; font-family: Outfit, Inter, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: -.02em; line-height: 1.4; }
+.terms-subsection > p { margin: 0 0 14px; color: #b8adbf; font-size: 13px; line-height: 2.05; }
+.terms-subsection > p:last-of-type { margin-bottom: 0; }
 .terms-bullets { display: grid; gap: 9px; margin: 16px 0 0; padding: 0; list-style: none; }
 .terms-bullets li { position: relative; padding-left: 22px; color: #b8adbf; font-size: 13px; line-height: 1.8; }
 .terms-bullets li::before { position: absolute; top: .72em; left: 3px; width: 6px; height: 6px; border-radius: 50%; background: #c47dff; content: ""; }
@@ -147,6 +151,10 @@
   .terms-card h2 { margin-bottom: 12px; font-size: 20px; }
   .terms-card > p { margin-bottom: 14px; font-size: 13px; line-height: 2; }
   .terms-card > p:last-of-type { margin-bottom: 0; }
+  .terms-subsection { margin-top: 22px; padding-top: 20px; }
+  .terms-card h3 { margin-bottom: 9px; font-size: 16px; }
+  .terms-subsection > p { margin-bottom: 13px; line-height: 2; }
+  .terms-subsection > p:last-of-type { margin-bottom: 0; }
   .terms-bullets { gap: 8px; margin-top: 13px; }
   .terms-bullets li { padding-left: 19px; font-size: 13px; line-height: 1.9; }
   .terms-bullets li::before { left: 2px; width: 5px; height: 5px; }
@@ -169,9 +177,41 @@
   .terms-meta { gap: 8px; }
   .terms-card { padding: 18px 16px 19px; }
   .terms-card h2 { font-size: 18px; }
+  .terms-card h3 { font-size: 15px; }
   .terms-footer-grid { gap: 23px 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .luvzy-terms { scroll-behavior: auto; }
   .terms-desktop-nav a, .terms-join { transition: none; }
+}
+
+
+/* ==== l10n Package R: RTL + non-Latin script safety (additive; English lang="en" dir="ltr" is never matched) ====
+   Everything below is scoped with :where(html:not(:lang(en))) / :where([dir="rtl"]) so specificity equals the original rule
+   (zero extra weight) and cascade order is kept by emitting the overrides in source order at the end of this file.
+   Prefer logical properties (margin-inline-start, inset-inline-end, text-align:start) in new CSS. ==== */
+
+/* Non-Latin scripts: system fonts only fake weights above 700, so cap them. */
+:where(html:not(:lang(en))) .terms-skip-link,:where(html:not(:lang(en))) .terms-join,:where(html:not(:lang(en))) .terms-draft-bar strong,:where(html:not(:lang(en))) .terms-eyebrow,:where(html:not(:lang(en))) .terms-hero h1,:where(html:not(:lang(en))) .terms-toc > p,:where(html:not(:lang(en))) .terms-section-label,:where(html:not(:lang(en))) .terms-footer-grid h2{font-weight:700}
+
+/* Tall scripts (Indic, Arabic): tight heading/button line-heights clip stacked marks. */
+:where(html:not(:lang(en))) .terms-hero h1{line-height:var(--l10n-tight-lh,1.35)}
+
+/* Urdu / Sindhi / Kashmiri (Nastaliq/Naskh) need extra leading everywhere. */
+:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-terms,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .terms-draft-bar,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .terms-eyebrow,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .terms-principle h2,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .terms-principle p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .terms-toc a,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .terms-section-label,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .terms-card h2,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .terms-questions h2,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .terms-card h3,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .terms-note,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .terms-table-wrap th,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .terms-table-wrap td,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .terms-footer-brand p{line-height:var(--l10n-arabic-lh,1.85)}
+
+/* RTL mirror of the physical left/right declarations in this file (10 rules, source order). */
+:where([dir="rtl"]) .terms-skip-link{left:auto;right:8px}
+:where([dir="rtl"]) .terms-brand img{object-position:right center}
+:where([dir="rtl"]) .terms-mobile-nav nav{right:auto;left:0}
+:where([dir="rtl"]) .terms-hero-mark{right:auto;left:34px}
+:where([dir="rtl"]) .terms-bullets li{padding-left:0;padding-right:22px}
+:where([dir="rtl"]) .terms-bullets li::before{left:auto;right:3px}
+:where([dir="rtl"]) .terms-table-wrap table{text-align:right}
+@media (max-width: 1000px){
+:where([dir="rtl"]) .terms-hero-mark{right:auto;left:20px}
+}
+@media (max-width: 760px){
+:where([dir="rtl"]) .terms-bullets li{padding-left:0;padding-right:19px}
+:where([dir="rtl"]) .terms-bullets li::before{left:auto;right:2px}
 }

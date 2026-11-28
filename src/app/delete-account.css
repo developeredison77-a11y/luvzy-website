@@ -15,3 +15,28 @@
 
 .luvzy-delete .form-section>*{min-width:0}.luvzy-delete .form-shell,.luvzy-delete .form-sidebar,.luvzy-delete .side-card{min-width:0}
 @media(max-width:760px){.luvzy-delete .form-section{grid-template-columns:minmax(0,1fr)}}
+
+
+/* ==== l10n Package R: RTL + non-Latin script safety (additive; English lang="en" dir="ltr" is never matched) ====
+   Everything below is scoped with :where(html:not(:lang(en))) / :where([dir="rtl"]) so specificity equals the original rule
+   (zero extra weight) and cascade order is kept by emitting the overrides in source order at the end of this file.
+   Prefer logical properties (margin-inline-start, inset-inline-end, text-align:start) in new CSS. ==== */
+
+/* Non-Latin scripts: system fonts only fake weights above 700, so cap them. */
+:where(html:not(:lang(en))) .luvzy-delete .signin,:where(html:not(:lang(en))) .luvzy-delete .join,:where(html:not(:lang(en))) .luvzy-delete .mobile-nav summary,:where(html:not(:lang(en))) .luvzy-delete .eyebrow,:where(html:not(:lang(en))) .luvzy-delete .hero h1,:where(html:not(:lang(en))) .luvzy-delete .mini-label,:where(html:not(:lang(en))) .luvzy-delete .section-kicker,:where(html:not(:lang(en))) .luvzy-delete .step-index,:where(html:not(:lang(en))) .luvzy-delete .choice-tab,:where(html:not(:lang(en))) .luvzy-delete .button-main,:where(html:not(:lang(en))) .luvzy-delete .field-label,:where(html:not(:lang(en))) .luvzy-delete .faq-intro a,:where(html:not(:lang(en))) .luvzy-delete .help-cta .help-button{font-weight:700}
+
+/* Tall scripts (Indic, Arabic): tight heading/button line-heights clip stacked marks. */
+:where(html:not(:lang(en))) .luvzy-delete .hero h1,:where(html:not(:lang(en))) .luvzy-delete .section-title{line-height:var(--l10n-tight-lh,1.35)}
+
+/* Urdu / Sindhi / Kashmiri (Nastaliq/Naskh) need extra leading everywhere. */
+:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-delete .strip-item p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-delete .form-head p,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-delete .text-help,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-delete .field-hint,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-delete .field input,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-delete .field textarea,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-delete .checkbox-row,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-delete .sub-note,:where(html:is(:lang(ur),:lang(sd),:lang(ks))) .luvzy-delete .feedback{line-height:var(--l10n-arabic-lh,1.85)}
+
+/* Longer translations: let single-line labels and buttons wrap instead of overflowing. */
+:where(html:not(:lang(en))) .luvzy-delete .help-cta .help-button{white-space:normal}
+
+/* RTL mirror of the physical left/right declarations in this file (5 rules, source order). */
+:where([dir="rtl"]) .luvzy-delete .mobile-panel{right:auto;left:0}
+:where([dir="rtl"]) .luvzy-delete .mini-label.one{right:auto;left:-20px}
+:where([dir="rtl"]) .luvzy-delete .mini-label.two{left:auto;right:-26px}
+:where([dir="rtl"]) .luvzy-delete .step:not(:last-child):after{right:auto;left:-15px}
+:where([dir="rtl"]) .luvzy-delete .side-card ul{padding-left:0;padding-right:18px}
