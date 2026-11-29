@@ -10,7 +10,7 @@
   overflow: hidden;
   background: radial-gradient(ellipse 72% 460px at 50% 220px, rgb(91 39 142 / 17%), transparent 80%), var(--terms-bg);
   color: var(--terms-text);
-  font-family: Inter, "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: "Inter Variable", Inter, "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 14px;
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
@@ -50,7 +50,7 @@
 .terms-hero-copy { position: relative; z-index: 1; width: min(760px, 75%); }
 .terms-eyebrow { display: inline-flex; min-height: 46px; align-items: center; gap: 11px; padding: 0 17px; border: 1px solid #773e97; border-radius: 999px; background: #24142f; color: #d9b4f1; font-size: 11px; font-weight: 800; letter-spacing: .13em; line-height: 1.3; text-transform: uppercase; }
 .terms-eyebrow span { color: #d28aff; font-size: 19px; }
-.terms-hero h1 { margin: 28px 0 19px; color: #f0eafa; font-family: Outfit, Inter, sans-serif; font-size: clamp(54px, 6vw, 68px); font-weight: 800; letter-spacing: -.065em; line-height: 1.06; }
+.terms-hero h1 { margin: 28px 0 19px; color: #f0eafa; font-family: Outfit, "Inter Variable", Inter, sans-serif; font-size: clamp(54px, 6vw, 68px); font-weight: 800; letter-spacing: -.065em; line-height: 1.06; }
 .terms-hero h1 span { background: linear-gradient(95deg, #ad77ff 4%, #ec6bc7 85%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .terms-lead { max-width: 680px; margin: 0; color: #bdb2ca; font-size: 16px; line-height: 1.85; }
 .terms-mobile-break { display: none; }
@@ -75,11 +75,11 @@
 .terms-content { display: grid; min-width: 0; gap: 16px; }
 .terms-card { min-width: 0; scroll-margin-top: 20px; padding: 34px; border: 1px solid #362940; border-radius: 20px; background: linear-gradient(145deg, #15101e 0%, #100d18 80%); }
 .terms-section-label { display: block; margin: 0 0 9px; color: #c47dff; font-size: 10px; font-weight: 800; letter-spacing: .19em; line-height: 1.4; text-transform: uppercase; }
-.terms-card h2, .terms-questions h2 { margin: 0 0 15px; color: #efe8f5; font-family: Outfit, Inter, sans-serif; font-size: 23px; font-weight: 700; letter-spacing: -.035em; line-height: 1.35; }
+.terms-card h2, .terms-questions h2 { margin: 0 0 15px; color: #efe8f5; font-family: Outfit, "Inter Variable", Inter, sans-serif; font-size: 23px; font-weight: 700; letter-spacing: -.035em; line-height: 1.35; }
 .terms-card > p { margin: 0 0 15px; color: #b8adbf; font-size: 13px; line-height: 2.05; }
 .terms-card > p:last-of-type { margin-bottom: 0; }
 .terms-subsection { margin-top: 26px; padding-top: 24px; scroll-margin-top: 20px; border-top: 1px solid #30233a; }
-.terms-card h3 { margin: 0 0 11px; color: #e6dcee; font-family: Outfit, Inter, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: -.02em; line-height: 1.4; }
+.terms-card h3 { margin: 0 0 11px; color: #e6dcee; font-family: Outfit, "Inter Variable", Inter, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: -.02em; line-height: 1.4; }
 .terms-subsection > p { margin: 0 0 14px; color: #b8adbf; font-size: 13px; line-height: 2.05; }
 .terms-subsection > p:last-of-type { margin-bottom: 0; }
 .terms-bullets { display: grid; gap: 9px; margin: 16px 0 0; padding: 0; list-style: none; }
