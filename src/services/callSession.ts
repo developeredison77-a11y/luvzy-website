@@ -1,3 +1,10 @@
+/*
+ * PARKED: web calling is switched off. Calls happen only in the LUVZY mobile app, and every website call
+ * button opens the app handoff dialog (CallButton in App.tsx, links in src/config/appLinks.ts).
+ * This call service (Agora) is not imported by the website, so it is left out of the build. It is kept, with its tests,
+ * in case web calling returns: mount ActiveCallDialog / IncomingCallWatcher again in CallLayer and restore
+ * the call dialog in CallButton (see git history before commit f915a6d).
+ */
 import { create } from 'zustand';
 import type { IAgoraRTCClient, ICameraVideoTrack, IMicrophoneAudioTrack, IRemoteAudioTrack, IRemoteVideoTrack } from 'agora-rtc-sdk-ng';
 import { ApiRequestError, customerApi, showToast, type ActionToast, type CallConfig, type CallPayload, type RtcPayload, type StartCallInput } from './customerApi';

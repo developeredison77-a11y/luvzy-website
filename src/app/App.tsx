@@ -30,7 +30,6 @@ import './earnings.css';
 import './safety-center.css';
 import './member-profile.css';
 import './verification-pending.css';
-import './call-screen.css';
 
 const FeaturedSpotlightPage = lazy(() => import('./FeaturedSpotlightPage'));
 const EXPLORE_PAGE_SIZE = 24;

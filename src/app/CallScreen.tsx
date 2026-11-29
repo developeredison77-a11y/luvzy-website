@@ -1,9 +1,18 @@
+/*
+ * PARKED: web calling is switched off. Calls happen only in the LUVZY mobile app, and every website call
+ * button opens the app handoff dialog (CallButton in App.tsx, links in src/config/appLinks.ts).
+ * This call screen is not imported by the website, so it is left out of the build. It is kept, with its tests,
+ * in case web calling returns: mount ActiveCallDialog / IncomingCallWatcher again in CallLayer and restore
+ * the call dialog in CallButton (see git history before commit f915a6d).
+ */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { AlertTriangle, Coins, Maximize2, Mic, MicOff, Minimize2, Phone, PhoneOff, SwitchCamera, Video, VideoOff, Volume2, VolumeX } from 'lucide-react';
 import { formatNumber, TextWithLinks, englishText } from '../text';
 import { callSession, formatDuration, type CallSessionState } from '../services/callSession';
 import type { CallPayload, CallPeer } from '../services/customerApi';
+// The call screen's styles load only with the call screen, so the website does not ship them while it is parked.
+import './call-screen.css';
 
 /**
  * Full-screen calling UI. Purely presentational: every action goes through `callSession`, and the call state
