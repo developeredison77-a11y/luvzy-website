@@ -159,4 +159,51 @@ describe('Featured Spotlight page', () => {
     expect(screen.getByText('Cancelled')).toHaveClass('spotlight-status');
     expect(screen.getByText('450 coins · Refunded')).toBeInTheDocument();
   });
+
+  it('shows a girl the team-picks card, her read-only history, and makes no quote or booking calls', async () => {
+    signInWithStubs({ role: 'girl' });
+    stubSpotlight({ bookings: [booking(['2099-12-01'], { gender_category: 'girl' })] });
+    renderApp('/featured-spotlight');
+
+    expect(await screen.findByText(/chosen by the LUVZY team/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Home' })).toHaveAttribute('href', '/home');
+    expect(await screen.findByText('1 Dec 2099')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Pricing' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Activate Spotlight' })).not.toBeInTheDocument();
+    expect(document.querySelector('.spotlight-date-grid')).toBeNull();
+    expect(customerApi.spotlightQuote).not.toHaveBeenCalled();
+    expect(customerApi.spotlightAvailability).not.toHaveBeenCalled();
+  });
+
+  it('still shows a boy the full booking page', async () => {
+    signInWithStubs({ role: 'boy' });
+    stubSpotlight();
+    renderApp('/featured-spotlight');
+
+    expect(await screen.findByRole('group', { name: 'Pricing' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Activate Spotlight' })).toBeInTheDocument();
+    expect(screen.queryByText(/chosen by the LUVZY team/)).not.toBeInTheDocument();
+  });
+
+  it('shows a girl a load error with Retry, and loads again on Retry', async () => {
+    const user = userEvent.setup();
+    signInWithStubs({ role: 'girl' });
+    stubSpotlight();
+    vi.mocked(customerApi.spotlightBookings).mockRejectedValueOnce(new Error('Server down'));
+    renderApp('/featured-spotlight');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Server down');
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(customerApi.spotlightBookings).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows a complimentary booking as chosen by LUVZY, not as a coin charge', async () => {
+    signInWithStubs({ role: 'girl' });
+    stubSpotlight({ bookings: [booking(['2099-12-01'], { gender_category: 'girl', coins_charged: 0, payment_status: 'complimentary' })] });
+    renderApp('/featured-spotlight');
+
+    expect(await screen.findByText('Chosen by LUVZY · Free')).toBeInTheDocument();
+    expect(screen.queryByText(/coins ·/)).not.toBeInTheDocument();
+  });
 });

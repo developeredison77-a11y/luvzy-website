@@ -2636,4 +2636,6 @@ html .spotlight-heading > p:last-child { color: #b9aec9; }
 :where([dir="rtl"]) .nc-featured-today{left:auto;right:14px}
 :where([dir="rtl"]) .nc-featured-profile-label-day{margin-left:0;margin-right:4px}
 @media(prefers-reduced-motion:reduce){.nc-featured-today{animation:none}}
-.nc-featured-profile-actions.is-chat-only>a:first-child{grid-column:1/-1}
+.nc-featured-profile-actions>button.nc-featured-interest:disabled{cursor:progress;opacity:.8}
+.nc-featured-profile-actions>button.nc-featured-interest.is-interested{background:#281634c9;box-shadow:0 0 0 2px #ffd0f4 inset}
+.nc-spotlight-status .spotlight-status-label{cursor:default;pointer-events:none}

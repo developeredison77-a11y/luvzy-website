@@ -575,7 +575,7 @@ function Header({ unreadChats }: { unreadChats: number | null }) {
         <button ref={menuToggleRef} type="button" className="nc-site-menu-toggle" aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"} aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}><SlidersHorizontal size={19} /></button>
       </> : <><Link className="btn ghost landing-sign-in" to="/login">{"Sign in"}</Link><Link className="btn primary landing-join" to="/register">{"Join now"}</Link><button ref={menuToggleRef} type="button" className="landing-mobile-menu" aria-label={menuOpen ? "Close landing page menu" : "Open landing page menu"} aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}><SlidersHorizontal size={18} /></button></>}
     </div>
-    {signedIn && menuOpen && <nav ref={siteMenuRef} className="nc-site-menu" aria-label={"All website sections"}>{allLinks.filter(([path]) => path !== '/earnings' || profile.role === 'girl').map(([path, label]) => path === '/wallet' && profile.role === 'girl' ? ['/host-plans', 'common.nav.host_plans'] as const : [path, label] as const).map(([path, label]) => <Link onClick={() => setMenuOpen(false)} key={path} to={path}>{t(label)}<ArrowRight size={14} /></Link>)}<Link to="/settings" onClick={() => setMenuOpen(false)}>{"Preferences"} <Settings size={15} /></Link><button type="button" className="nc-site-menu-logout" disabled={signingOut} onClick={() => void signOutNow().then((done) => { if (done) setMenuOpen(false); })}>{signingOut ? "Logging out…" : "Log out"} <LogOut size={15} aria-hidden="true" /></button></nav>}
+    {signedIn && menuOpen && <nav ref={siteMenuRef} className="nc-site-menu" aria-label={"All website sections"}>{allLinks.filter(([path]) => path !== '/earnings' || profile.role === 'girl').map(([path, label]) => path === '/wallet' && profile.role === 'girl' ? ['/host-plans', 'common.nav.host_plans'] as const : [path, label] as const).filter(([path]) => path !== '/featured-spotlight' || profile.role === 'boy').map(([path, label]) => <Link onClick={() => setMenuOpen(false)} key={path} to={path}>{t(label)}<ArrowRight size={14} /></Link>)}<Link to="/settings" onClick={() => setMenuOpen(false)}>{"Preferences"} <Settings size={15} /></Link><button type="button" className="nc-site-menu-logout" disabled={signingOut} onClick={() => void signOutNow().then((done) => { if (done) setMenuOpen(false); })}>{signingOut ? "Logging out…" : "Log out"} <LogOut size={15} aria-hidden="true" /></button></nav>}
 
     {presenceConfirmOpen && presence.online !== null && <PresenceConfirmDialog goingOnline={!presence.online} onCancel={() => setPresenceConfirmOpen(false)} onConfirm={() => { setPresenceConfirmOpen(false); void presence.toggle(); }} />}
     {!signedIn && menuOpen && <nav ref={siteMenuRef} className="landing-mobile-dropdown" aria-label={"Website links"}>{([['how-it-works', 'common.landing_nav.how_it_works'], ['why-luvzy', 'common.landing_nav.why_luvzy'], ['your-safety', 'common.landing_nav.your_safety'], ['faqs', 'common.landing_nav.faqs']] as const).map(([section, label]) => <a key={section} href={landingHref(section)} onClick={() => setMenuOpen(false)}>{t(label)}<ArrowRight size={14} /></a>)}<Link to="/help" onClick={() => setMenuOpen(false)}>{"Help & FAQ"}<ArrowRight size={14} /></Link><Link to="/privacy-policy" onClick={() => setMenuOpen(false)}>{"Privacy policy"}<ArrowRight size={14} /></Link><Link to="/terms" onClick={() => setMenuOpen(false)}>{"Terms of service"}<ArrowRight size={14} /></Link><Link to="/community-guidelines" onClick={() => setMenuOpen(false)}>{"Community Guidelines"}<ArrowRight size={14} /></Link><Link to="/login" onClick={() => setMenuOpen(false)}>{"Sign in"}<ArrowRight size={14} /></Link><Link to="/register" onClick={() => setMenuOpen(false)}>{"Join now"}<ArrowRight size={14} /></Link></nav>}
@@ -1104,6 +1104,8 @@ function HomePage({ unreadChats }: { unreadChats: number | null }) {
     return () => window.clearInterval(timer);
   }, [loadLikedYou]);
   const spotlightLoading = !featuredSettled || !spotlightSettled;
+  // Only boys buy a Spotlight; the team picks the featured girls. can_book === false from the API closes it for a boy too.
+  const canBookSpotlight = profile.role === 'boy' && spotlightSettings?.can_book !== false;
   // The hero does not wait for the likes list: its "Liked You" count has its own loading placeholder.
   const homeHeroLoading = !activeSettled || unreadChats === null;
   const randomCall = <CallButton person={randomCallPlaceholder} featured label={"Start Random Call"} />;
@@ -1120,13 +1122,13 @@ function HomePage({ unreadChats }: { unreadChats: number | null }) {
     </section>}
     <HomeStories />
     {spotlightLoading
-      ? <HomeSpotlightSkeleton />
+      ? <HomeSpotlightSkeleton canBook={profile.role === 'boy'} />
       : <>
-        {/* Today's featured member stays on Home for everyone; it also invites the viewer to book their own day. */}
-        {spotlightProfile && <HomeSpotlightProfile person={spotlightProfile} canCall={profile.role === 'boy'} timezone={spotlightSettings?.timezone ?? 'UTC'} invite={!spotlightBooking && spotlightSettings?.visible === true && spotlightSettings.enabled} />}
+        {/* Today's featured member stays on Home for everyone; boys are also invited to book their own day. */}
+        {spotlightProfile && <HomeSpotlightProfile person={spotlightProfile} canCall={profile.role === 'boy'} timezone={spotlightSettings?.timezone ?? 'UTC'} invite={canBookSpotlight && !spotlightBooking && spotlightSettings?.visible === true && spotlightSettings.enabled} />}
         {spotlightBooking
-          ? <HomeSpotlightStatus booking={spotlightBooking} timezone={spotlightSettings?.timezone ?? 'UTC'} />
-          : !spotlightProfile && spotlightSettings?.visible && <HomeSpotlightPromotion enabled={spotlightSettings.enabled} />}
+          ? <HomeSpotlightStatus booking={spotlightBooking} timezone={spotlightSettings?.timezone ?? 'UTC'} readOnly={profile.role === 'girl'} />
+          : canBookSpotlight && !spotlightProfile && spotlightSettings?.visible && <HomeSpotlightPromotion enabled={spotlightSettings.enabled} />}
       </>}
     <HomeLikedYou people={likedYou?.people ?? []} total={likedYou?.total ?? null} loading={likedYou === null} error={likedYouError} onRetry={loadLikedYou} />
   </section>;
@@ -1310,14 +1312,14 @@ function HomeActiveProfilesSection({ targetType, onFavoriteChange, onSummary, on
   </section>;
 }
 
-function HomeSpotlightSkeleton() {
+function HomeSpotlightSkeleton({ canBook }: { canBook: boolean }) {
   // Uses the real copy as transparent text so the card wraps and measures exactly like the loaded promotion.
   const line = (text: string) => <span className="nc-home-skeleton-block nc-skeleton-text">{text}</span>;
   return <section className="nc-spotlight-promotion nc-spotlight-skeleton" aria-busy="true" aria-label={"Loading featured spotlight"}>
     <span className="sr-only" role="status">{"Loading featured spotlight"}</span>
     <span className="spotlight-mark nc-home-skeleton-block" aria-hidden="true" />
     <div aria-hidden="true"><span className="eyebrow">{line("FEATURED SPOTLIGHT")}</span><h2>{line("Your Moment in the Spotlight")}</h2><p>{line("Feature your profile and get noticed by more people.")}</p></div>
-    <span className="btn nc-home-skeleton-block nc-spotlight-skeleton-button" aria-hidden="true">{"Get Featured"}</span>
+    {canBook && <span className="btn nc-home-skeleton-block nc-spotlight-skeleton-button" aria-hidden="true">{"Get Featured"}</span>}
   </section>;
 }
 
@@ -1325,17 +1327,19 @@ function HomeSpotlightPromotion({ enabled }: { enabled: boolean }) {
   return <section className="nc-spotlight-promotion"><span className="spotlight-mark"><Sparkles size={23} /></span><div><span className="eyebrow">{"FEATURED SPOTLIGHT"}</span><h2>{"Your Moment in the Spotlight"}</h2><p>{"Feature your profile and get noticed by more people."}</p></div>{enabled ? <Link to="/featured-spotlight" className="btn primary">{"Get Featured"} <ArrowRight size={17} /></Link> : <span className="spotlight-disabled-label">{"Bookings temporarily unavailable"}</span>}</section>;
 }
 
-function HomeSpotlightStatus({ booking, timezone }: { booking: SpotlightBooking; timezone: string }) {
+function HomeSpotlightStatus({ booking, timezone, readOnly = false }: { booking: SpotlightBooking; timezone: string; readOnly?: boolean }) {
   const t = englishText;
   const today = currentDateInTimezone(timezone);
   const active = booking.dates.includes(today);
   const future = booking.dates.filter((date) => date > today);
   const dates = future.join(', ');
-  return <section className="nc-spotlight-status"><span className="spotlight-mark"><Sparkles size={20} /></span><div><span className="eyebrow">{"YOUR FEATURED SPOTLIGHT"}</span><h2>{active ? "You're in the Spotlight!" : "Your Spotlight Is Scheduled"}</h2><p>{active ? t('home.spotlight.status_active_text', { reference: booking.reference }) : t('home.spotlight.status_scheduled_text', { dates })}</p></div><Link to="/featured-spotlight" className="btn outline">{active ? "Manage Spotlight" : "View Booking"} <ArrowRight size={16} /></Link></section>;
+  return <section className="nc-spotlight-status"><span className="spotlight-mark"><Sparkles size={20} /></span><div><span className="eyebrow">{"YOUR FEATURED SPOTLIGHT"}</span><h2>{active ? "You're in the Spotlight!" : "Your Spotlight Is Scheduled"}</h2><p>{active ? t('home.spotlight.status_active_text', { reference: booking.reference }) : t('home.spotlight.status_scheduled_text', { dates })}</p></div>{readOnly
+    ? <span className="btn outline spotlight-status-label"><Check size={16} aria-hidden="true" /> {active ? "You're featured today" : "You're scheduled"}</span>
+    : <Link to="/featured-spotlight" className="btn outline">{active ? "Manage Spotlight" : "View Booking"} <ArrowRight size={16} /></Link>}</section>;
 }
 
 /**
- * Today's featured member. Only boys start calls (girls receive them), so a girl sees Chat only. The "today" calendar
+ * Today's featured member. Only boys start calls (girls receive them), so a girl sees Send interest and Chat. The "today" calendar
  * badge and the optional invite link show other members that a Spotlight is a one-day feature they can book too.
  */
 function HomeSpotlightProfile({ person, canCall, timezone, invite }: { person: HomeProfile; canCall: boolean; timezone: string; invite: boolean }) {
@@ -1345,6 +1349,36 @@ function HomeSpotlightProfile({ person, canCall, timezone, invite }: { person: H
   const todayDay = new Intl.DateTimeFormat('en-IN', { day: 'numeric', timeZone: 'UTC' }).format(today);
   const todayMonth = new Intl.DateTimeFormat('en-IN', { month: 'short', timeZone: 'UTC' }).format(today);
   const interests = person.interests ?? [];
+  // Girls cannot call: they get the same Send interest toggle as the profile page and the story viewer.
+  const [interested, setInterested] = useState(false);
+  const [interestSaving, setInterestSaving] = useState(false);
+  const interestState = useRef({ liked: false, interestSent: false });
+  useEffect(() => {
+    if (canCall) return undefined;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const detail = await customerApi.homeProfile(person.id);
+        if (cancelled || !detail) return;
+        interestState.current = { liked: Boolean(detail.liked), interestSent: Boolean(detail.interest_sent) };
+        setInterested(Boolean(detail.liked || detail.interest_sent));
+      } catch { /* The button starts as not sent. */ }
+    })();
+    return () => { cancelled = true; };
+  }, [canCall, person.id]);
+  const toggleInterest = async () => {
+    if (interestSaving) return;
+    const next = !interested;
+    setInterestSaving(true);
+    setInterested(next);
+    try {
+      const result = await setMemberInterest(person.id, person.role, interestState.current, next);
+      interestState.current = result;
+      setInterested(result.liked || result.interestSent);
+    } catch {
+      setInterested(!next); // The API layer shows the error toast.
+    } finally { setInterestSaving(false); }
+  };
   return <section className="nc-featured-profile" aria-labelledby="home-featured-title" style={{ '--featured-photo': photo ? `url("${photo}")` : 'none' } as React.CSSProperties}>
     <div className="nc-featured-profile-photo">{photo ? <img src={photo} alt={t('common.profile.portrait_alt', { name: person.name })} loading="lazy" /> : <UsersRound size={40} aria-label={"No profile image uploaded"} />}<span className="nc-featured-today" role="img" aria-label={`Featured today, ${todayDay} ${todayMonth}`}><small>{"TODAY"}</small><strong>{todayDay}</strong><em>{todayMonth}</em></span></div>
     <div className="nc-featured-profile-details">
@@ -1354,7 +1388,7 @@ function HomeSpotlightProfile({ person, canCall, timezone, invite }: { person: H
       <p className="nc-featured-profile-bio">“{person.bio}”</p>
       <div className="nc-featured-profile-interests" aria-label={"Interests"}>{interests.slice(0, 3).map((interest) => <span key={interest}>{interest}</span>)}</div>
     </div>
-    <div className={`nc-featured-profile-actions${canCall ? '' : ' is-chat-only'}`}>
+    <div className="nc-featured-profile-actions">
       {canCall && <CallButton person={{
         id: person.id,
         name: person.name,
@@ -1370,6 +1404,7 @@ function HomeSpotlightProfile({ person, canCall, timezone, invite }: { person: H
         rateUnknown: true,
         verified: person.verified,
       }} label={"Video Call"} />}
+      {!canCall && <button type="button" className={`nc-featured-interest${interested ? ' is-interested' : ''}`} aria-pressed={interested} aria-label={interested ? t('discovery.member.interested_aria', { name: person.name }) : t('discovery.member.send_interest_aria', { name: person.name })} disabled={interestSaving} onClick={() => void toggleInterest()}>{interested ? <><Check size={19} aria-hidden="true" />{"Interested"}</> : <><Heart size={19} aria-hidden="true" />{"Send interest"}</>}</button>}
       <Link to={chatPath(person)}><MessageCircle size={19} /> {"Chat now"}</Link>
       {invite && <Link to="/featured-spotlight" className="nc-featured-invite"><Sparkles size={15} aria-hidden="true" /> {"Get featured for a day"} <ArrowRight size={14} aria-hidden="true" /></Link>}
     </div>

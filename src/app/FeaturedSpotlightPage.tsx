@@ -4,6 +4,7 @@ import { Check, CalendarDays, ChevronLeft, ChevronRight, Sparkles, UsersRound, X
 import { formatNumber, englishText, englishLocale } from '../text';
 import { customerApi, type HomeProfile, type SpotlightAvailability, type SpotlightBooking, type SpotlightQuote, type SpotlightSettings } from '../services/customerApi';
 import { useWalletStore } from '../stores/walletStore';
+import { useDemoStore } from '../stores/demoStore';
 import { useRealtimeRefresh } from '../services/realtime';
 import { ModalPortal } from './dialog';
 import { useDialogAccessibility } from './useDialogAccessibility';
@@ -72,6 +73,8 @@ export default function FeaturedSpotlightPage() {
   const [error, setError] = useState('');
   const [limitNote, setLimitNote] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // Girls cannot buy a Spotlight (the LUVZY team picks the featured girls): no calendar, quote or booking calls for them.
+  const isGirl = useDemoStore((state) => state.profile.role) === 'girl';
   const paymentsEnabled = useWalletStore((state) => state.payments?.enabled === true);
   const requestGeneration = useRef(0);
   const bookingRequest = useRef<{ dates: string; key: string } | null>(null);
@@ -88,6 +91,12 @@ export default function FeaturedSpotlightPage() {
     setLoading(true);
     setError('');
     try {
+      if (isGirl) {
+        const [config, history] = await Promise.all([customerApi.spotlightSettings(), customerApi.spotlightBookings()]);
+        setSettings(config);
+        setBookings(history.data);
+        return;
+      }
       const config = await customerApi.spotlightSettings();
       const from = dateInTimezone(new Date(), config.timezone);
       const to = addCalendarDays(from, config.advance_days);
@@ -100,12 +109,12 @@ export default function FeaturedSpotlightPage() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to load Featured Spotlight.");
     } finally { setLoading(false); }
-  }, []);
+  }, [isGirl]);
 
   useEffect(() => { void loadPage(); }, [loadPage]);
   useRealtimeRefresh(['spotlight', 'wallet', 'profile'], () => { void loadPage(); });
   useEffect(() => {
-    if (!selectedDates.length) { setQuote(null); return; }
+    if (isGirl || !selectedDates.length) { setQuote(null); return; }
     const generation = ++requestGeneration.current;
     const timer = window.setTimeout(() => {
       void customerApi.spotlightQuote(selectedDates).then((result) => {
@@ -118,7 +127,7 @@ export default function FeaturedSpotlightPage() {
       });
     }, 180);
     return () => { window.clearTimeout(timer); requestGeneration.current += 1; };
-  }, [selectedDates]);
+  }, [selectedDates, isGirl]);
 
   const toggleDate = (date: string) => {
     if (availabilityMap.get(date) !== 'available') return;
@@ -174,6 +183,15 @@ export default function FeaturedSpotlightPage() {
   const disabledReason = selectedDates.length < minimumDays ? `Select at least ${minimumDays} ${minimumDays === 1 ? 'day' : 'days'}` : !quote ? "Calculating your price…" : short ? "Not enough coins" : '';
   const weekLabel = `${formatCalendarDate(datesForWeek[0], locale, { day: 'numeric', month: 'short' })} – ${formatCalendarDate(datesForWeek[6], locale, { day: 'numeric', month: 'short', year: 'numeric' })}`;
 
+  const historySection = <section className="spotlight-history"><span className="eyebrow">{"YOUR BOOKINGS"}</span><h2>{"Spotlight history"}</h2>{bookings.length === 0 ? <p>{"You have no Spotlight bookings yet."}</p> : <div className="spotlight-history-list">{bookings.map((booking) => { const state = bookingState(booking); return <article key={booking.reference}><div><strong>{booking.reference}</strong><span>{booking.dates.map((date) => formatCalendarDate(date, locale, { day: 'numeric', month: 'short', year: 'numeric' })).join(', ')}</span></div><div><b className={`spotlight-status ${statusClass(state)}`}>{state}</b><span>{booking.payment_status === 'complimentary' ? "Chosen by LUVZY · Free" : t('spotlight.history_charge', { coins: formatNumber(booking.coins_charged), status: titleCase(booking.payment_status) })}</span></div></article>; })}</div>}</section>;
+
+  if (isGirl) return <section className="page spotlight-page">
+    <header className="spotlight-heading"><span className="spotlight-mark"><Sparkles size={25} /></span><span className="eyebrow">{"LUVZY SPOTLIGHT"}</span><h1>{"Featured Spotlight"}</h1></header>
+    <article className="spotlight-girl-info"><p>{"Featured Spotlight for girls is chosen by the LUVZY team. Keep your profile complete and active to be picked."}</p><Link to="/home" className="btn primary">{"Back to Home"}</Link></article>
+    {!loading && error && <div className="spotlight-error" role="alert"><p>{error}</p><button type="button" className="btn outline" onClick={() => void loadPage()}>{"Retry"}</button></div>}
+    {!loading && bookings.length > 0 && historySection}
+  </section>;
+
   return <section className="page spotlight-page">
     <header className="spotlight-heading"><span className="spotlight-mark"><Sparkles size={25} /></span><span className="eyebrow">{"LUVZY SPOTLIGHT"}</span><h1>{"Featured Spotlight"}</h1><p>{"Stand out. Get noticed. Make more connections."}</p></header>
     <ul className="spotlight-benefits"><li>{"Increased profile visibility"}</li><li>{"Exclusive featured placement"}</li><li>{"Choose your promotion dates"}</li><li>{"Featured profile badge"}</li><li>{"Pay with Luvzy Coins"}</li></ul>
@@ -206,7 +224,7 @@ export default function FeaturedSpotlightPage() {
         {disabledReason && settings?.enabled && <p className="spotlight-buy-reason">{disabledReason}</p>}
         <p className="spotlight-summary-policy">{settings?.cancellation_policy}</p>
       </aside></div> : <p className="spotlight-summary-empty">{"Spotlight bookings are currently hidden. Your existing bookings remain available below."}</p>}
-      <section className="spotlight-history"><span className="eyebrow">{"YOUR BOOKINGS"}</span><h2>{"Spotlight history"}</h2>{bookings.length === 0 ? <p>{"You have no Spotlight bookings yet."}</p> : <div className="spotlight-history-list">{bookings.map((booking) => { const state = bookingState(booking); return <article key={booking.reference}><div><strong>{booking.reference}</strong><span>{booking.dates.map((date) => formatCalendarDate(date, locale, { day: 'numeric', month: 'short', year: 'numeric' })).join(', ')}</span></div><div><b className={`spotlight-status ${statusClass(state)}`}>{state}</b><span>{t('spotlight.history_charge', { coins: formatNumber(booking.coins_charged), status: titleCase(booking.payment_status) })}</span></div></article>; })}</div>}</section>
+      {historySection}
     </>}
     {confirmOpen && quote && <ConfirmSpotlightDialog dates={selectedDates.map((date) => formatCalendarDate(date, locale, { dateStyle: 'medium' }))} coins={formatNumber(quote.coins)} onConfirm={() => void buy()} onCancel={() => setConfirmOpen(false)} />}
   </section>;

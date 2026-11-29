@@ -128,3 +128,6 @@
   .spotlight-week-label{font-size:12px}
   .spotlight-week-btn{padding:0 7px;font-size:12px}
 }
+.spotlight-girl-info{display:grid;justify-items:center;gap:16px;min-width:0;margin:0 0 18px;padding:clamp(20px,4vw,32px);border:1px solid var(--sp-border);border-radius:20px;background:var(--sp-card);box-shadow:0 14px 40px #0e091555;text-align:center}
+.spotlight-girl-info p{max-width:520px;margin:0;color:var(--sp-muted);font-size:clamp(14px,2vw,16px);line-height:1.55}
+.spotlight-girl-info .btn{min-width:min(220px,100%);text-decoration:none}

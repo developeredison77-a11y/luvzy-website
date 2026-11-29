@@ -885,15 +885,73 @@ describe('Home featured spotlight', () => {
     useDemoStore.getState().signIn({ name: 'Home Member', role });
   };
 
-  it('shows a girl the featured boy with Chat only: girls receive calls, they do not start them', async () => {
+  it('shows a girl the featured boy with Send interest and Chat, no Video Call and no invite', async () => {
     signInAs('girl');
     stubHome();
     vi.mocked(customerApi.spotlightCurrent).mockResolvedValue({ data: featured('boy', 'Rahul') });
+    vi.spyOn(customerApi, 'homeProfile').mockResolvedValue({ data: featured('boy', 'Rahul'), liked: false, interest_sent: false } as unknown as Awaited<ReturnType<typeof customerApi.homeProfile>>);
+    const interaction = vi.spyOn(customerApi, 'setHomeInteraction').mockResolvedValue({ active: true });
+    const user = userEvent.setup();
     renderApp('/home');
     const card = (await screen.findByRole('heading', { name: /Rahul/ })).closest('section')!;
     expect(within(card).queryByRole('button', { name: /Video Call/ })).not.toBeInTheDocument();
     expect(within(card).getByRole('link', { name: /Chat now/ })).toBeInTheDocument();
     expect(within(card).getByRole('img', { name: /^Featured today, / })).toBeInTheDocument();
+    expect(within(card).queryByRole('link', { name: /Get featured for a day/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('Get Featured')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Get Featured/ })).not.toBeInTheDocument();
+    const send = within(card).getByRole('button', { name: 'Send interest to Rahul' });
+    expect(send).toHaveAttribute('aria-pressed', 'false');
+    await user.click(send);
+    expect(interaction).toHaveBeenCalledWith(31, 'interest', true);
+    expect(await within(card).findByRole('button', { name: 'Interested in Rahul. Tap to withdraw interest' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('rolls the interest back when sending fails', async () => {
+    signInAs('girl');
+    stubHome();
+    vi.mocked(customerApi.spotlightCurrent).mockResolvedValue({ data: featured('boy', 'Rahul') });
+    vi.spyOn(customerApi, 'homeProfile').mockResolvedValue({ data: featured('boy', 'Rahul'), liked: false, interest_sent: false } as unknown as Awaited<ReturnType<typeof customerApi.homeProfile>>);
+    vi.spyOn(customerApi, 'setHomeInteraction').mockRejectedValue(new Error('nope'));
+    const user = userEvent.setup();
+    renderApp('/home');
+    const card = (await screen.findByRole('heading', { name: /Rahul/ })).closest('section')!;
+    await user.click(within(card).getByRole('button', { name: 'Send interest to Rahul' }));
+    expect(await within(card).findByRole('button', { name: 'Send interest to Rahul' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('shows a girl no Get Featured promotion when nobody is featured', async () => {
+    signInAs('girl');
+    stubHome();
+    renderApp('/home');
+    await waitFor(() => expect(screen.queryByLabelText('Loading featured spotlight')).not.toBeInTheDocument());
+    expect(screen.queryByRole('heading', { name: 'Your Moment in the Spotlight' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Get Featured')).not.toBeInTheDocument();
+  });
+
+  it('shows a featured girl a read-only status with no purchase link', async () => {
+    signInAs('girl');
+    stubHome();
+    const today = new Date().toISOString().slice(0, 10);
+    vi.mocked(customerApi.spotlightBookings).mockResolvedValue({ data: [{ reference: 'SP-9', gender_category: 'girl', dates: [today], day_count: 1, package: 'one_day', coins_charged: 0, pricing_snapshot: {}, status: 'confirmed', payment_status: 'paid', created_at: null }] });
+    renderApp('/home');
+    expect(await screen.findByText("You're featured today")).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Manage Spotlight|View Booking/ })).not.toBeInTheDocument();
+  });
+
+  it('shows a boy the Get Featured promotion', async () => {
+    signInAs('boy');
+    stubHome();
+    renderApp('/home');
+    expect(await screen.findByRole('link', { name: /Get Featured/ })).toHaveAttribute('href', '/featured-spotlight');
+  });
+
+  it('shows a boy the invite link under the featured girl', async () => {
+    signInAs('boy');
+    stubHome();
+    vi.mocked(customerApi.spotlightCurrent).mockResolvedValue({ data: featured('girl', 'Diya') });
+    renderApp('/home');
+    const card = (await screen.findByRole('heading', { name: /Diya/ })).closest('section')!;
     expect(within(card).getByRole('link', { name: /Get featured for a day/ })).toHaveAttribute('href', '/featured-spotlight');
   });
 

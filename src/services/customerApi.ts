@@ -43,8 +43,8 @@ export type HomeProfile = {
   handle?: string;
 };
 export type SpotlightProfileResponse = { data: HomeProfile | null };
-export type SpotlightSettings = { enabled: boolean; visible: boolean; pricing: { one_day: number; three_day: number; seven_day: number; custom_per_day: number }; minimum_days: number; maximum_days: number; advance_days: number; timezone: string; cancellation_policy: string };
-export type SpotlightBooking = { reference: string; gender_category: 'boy' | 'girl'; dates: string[]; day_count: number; package: string; coins_charged: number; pricing_snapshot: Record<string, unknown>; status: 'confirmed' | 'cancelled'; payment_status: 'paid' | 'refunded'; created_at: string | null };
+export type SpotlightSettings = { enabled: boolean; visible: boolean; pricing: { one_day: number; three_day: number; seven_day: number; custom_per_day: number }; minimum_days: number; maximum_days: number; advance_days: number; timezone: string; cancellation_policy: string; /** False for girls: the LUVZY team picks the featured girls. */ can_book?: boolean };
+export type SpotlightBooking = { reference: string; gender_category: 'boy' | 'girl'; dates: string[]; day_count: number; package: string; coins_charged: number; pricing_snapshot: Record<string, unknown>; status: 'confirmed' | 'cancelled'; payment_status: 'paid' | 'refunded' | 'complimentary'; created_at: string | null };
 export type SpotlightQuote = { dates: string[]; day_count: number; package: string; coins: number; daily_rate: number; discount_coins: number; balance: number; missing_coins: number; remaining_balance: number; pricing_snapshot: Record<string, unknown> };
 export type SpotlightAvailability = { gender_category: 'boy' | 'girl'; data: { date: string; status: 'available' | 'reserved' | 'blocked' | 'past' | 'outside_window' }[] };
 export type ActiveProfile = {
