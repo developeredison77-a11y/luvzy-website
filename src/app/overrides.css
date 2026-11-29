@@ -2576,3 +2576,20 @@ html[dir="rtl"] :is(.lucide-arrow-right,.lucide-arrow-left,.lucide-chevron-right
   html .landing-photo, html[data-platform="web"] .landing-photo:has(.landing-hero-video) { aspect-ratio: auto; height: max(420px, calc(100svh - 150px)); min-height: 0; }
   html .landing-copy h1 { font-size: clamp(42px, min(5vw, 9.5svh), 76px); }
 }
+
+/* Featured Spotlight heading sits on the dark app background: use the light heading colours used elsewhere. */
+html .spotlight-heading h1 { color: #f6f0ff; }
+html .spotlight-heading > p:last-child { color: #b9aec9; }
+
+/* Short laptop screens: legal and help page titles scale with the screen height so the hero leaves room for content. */
+@media (min-width: 741px) and (max-height: 820px) {
+  html .terms-hero h1, html .luvzy-policy .hero h1, html .luvzy-guidelines .hero h1, html .luvzy-help .hero h1, html .luvzy-delete .hero h1 { font-size: clamp(40px, min(5vw, 8.5svh), 72px); }
+}
+
+/* Phones: keep footer text readable and footer links easy to tap. */
+@media (max-width: 740px) {
+  html .landing-adult-note, html .landing-footer-column strong { font-size: 11px; }
+  html .landing-footer-column { font-size: 13px; gap: 4px; }
+  html .landing-footer-column a { display: inline-flex; align-items: center; min-height: 36px; }
+  html .landing-footer-brand p { font-size: 12px; }
+}
