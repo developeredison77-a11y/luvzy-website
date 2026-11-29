@@ -892,7 +892,7 @@ describe('Home hero cards', () => {
     stubHome();
     renderApp('/home');
     const images = await waitFor(async () => { const value = await heroImages(); expect(value.front).toBeTruthy(); return value; });
-    expect(images.front).toMatch(/\/images\/default\/wome_038\.webp$/);
+    expect(images.front).toMatch(/\/images\/users\/default\/girl_portrait\.webp$/);
     expect(images.back).toBe('http://me/photo.jpg');
   });
 
@@ -905,7 +905,7 @@ describe('Home hero cards', () => {
     stubHome();
     renderApp('/home');
     const images = await waitFor(async () => { const value = await heroImages(); expect(value.front).toBeTruthy(); return value; });
-    expect(images.front).toMatch(/\/images\/default\/man_036\.webp$/);
+    expect(images.front).toMatch(/\/images\/users\/default\/boy_portrait\.webp$/);
     expect(images.back).toBeNull();
     expect(images.backText).toBe('D');
   });
