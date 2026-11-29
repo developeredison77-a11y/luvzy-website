@@ -873,6 +873,45 @@ describe('story upload request', () => {
   });
 });
 
+describe('Home featured spotlight', () => {
+  beforeEach(() => { resetAppState(); });
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+  const featured = (role: 'boy' | 'girl', name: string) => ({ id: 31, name, age: 24, city: 'Mysuru', bio: 'Hello there', work: '', interests: ['Music'], photo: null, role, online: true, verified: true, handle: `${name.toLowerCase()}-x1` });
+  const signInAs = (role: 'boy' | 'girl') => {
+    vi.spyOn(customerApi, 'me').mockResolvedValue({ user: { id: 7, name: 'Home Member', email: null, profile_type: role, date_of_birth: '2001-01-01', city: 'Mysuru', notifications_enabled: false } });
+    vi.spyOn(customerApi, 'wallet').mockResolvedValue({ data: { balance: 500, unit: 'COIN', payments: { enabled: true, provider: 'razorpay', mode: 'test' } } });
+    vi.spyOn(customerApi, 'incomingCall').mockResolvedValue({ data: null });
+    useDemoStore.getState().signIn({ name: 'Home Member', role });
+  };
+
+  it('shows a girl the featured boy with Chat only: girls receive calls, they do not start them', async () => {
+    signInAs('girl');
+    stubHome();
+    vi.mocked(customerApi.spotlightCurrent).mockResolvedValue({ data: featured('boy', 'Rahul') });
+    renderApp('/home');
+    const card = (await screen.findByRole('heading', { name: /Rahul/ })).closest('section')!;
+    expect(within(card).queryByRole('button', { name: /Video Call/ })).not.toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: /Chat now/ })).toBeInTheDocument();
+    expect(within(card).getByRole('img', { name: /^Featured today, / })).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: /Get featured for a day/ })).toHaveAttribute('href', '/featured-spotlight');
+  });
+
+  it('shows a boy the featured girl with Video Call, and keeps her card next to his own booking', async () => {
+    signInAs('boy');
+    stubHome();
+    vi.mocked(customerApi.spotlightCurrent).mockResolvedValue({ data: featured('girl', 'Diya') });
+    const future = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    vi.mocked(customerApi.spotlightBookings).mockResolvedValue({ data: [{ reference: 'SP-1', gender_category: 'boy', dates: [future], day_count: 1, package: 'one_day', coins_charged: 150, pricing_snapshot: {}, status: 'confirmed', payment_status: 'paid', created_at: null }] });
+    renderApp('/home');
+    const card = (await screen.findByRole('heading', { name: /Diya/ })).closest('section')!;
+    expect(within(card).getByRole('button', { name: /Video Call/ })).toBeInTheDocument();
+    // He already has a booking, so his status card shows and the card does not invite him to book again.
+    expect(await screen.findByRole('heading', { name: 'Your Spotlight Is Scheduled' })).toBeInTheDocument();
+    expect(within(card).queryByRole('link', { name: /Get featured for a day/ })).not.toBeInTheDocument();
+  });
+});
+
 describe('Home hero cards', () => {
   beforeEach(() => { resetAppState(); });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });

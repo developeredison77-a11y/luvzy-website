@@ -2622,3 +2622,18 @@ html .spotlight-heading > p:last-child { color: #b9aec9; }
 @media(max-height:620px){.nc-story-shell{--nc-story-rail-bottom:116px;--nc-story-rail-max:164px}}
 .nc-story-shell .nc-story-floating-nav{top:max(130px,min(50%,calc(100% - var(--nc-story-rail-bottom) - var(--nc-story-rail-max) - 32px)))}
 @media(max-height:440px) and (min-width:701px){.nc-story-shell .nc-story-floating-nav.next{right:calc(clamp(10px,4%,28px) + 58px)!important}:where([dir="rtl"]) .nc-story-shell .nc-story-floating-nav.next{right:auto!important;left:calc(clamp(10px,4%,28px) + 58px)!important}}
+/* Featured Spotlight on Home: a one-day calendar badge on the photo, a 'Today' tag and an invite to book a day. */
+.nc-featured-profile-photo{position:relative}
+.nc-featured-today{position:absolute;z-index:2;top:14px;left:14px;display:grid;justify-items:center;min-width:58px;padding:0 0 6px;overflow:hidden;border:1px solid #ffffffb3;border-radius:14px;background:#fff;color:#2a1240;box-shadow:0 10px 26px #c026d380,0 0 0 4px #f0abfc33;line-height:1;animation:nc-featured-today-glow 2.6s ease-in-out infinite}
+.nc-featured-today small{display:block;width:100%;padding:4px 0 3px;background:linear-gradient(100deg,#f51dba,#9333ea);color:#fff;font-size:9px;font-weight:900;letter-spacing:.12em;text-align:center}
+.nc-featured-today strong{margin-top:4px;font-size:24px;font-weight:900}
+.nc-featured-today em{font-size:10px;font-style:normal;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#7e22ce}
+@keyframes nc-featured-today-glow{0%,100%{box-shadow:0 10px 26px #c026d380,0 0 0 4px #f0abfc33}50%{box-shadow:0 10px 30px #e91fb9a6,0 0 0 7px #f0abfc22}}
+.nc-featured-profile-label-day{margin-left:4px;padding:2px 8px;border-radius:999px;background:linear-gradient(100deg,#f51dba,#c318e9);color:#fff;font-size:11px;font-weight:900;letter-spacing:.02em}
+.nc-featured-profile-actions>a.nc-featured-invite{min-height:0;padding:6px 10px;border:0;background:none;color:#f5c6ff;font-size:13px;font-weight:800;box-shadow:none;text-decoration:underline;text-decoration-color:#f5c6ff66;text-underline-offset:3px}
+.nc-featured-profile-actions>a.nc-featured-invite:hover{transform:none;box-shadow:none;color:#fff}
+@media(max-width:900px){.nc-featured-profile-actions>a.nc-featured-invite{grid-column:1/-1}}
+:where([dir="rtl"]) .nc-featured-today{left:auto;right:14px}
+:where([dir="rtl"]) .nc-featured-profile-label-day{margin-left:0;margin-right:4px}
+@media(prefers-reduced-motion:reduce){.nc-featured-today{animation:none}}
+.nc-featured-profile-actions.is-chat-only>a:first-child{grid-column:1/-1}

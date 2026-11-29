@@ -1121,11 +1121,13 @@ function HomePage({ unreadChats }: { unreadChats: number | null }) {
     <HomeStories />
     {spotlightLoading
       ? <HomeSpotlightSkeleton />
-      : spotlightBooking
-      ? <HomeSpotlightStatus booking={spotlightBooking} timezone={spotlightSettings?.timezone ?? 'UTC'} />
-      : spotlightProfile
-        ? <HomeSpotlightProfile person={spotlightProfile} />
-        : spotlightSettings?.visible && <HomeSpotlightPromotion enabled={spotlightSettings.enabled} />}
+      : <>
+        {/* Today's featured member stays on Home for everyone; it also invites the viewer to book their own day. */}
+        {spotlightProfile && <HomeSpotlightProfile person={spotlightProfile} canCall={profile.role === 'boy'} timezone={spotlightSettings?.timezone ?? 'UTC'} invite={!spotlightBooking && spotlightSettings?.visible === true && spotlightSettings.enabled} />}
+        {spotlightBooking
+          ? <HomeSpotlightStatus booking={spotlightBooking} timezone={spotlightSettings?.timezone ?? 'UTC'} />
+          : !spotlightProfile && spotlightSettings?.visible && <HomeSpotlightPromotion enabled={spotlightSettings.enabled} />}
+      </>}
     <HomeLikedYou people={likedYou?.people ?? []} total={likedYou?.total ?? null} loading={likedYou === null} error={likedYouError} onRetry={loadLikedYou} />
   </section>;
 }
@@ -1332,21 +1334,28 @@ function HomeSpotlightStatus({ booking, timezone }: { booking: SpotlightBooking;
   return <section className="nc-spotlight-status"><span className="spotlight-mark"><Sparkles size={20} /></span><div><span className="eyebrow">{"YOUR FEATURED SPOTLIGHT"}</span><h2>{active ? "You're in the Spotlight!" : "Your Spotlight Is Scheduled"}</h2><p>{active ? t('home.spotlight.status_active_text', { reference: booking.reference }) : t('home.spotlight.status_scheduled_text', { dates })}</p></div><Link to="/featured-spotlight" className="btn outline">{active ? "Manage Spotlight" : "View Booking"} <ArrowRight size={16} /></Link></section>;
 }
 
-function HomeSpotlightProfile({ person }: { person: HomeProfile }) {
+/**
+ * Today's featured member. Only boys start calls (girls receive them), so a girl sees Chat only. The "today" calendar
+ * badge and the optional invite link show other members that a Spotlight is a one-day feature they can book too.
+ */
+function HomeSpotlightProfile({ person, canCall, timezone, invite }: { person: HomeProfile; canCall: boolean; timezone: string; invite: boolean }) {
   const t = englishText;
   const photo = person.photo;
+  const today = new Date(`${currentDateInTimezone(timezone)}T00:00:00Z`);
+  const todayDay = new Intl.DateTimeFormat('en-IN', { day: 'numeric', timeZone: 'UTC' }).format(today);
+  const todayMonth = new Intl.DateTimeFormat('en-IN', { month: 'short', timeZone: 'UTC' }).format(today);
   const interests = person.interests ?? [];
   return <section className="nc-featured-profile" aria-labelledby="home-featured-title" style={{ '--featured-photo': photo ? `url("${photo}")` : 'none' } as React.CSSProperties}>
-    <div className="nc-featured-profile-photo">{photo ? <img src={photo} alt={t('common.profile.portrait_alt', { name: person.name })} loading="lazy" /> : <UsersRound size={40} aria-label={"No profile image uploaded"} />}</div>
+    <div className="nc-featured-profile-photo">{photo ? <img src={photo} alt={t('common.profile.portrait_alt', { name: person.name })} loading="lazy" /> : <UsersRound size={40} aria-label={"No profile image uploaded"} />}<span className="nc-featured-today" role="img" aria-label={`Featured today, ${todayDay} ${todayMonth}`}><small>{"TODAY"}</small><strong>{todayDay}</strong><em>{todayMonth}</em></span></div>
     <div className="nc-featured-profile-details">
-      <span className="nc-featured-profile-label"><Star size={15} fill="currentColor" /> {"Featured Spotlight"}</span>
+      <span className="nc-featured-profile-label"><Star size={15} fill="currentColor" /> {"Featured Spotlight"}<span className="nc-featured-profile-label-day">{"Today"}</span></span>
       <h2 id="home-featured-title">{nameWithAge(person)} {person.verified && <span aria-label={"Verified profile"}><Check size={15} /></span>}</h2>
       <p className="nc-featured-profile-location"><MapPin size={16} /> {person.city || "India"} <i /> <span className={`nc-featured-profile-online${person.online ? '' : ' is-offline'}`}><b /> {person.online ? "Online now" : "Featured member"}</span></p>
       <p className="nc-featured-profile-bio">“{person.bio}”</p>
       <div className="nc-featured-profile-interests" aria-label={"Interests"}>{interests.slice(0, 3).map((interest) => <span key={interest}>{interest}</span>)}</div>
     </div>
-    <div className="nc-featured-profile-actions">
-      <CallButton person={{
+    <div className={`nc-featured-profile-actions${canCall ? '' : ' is-chat-only'}`}>
+      {canCall && <CallButton person={{
         id: person.id,
         name: person.name,
         age: person.age ?? 18,
@@ -1360,8 +1369,9 @@ function HomeSpotlightProfile({ person }: { person: HomeProfile }) {
         distance: '',
         rateUnknown: true,
         verified: person.verified,
-      }} label={"Video Call"} />
+      }} label={"Video Call"} />}
       <Link to={chatPath(person)}><MessageCircle size={19} /> {"Chat now"}</Link>
+      {invite && <Link to="/featured-spotlight" className="nc-featured-invite"><Sparkles size={15} aria-hidden="true" /> {"Get featured for a day"} <ArrowRight size={14} aria-hidden="true" /></Link>}
     </div>
   </section>;
 }
