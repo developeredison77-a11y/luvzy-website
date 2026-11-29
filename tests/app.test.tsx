@@ -311,6 +311,29 @@ describe('local React user journeys', () => {
     }));
   });
 
+  it('shows an expired phone verification when creating the account and lets the member verify again', async () => {
+    vi.spyOn(customerApi, 'requestWebsiteLoginOtp').mockResolvedValue({ challenge_id: 'new-challenge', message: 'Demo code: 123456' });
+    vi.spyOn(customerApi, 'verifyWebsiteLoginOtp').mockResolvedValue({ registration_required: true, challenge_id: 'new-challenge', registration_token: '1234567890abcdefghijklmnop', message: 'Verified' });
+    const createAccount = vi.spyOn(customerApi, 'register').mockRejectedValue(new ApiRequestError('Verify your mobile number before creating an account.', { challenge_id: ['Verify your mobile number before creating an account.'] }, 422));
+    const user = userEvent.setup();
+    renderApp('/register');
+    await user.type(screen.getByLabelText(/mobile number/i), '9876543210');
+    await user.click(screen.getByRole('button', { name: /send verification code/i }));
+    await user.type(screen.getByLabelText(/verification code digit 1/i), '123456');
+    await user.click(screen.getByRole('button', { name: /verify phone number/i }));
+    await user.type(await screen.findByLabelText(/full name/i), 'New Member');
+    await user.click(screen.getByRole('button', { name: 'Boy' }));
+    await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
+    await user.click(screen.getByRole('button', { name: /create account/i }));
+
+    // The rejection is visible and the form is back on verifying the same number, not silently unchanged.
+    expect(await screen.findByRole('alert')).toHaveTextContent('Verify your mobile number before creating an account.');
+    expect(screen.getByLabelText(/mobile number/i)).toHaveValue('9876543210');
+    expect(screen.getByRole('button', { name: /send verification code/i })).toBeInTheDocument();
+    expect(createAccount).toHaveBeenCalledTimes(1);
+    expect(useDemoStore.getState().authStatus).not.toBe('authenticated');
+  });
+
   it('shows backend OTP rejection and does not sign in', async () => {
     vi.spyOn(customerApi, 'requestWebsiteLoginOtp').mockResolvedValue({ challenge_id: 'challenge-bad', message: 'Demo code: 123456' });
     vi.spyOn(customerApi, 'verifyWebsiteLoginOtp').mockRejectedValue(new ApiRequestError('The verification code is invalid or expired.', { otp: ['The verification code is invalid or expired.'] }));

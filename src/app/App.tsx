@@ -892,8 +892,14 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   }
   function showApiError(cause: unknown) {
     if (cause instanceof ApiRequestError) {
+      // A field error with no input on the current step (for example an expired phone verification while creating
+      // the account) is shown as the form message, so a failed request never looks like nothing happened.
+      const shownFields = new Set(register && registrationVerified
+        ? ['name', 'account_type', 'adult_consent']
+        : [otpStep ? 'otp' : 'phone', ...(accountLink ? ['email', 'password'] : [])]);
+      const hiddenMessage = Object.entries(cause.fieldErrors).find(([field, messages]) => !shownFields.has(field) && messages?.length)?.[1]?.[0];
       setFieldErrors(cause.fieldErrors);
-      setError(Object.keys(cause.fieldErrors).length ? '' : cause.message || "The request could not be completed. Please try again.");
+      setError(hiddenMessage ?? (Object.keys(cause.fieldErrors).length ? '' : cause.message || "The request could not be completed. Please try again."));
     } else {
       setFieldErrors({});
       setError(cause instanceof Error ? cause.message : "Could not connect to LUVZY. Check your connection and try again.");
@@ -995,6 +1001,14 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       navigate(destination, { replace: true });
     } catch (cause) {
       showApiError(cause);
+      // The phone verification expired or was already used: go back to verifying the same number. The name and
+      // profile type entered so far stay filled in.
+      if (register && registrationVerified && cause instanceof ApiRequestError && (cause.fieldErrors.challenge_id || cause.fieldErrors.registration_token)) {
+        setOtpRequested(false);
+        setChallengeId('');
+        setOtpDigits('');
+        navigate('/register', { replace: true, state: { phone: `+91${phoneDigits}` } });
+      }
     } finally { setBusy(false); }
   }
   return <section className="auth-wrap page nc-auth-screen"><aside className="auth-art"><div><span className="pill"><Heart size={14} /> LUVZY</span><h2>{"Connection starts with a hello."}</h2><p>{"A warm, modern space to explore profiles, chat, and introduce yourself."}</p></div><video className="auth-art-video" src="/videos/intro-video.mp4" autoPlay muted loop playsInline aria-hidden="true" /></aside><div className="auth-card nc-auth-card"><Link className="link nc-back" to="/"><ArrowLeft size={16} /> {"Back"}</Link><div className="nc-auth-intro"><span className="nc-auth-icon">{register ? <Heart /> : <Shield />}</span><span className="eyebrow">{register ? "JOIN THE COMMUNITY" : registrationIntent ? "SECURE REGISTRATION" : "WELCOME BACK"}</span><h1>{register ? (registrationVerified ? "Create your account" : "Verify your mobile number") : accountLink ? "Link your mobile number" : registrationIntent ? "Verify your mobile number" : "Sign in to LUVZY"}</h1><p>{register ? (registrationVerified ? "Your mobile number is verified. Complete your profile to continue." : "Enter your number and verify it first. Then complete your profile to join.") : accountLink ? "Verify your existing account once to link a mobile number for future sign-ins." : registrationIntent ? "Enter your number and verify it first. New numbers will continue to account setup." : "Continue securely with your mobile number."}</p></div>
