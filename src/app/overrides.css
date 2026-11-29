@@ -2616,3 +2616,10 @@ html .spotlight-heading > p:last-child { color: #b9aec9; }
 .nc-story-delete-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;margin-top:6px}
 .nc-story-delete-actions .btn{justify-content:center;width:100%}
 .nc-story-delete-actions .nc-story-delete-yes{background:linear-gradient(135deg,#f43f5e,#be123c);border-color:transparent}
+/* Story arrows never sit on the right-hand action rail (reaction, comments, more). The rail is anchored to the bottom,
+   so on short screens the arrows move up to stay above its tallest form (both counts shown); very short screens move
+   the next arrow beside the rail instead. Phones hide the arrows (swipe), so this only affects wider screens. */
+.nc-story-shell{--nc-story-rail-bottom:calc(clamp(122px,16.7dvh,210px) + 12px);--nc-story-rail-max:188px}
+@media(max-height:620px){.nc-story-shell{--nc-story-rail-bottom:116px;--nc-story-rail-max:164px}}
+.nc-story-shell .nc-story-floating-nav{top:max(130px,min(50%,calc(100% - var(--nc-story-rail-bottom) - var(--nc-story-rail-max) - 32px)))}
+@media(max-height:440px) and (min-width:701px){.nc-story-shell .nc-story-floating-nav.next{right:calc(clamp(10px,4%,28px) + 58px)!important}:where([dir="rtl"]) .nc-story-shell .nc-story-floating-nav.next{right:auto!important;left:calc(clamp(10px,4%,28px) + 58px)!important}}
