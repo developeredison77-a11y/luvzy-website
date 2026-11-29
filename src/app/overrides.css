@@ -2593,3 +2593,15 @@ html .spotlight-heading > p:last-child { color: #b9aec9; }
   html .landing-footer-column a { display: inline-flex; align-items: center; min-height: 36px; }
   html .landing-footer-brand p { font-size: 12px; }
 }
+
+/* Sign-in / register: the image panel matches the form card height instead of a fixed 560-610px minimum. */
+@media (min-width: 901px) {
+  html .auth-wrap { align-items: stretch; align-content: center; min-height: calc(100dvh - 205px); }
+  html .auth-wrap > .auth-art { min-height: 0; height: auto; align-self: stretch; }
+  html .auth-wrap > .auth-card { align-self: stretch; margin-block: 0; }
+}
+/* Tablets: one centred card; two columns would be too narrow for the form. */
+@media (min-width: 741px) and (max-width: 900px) {
+  html .auth-wrap { display: block; min-height: 0; max-width: 540px; }
+  html .auth-wrap > .auth-art { display: none; }
+}
