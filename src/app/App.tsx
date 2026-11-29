@@ -3455,6 +3455,7 @@ function ChatsPage() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const keepAtBottomRef = useRef(true);
   const pollingRef = useRef(false);
+  const threadAgainRef = useRef(false);
   const activePollControllerRef = useRef<AbortController | null>(null);
   const openingTargetRef = useRef<string | null>(null);
   // The address as it is now (open requests finish later, after the member may have moved on), and the last
@@ -3463,6 +3464,13 @@ function ChatsPage() {
   const failedReferenceRef = useRef<string | null>(null);
   const pendingSendRef = useRef<{ body: string; key: string } | null>(null);
   const listRequestRef = useRef(false);
+  const listAgainRef = useRef(false);
+  // A refresh queued while the page was open must not run after the member leaves it (it would mark messages read).
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   selectedIdRef.current = selectedId;
   const conversationsRef = useRef<ChatConversation[]>([]);
   conversationsRef.current = conversations;
@@ -3500,7 +3508,10 @@ function ChatsPage() {
   }, []);
 
   const loadConversations = useCallback(async (signal?: AbortSignal, page = 1) => {
-    if (listRequestRef.current) return null;
+    if (listRequestRef.current) {
+      if (page === 1 && signal === undefined) listAgainRef.current = true;
+      return null;
+    }
     listRequestRef.current = true;
     try {
       setListError('');
@@ -3514,8 +3525,14 @@ function ChatsPage() {
     } finally {
       listRequestRef.current = false;
       setLoadingList(false);
+      if (listAgainRef.current) {
+        listAgainRef.current = false;
+        if (mountedRef.current) void loadConversationsRef.current?.();
+      }
     }
   }, [query]);
+  const loadConversationsRef = useRef(loadConversations);
+  loadConversationsRef.current = loadConversations;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -3600,7 +3617,10 @@ function ChatsPage() {
 
   const reconcileThread = useCallback(async () => {
     const conversationId = selectedIdRef.current;
-    if (conversationId === null || document.hidden || pollingRef.current) return;
+    if (conversationId === null || document.hidden || pollingRef.current) {
+      if (pollingRef.current && conversationId !== null && !document.hidden) threadAgainRef.current = true;
+      return;
+    }
     pollingRef.current = true;
     const controller = new AbortController();
     activePollControllerRef.current = controller;
@@ -3628,8 +3648,14 @@ function ChatsPage() {
     } finally {
       pollingRef.current = false;
       if (activePollControllerRef.current === controller) activePollControllerRef.current = null;
+      if (threadAgainRef.current) {
+        threadAgainRef.current = false;
+        if (mountedRef.current) void reconcileThreadRef.current?.();
+      }
     }
   }, [loadConversations, updateConversation]);
+  const reconcileThreadRef = useRef(reconcileThread);
+  reconcileThreadRef.current = reconcileThread;
 
   useRealtimeRefresh(['chat'], () => {
     void loadConversations();

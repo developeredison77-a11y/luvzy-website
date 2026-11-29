@@ -90,4 +90,75 @@ describe('chat ticks and unread count', () => {
     expect(screen.queryByText(/could not be sent/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  const emptyPage = { data: [], has_more: false, next_before_id: null, next_after_id: null };
+  const chatEvent = () => act(async () => { window.dispatchEvent(new CustomEvent('luvzy:realtime', { detail: { resources: ['chat'] } })); });
+  const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+
+  it('runs exactly one more thread refresh when chat events arrive while one is in flight', async () => {
+    signInWithStubs({ role: 'girl' });
+    const conversation: ChatConversation = { ...chatConversation(), delivered_through_id: null, read_through_id: null };
+    vi.spyOn(customerApi, 'chatConversations').mockResolvedValue({ data: [conversation], current_page: 1, last_page: 1, total: 1 });
+    vi.spyOn(customerApi, 'chatConversation').mockResolvedValue({ data: conversation });
+    vi.spyOn(customerApi, 'chatUnreadCount').mockResolvedValue({ unread_count: 0 });
+    vi.spyOn(customerApi, 'markChatRead').mockResolvedValue({ read_count: 1 });
+    let release: (value: typeof emptyPage) => void = () => undefined;
+    let hang = false;
+    const messages = vi.spyOn(customerApi, 'chatMessages').mockImplementation(async (_id, options) => {
+      if (options?.after_id === undefined) return { ...emptyPage, data: [message(1, true, 'read'), message(2, true, 'sent')] };
+      if (hang) { hang = false; return new Promise<typeof emptyPage>((resolve) => { release = resolve; }); }
+      return { ...emptyPage, data: [message(3, false)] };
+    });
+    renderApp('/chats/3');
+    await screen.findByText('Message 2');
+    await settle();
+    const refreshes = () => messages.mock.calls.filter(([, options]) => options?.after_id !== undefined).length;
+    const before = refreshes();
+
+    hang = true;
+    await chatEvent();
+    await waitFor(() => expect(refreshes()).toBe(before + 1));
+    // Two more events while the first refresh hangs: they must collapse into a single follow-up run.
+    await chatEvent();
+    await chatEvent();
+    expect(refreshes()).toBe(before + 1);
+    expect(screen.queryByText('Message 3')).not.toBeInTheDocument();
+
+    await act(async () => { release(emptyPage); });
+    expect(await screen.findByText('Message 3')).toBeInTheDocument();
+    await settle();
+    expect(refreshes()).toBe(before + 2);
+  });
+
+  it('runs exactly one more conversation list refresh when chat events arrive while one is in flight', async () => {
+    signInWithStubs({ role: 'girl' });
+    let conversation: ChatConversation = { ...chatConversation(), delivered_through_id: null, read_through_id: null, unread_count: 0 };
+    let release: (value: { data: ChatConversation[]; current_page: number; last_page: number; total: number }) => void = () => undefined;
+    let hang = false;
+    const list = vi.spyOn(customerApi, 'chatConversations').mockImplementation(async () => {
+      if (hang) { hang = false; return new Promise((resolve) => { release = resolve; }); }
+      return { data: [conversation], current_page: 1, last_page: 1, total: 1 };
+    });
+    vi.spyOn(customerApi, 'chatConversation').mockImplementation(async () => ({ data: conversation }));
+    vi.spyOn(customerApi, 'chatMessages').mockResolvedValue({ ...emptyPage });
+    vi.spyOn(customerApi, 'chatUnreadCount').mockResolvedValue({ unread_count: 0 });
+    renderApp('/chats');
+    await screen.findByRole('button', { name: /Chat Partner/ });
+    await settle();
+    const before = list.mock.calls.length;
+
+    hang = true;
+    await chatEvent();
+    await waitFor(() => expect(list.mock.calls.length).toBe(before + 1));
+    conversation = { ...conversation, unread_count: 4, latest_message: message(9, false) };
+    await chatEvent();
+    await chatEvent();
+    expect(list.mock.calls.length).toBe(before + 1);
+
+    await act(async () => { release({ data: [{ ...conversation, unread_count: 0 }], current_page: 1, last_page: 1, total: 1 }); });
+    await waitFor(() => expect(list.mock.calls.length).toBe(before + 2));
+    await settle();
+    expect(list.mock.calls.length).toBe(before + 2);
+    await waitFor(() => expect(screen.getAllByText('Message 9').length).toBeGreaterThan(0));
+  });
 });
