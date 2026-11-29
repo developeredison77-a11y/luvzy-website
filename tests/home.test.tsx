@@ -587,8 +587,6 @@ describe('Home page: stories hardening', () => {
 
     await user.click(await screen.findByRole('button', { name: "Watch Other's stories" }));
     await screen.findByRole('dialog', { name: /other's story/i });
-    await user.click(screen.getByRole('button', { name: 'Pause story' }));
-    await user.click(screen.getByRole('button', { name: 'Resume story' }));
     await waitFor(() => expect(view).toHaveBeenCalledTimes(1));
     expect(view).toHaveBeenCalledWith(90);
     // Going to a story the server already marked as viewed posts nothing further.

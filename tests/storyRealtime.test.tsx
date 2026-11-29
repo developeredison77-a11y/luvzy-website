@@ -169,6 +169,45 @@ describe('story viewer when an administrator changes stories', () => {
     expect(toasts).toEqual([]);
   });
 
+  it('asks before deleting a comment and keeps it when the member cancels', async () => {
+    stubHome([{ ...story(207, 9, 'Asha', 5), comment_count: 2 }]);
+    const mine = { id: 71, parent_id: null, body: 'Lovely view', created_at: new Date().toISOString(), can_delete: true, reply_count: 1, author: { id: 7, name: 'Home Member' } };
+    vi.spyOn(customerApi, 'homeStoryComments').mockResolvedValue({ data: { data: [mine], current_page: 1, last_page: 1 } } as Awaited<ReturnType<typeof customerApi.homeStoryComments>>);
+    const remove = vi.spyOn(customerApi, 'deleteHomeStoryComment').mockResolvedValue({ message: 'Deleted.' });
+    const user = userEvent.setup();
+    renderApp('/home');
+    await user.click(await screen.findByRole('button', { name: "Watch Asha's stories" }));
+    // Stories play on their own: there is no pause or play button.
+    expect(screen.queryByRole('button', { name: 'Pause story' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Resume story' })).not.toBeInTheDocument();
+    const rail = await screen.findByRole('complementary', { name: 'Story options' });
+    await user.click(within(rail).getByRole('button', { name: /^Open \d+ comments$/ }));
+    expect(await screen.findByText('Lovely view')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Delete your comment' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Delete this comment?' });
+    expect(confirm).toHaveTextContent('Your comment and its 1 reply will be removed.');
+    expect(remove).not.toHaveBeenCalled();
+    await user.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(remove).not.toHaveBeenCalled();
+    expect(screen.getByText('Lovely view')).toBeInTheDocument();
+    // Escape closes only the confirmation, not the story.
+    await user.click(screen.getByRole('button', { name: 'Delete your comment' }));
+    await screen.findByRole('alertdialog', { name: 'Delete this comment?' });
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: "Asha's story" })).toBeInTheDocument();
+    expect(remove).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Delete your comment' }));
+    await user.click(within(await screen.findByRole('alertdialog', { name: 'Delete this comment?' })).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(remove).toHaveBeenCalledWith(207, 71));
+    await waitFor(() => expect(screen.queryByText('Lovely view')).not.toBeInTheDocument());
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: "Asha's story" })).toBeInTheDocument();
+  });
+
   it('hides the like and comment buttons as soon as an administrator turns reactions and comments off', async () => {
     stubHome([story(206, 9, 'Asha', 5)]);
     const user = userEvent.setup();

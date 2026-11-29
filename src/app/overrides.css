@@ -1286,7 +1286,6 @@ main.wrap:has(.nc-calls-page){width:100%;max-width:none;padding:24px clamp(16px,
 .nc-story-action-menu button{display:flex;align-items:center;gap:8px;padding:10px;border:0;border-radius:8px;background:transparent;color:#fff;text-align:left;font:inherit;font-size:12px;cursor:pointer}
 .nc-story-action-menu button:hover{background:#ffffff12}
 .nc-story-media-error{display:grid;place-items:center;width:100%;height:100%;color:#fff;font-size:14px}
-.nc-story-pause-control{position:absolute;right:16px;bottom:12px;z-index:2;display:grid;width:30px;height:30px;place-items:center;border:1px solid #ffffff3b;border-radius:50%;background:#170d1ba8;color:#fff;cursor:pointer}
 .nc-story-load-more{display:block;margin:10px auto;padding:8px 12px;border:1px solid #ffffff24;border-radius:10px;background:#ffffff0b;color:#f7eaff;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
 .nc-story-load-more:disabled{opacity:.5;cursor:wait}
 .nc-story-report-dialog{width:min(440px,100%)}
@@ -1374,7 +1373,6 @@ button.nc-home-story-add-button:before{position:absolute;inset:-9px;border-radiu
 @media(max-width:680px){.nc-active-skeleton-track.nc-dashboard-people{grid-auto-columns:max(232px,78vw)}}
 @media(max-width:380px){.nc-active-skeleton-track.nc-dashboard-people{grid-auto-columns:max(232px,82vw)}}
 @media(max-width:700px){.nc-home-stories-filters button{min-height:40px}}
-.nc-story-footer.has-pause .nc-story-instagram-actions{box-sizing:border-box;padding-right:44px}
 @media(max-width:380px){.nc-story-shell .nc-story-reactions{gap:4px;padding:6px 10px}.nc-story-shell .nc-story-react{flex-basis:36px;width:36px;height:36px}.nc-story-shell .nc-story-react .emoji{font-size:21px}}
 .profile-detail-info{padding:clamp(18px,4vw,30px)}
 
@@ -1384,7 +1382,6 @@ button.nc-home-story-add-button:before{position:absolute;inset:-9px;border-radiu
 .nc-story-shell .nc-story-floating-nav.next{right:clamp(9px,calc(50vw - 310px),40px)!important;left:auto!important}
 /* Tap targets of at least 44px without changing what is drawn. */
 button.nc-home-story-add-button:before{inset:-12px}
-.nc-story-pause-control:after{position:absolute;inset:-9px;border-radius:50%;content:""}
 .profile-back-link{position:relative}
 .profile-back-link:after{position:absolute;inset:-8px -6px;content:""}
 /* The favorites skeleton button matches the real "View all matches" pill. */
@@ -1438,7 +1435,6 @@ button.nc-home-story-add-button:before{inset:-12px}
 @keyframes nc-story-tray-emoji{from{opacity:0;transform:translateY(8px) scale(.6)}to{opacity:1;transform:none}}
 .nc-story-shell .nc-story-action-menu.nc-story-rail-menu{top:auto;right:calc(100% + 8px);bottom:0;z-index:9}
 .nc-story-shell.nc-story-shell-fullscreen .nc-story-caption{right:calc(clamp(10px,4%,28px) + 62px)!important}
-.nc-story-footer.has-pause .nc-story-instagram-actions{padding-right:44px}
 @media(max-height:620px){.nc-story-shell .nc-story-rail{bottom:116px;gap:6px}.nc-story-rail-button{width:40px;height:40px}}
 @media(max-width:380px){.nc-story-shell .nc-story-reaction-tray{gap:4px;padding:6px 8px}}
 @media(prefers-reduced-motion:reduce){.nc-story-like.is-liked svg,.nc-story-like.has-emoji .emoji,.nc-story-shell .nc-story-reaction-tray,.nc-story-reaction-tray .nc-story-react{animation:none}.nc-story-rail-button{transition:none}}
@@ -2436,12 +2432,10 @@ html body:has(.nc-profile-page) .wrap{width:100%;max-width:none;margin-inline:0;
 :where([dir="rtl"]) .nc-story-create-close{right:auto;left:14px}
 :where([dir="rtl"]) .nc-story-action-menu{right:auto;left:44px}
 :where([dir="rtl"]) .nc-story-action-menu button{text-align:right}
-:where([dir="rtl"]) .nc-story-pause-control{right:auto;left:16px}
 @media (max-width:620px){
 :where([dir="rtl"]) .nc-story-action-menu{right:auto;left:38px}
 }
 :where([dir="rtl"]) .nc-active-skeleton-like{right:auto;left:10px}
-:where([dir="rtl"]) .nc-story-footer.has-pause .nc-story-instagram-actions{padding-right:0;padding-left:44px}
 @media (max-width:380px){
 :where([dir="rtl"]) .nc-story-shell .nc-story-reactions{padding:6px 10px}
 }
@@ -2453,7 +2447,6 @@ html body:has(.nc-profile-page) .wrap{width:100%;max-width:none;margin-inline:0;
 :where([dir="rtl"]) .nc-story-shell .nc-story-reaction-tray{right:auto;left:-6px}
 :where([dir="rtl"]) .nc-story-shell .nc-story-action-menu.nc-story-rail-menu{right:auto;left:calc(100% + 8px)}
 :where([dir="rtl"]) .nc-story-shell.nc-story-shell-fullscreen .nc-story-caption{right:auto !important;left:calc(clamp(10px,4%,28px) + 62px) !important}
-:where([dir="rtl"]) .nc-story-footer.has-pause .nc-story-instagram-actions{padding-right:0;padding-left:44px}
 @media (max-width:380px){
 :where([dir="rtl"]) .nc-story-shell .nc-story-reaction-tray{padding:6px 8px}
 }
@@ -2616,3 +2609,10 @@ html .spotlight-heading > p:last-child { color: #b9aec9; }
 .nc-app-handoff-actions .btn{display:flex;width:100%;min-height:46px;align-items:center;justify-content:center;text-align:center;text-decoration:none}
 .nc-app-handoff-note{margin:0;color:#b9a8d1;font-size:13px;text-align:center}
 :where([dir="rtl"]) .nc-app-handoff>.modal-close{right:auto;left:14px}
+/* Story comment delete confirmation (above the story viewer). */
+.nc-story-delete-confirm{align-items:center;text-align:center;width:min(380px,100%)}
+.nc-story-delete-confirm h2{margin:0;font-size:20px}
+.nc-story-delete-confirm p{margin:0;font-size:13px;line-height:1.6}
+.nc-story-delete-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;margin-top:6px}
+.nc-story-delete-actions .btn{justify-content:center;width:100%}
+.nc-story-delete-actions .nc-story-delete-yes{background:linear-gradient(135deg,#f43f5e,#be123c);border-color:transparent}

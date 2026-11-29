@@ -1792,6 +1792,20 @@ function HomeStoryViewer({ groups, initialUserId, settings, viewedIds, onClose, 
   const [progress, setProgress] = useState(0);
   const [paused, setPaused] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
+  // A comment waiting for the member to confirm its deletion, and the button that asked (focus goes back to it).
+  const [pendingDelete, setPendingDelete] = useState<HomeStoryComment | null>(null);
+  const [deletingComment, setDeletingComment] = useState(false);
+  const pendingDeleteRef = useRef<HomeStoryComment | null>(null);
+  pendingDeleteRef.current = pendingDelete;
+  const deleteTriggerRef = useRef<HTMLElement | null>(null);
+  const closeDeleteConfirm = () => {
+    setPendingDelete(null);
+    const trigger = deleteTriggerRef.current;
+    deleteTriggerRef.current = null;
+    if (trigger?.isConnected) trigger.focus();
+  };
+  const closeDeleteConfirmRef = useRef(closeDeleteConfirm);
+  closeDeleteConfirmRef.current = closeDeleteConfirm;
   const [comments, setComments] = useState<HomeStoryComment[]>([]);
   const [commentCount, setCommentCount] = useState(groups[groupIndex]?.stories[storyIndex]?.comment_count ?? 0);
   const [commentPage, setCommentPage] = useState(1);
@@ -1854,7 +1868,8 @@ function HomeStoryViewer({ groups, initialUserId, settings, viewedIds, onClose, 
   const nextRef = useRef(goNext);
   nextRef.current = goNext;
   // Escape closes an open reaction tray first (the story's own key handler does that), not the whole story.
-  useDialogAccessibility(true, () => { if (!reactionTrayOpenRef.current) onClose(); });
+  // Escape while the comment-delete confirmation or the reaction tray is open closes only that (see onKey), not the story.
+  useDialogAccessibility(true, () => { if (!reactionTrayOpenRef.current && !pendingDeleteRef.current) onClose(); });
 
   // An administrator can switch story comments or reactions off while this viewer is open: close what they control.
   const commentsAllowed = Boolean(settings?.comments_enabled);
@@ -1932,18 +1947,10 @@ function HomeStoryViewer({ groups, initialUserId, settings, viewedIds, onClose, 
   }, [story, paused, commentsOpen, reactionTrayOpen]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { if (reactionTrayOpenRef.current) closeReactionTrayRef.current(); else onClose(); return; }
+      if (event.key === 'Escape') { if (pendingDeleteRef.current) closeDeleteConfirmRef.current(); else if (reactionTrayOpenRef.current) closeReactionTrayRef.current(); else onClose(); return; }
       if (commentsOpen || reportOpen || reactionTrayOpenRef.current) return;
       if (event.key === 'ArrowRight') nextRef.current();
       if (event.key === 'ArrowLeft') goPrevious();
-      if (event.code === 'Space' && !['INPUT', 'TEXTAREA', 'BUTTON', 'SELECT'].includes((event.target as HTMLElement | null)?.tagName ?? '')) {
-        event.preventDefault();
-        if (videoRef.current) {
-          if (videoRef.current.paused) videoRef.current.play().catch(() => undefined);
-          else videoRef.current.pause();
-        }
-        else setPaused((value) => !value);
-      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -2034,6 +2041,11 @@ function HomeStoryViewer({ groups, initialUserId, settings, viewedIds, onClose, 
         setCommentCount((value) => Math.max(0, value - 1 - comment.reply_count));
       }
     } catch (requestError) { setCommentError(requestError instanceof Error ? requestError.message : "Comment could not be deleted."); }
+  };
+  const confirmDeleteComment = async () => {
+    if (!pendingDelete || deletingComment) return;
+    setDeletingComment(true);
+    try { await removeComment(pendingDelete); } finally { setDeletingComment(false); setPendingDelete(null); deleteTriggerRef.current = null; }
   };
   // Reactions are sent one at a time per story: rapid toggles only update the desired state, and once the request in
   // flight settles the latest desired state is sent if it still differs from what the server confirmed.
@@ -2166,7 +2178,7 @@ function HomeStoryViewer({ groups, initialUserId, settings, viewedIds, onClose, 
     const childReplies = depth === 0 ? (replies[comment.id] ?? []) : [];
     const expanded = Boolean(expandedThreads[comment.id]);
     const threadId = `story-replies-${story?.id}-${comment.id}`;
-    return <Fragment key={comment.id}><article className={`nc-story-comment${depth ? ' nc-story-comment-reply' : ''}`}><span className="nc-story-comment-avatar">{comment.author.name.slice(0, 1).toUpperCase()}</span><div className="nc-story-comment-content"><strong>{comment.author.name}</strong><p>{comment.body}</p><div className="nc-story-comment-ops">{depth === 0 && <button type="button" onClick={() => setReplyTo(comment)}>{"Reply"}</button>}{depth === 0 && comment.reply_count > 0 && <button className={`nc-story-thread-toggle${expanded ? ' expanded' : ''}`} type="button" aria-expanded={expanded} aria-controls={threadId} onClick={() => void toggleReplyList(comment)}><ChevronDown size={13} />{expanded ? "Hide replies" : t('stories.viewer.view_replies', { count: comment.reply_count, number: comment.reply_count })}</button>}<span className="nc-story-comment-meta">{storyRelativeTime(comment.created_at)}</span>{comment.can_delete && <button type="button" aria-label={"Delete your comment"} onClick={() => void removeComment(comment)}><Trash2 size={13} /></button>}</div></div></article>{depth === 0 && childReplies.length > 0 && <div className="nc-story-comment-children" id={threadId} hidden={!expanded}>{childReplies.map((reply) => commentTree(reply, 1))}</div>}</Fragment>;
+    return <Fragment key={comment.id}><article className={`nc-story-comment${depth ? ' nc-story-comment-reply' : ''}`}><span className="nc-story-comment-avatar">{comment.author.name.slice(0, 1).toUpperCase()}</span><div className="nc-story-comment-content"><strong>{comment.author.name}</strong><p>{comment.body}</p><div className="nc-story-comment-ops">{depth === 0 && <button type="button" onClick={() => setReplyTo(comment)}>{"Reply"}</button>}{depth === 0 && comment.reply_count > 0 && <button className={`nc-story-thread-toggle${expanded ? ' expanded' : ''}`} type="button" aria-expanded={expanded} aria-controls={threadId} onClick={() => void toggleReplyList(comment)}><ChevronDown size={13} />{expanded ? "Hide replies" : t('stories.viewer.view_replies', { count: comment.reply_count, number: comment.reply_count })}</button>}<span className="nc-story-comment-meta">{storyRelativeTime(comment.created_at)}</span>{comment.can_delete && <button type="button" aria-label={"Delete your comment"} onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setPendingDelete(comment); }}><Trash2 size={13} /></button>}</div></div></article>{depth === 0 && childReplies.length > 0 && <div className="nc-story-comment-children" id={threadId} hidden={!expanded}>{childReplies.map((reply) => commentTree(reply, 1))}</div>}</Fragment>;
   };
 
   if (!story || !currentGroup) return null;
@@ -2200,13 +2212,12 @@ function HomeStoryViewer({ groups, initialUserId, settings, viewedIds, onClose, 
         {actionMenuOpen && <div className="nc-story-action-menu nc-story-rail-menu">{story.is_mine ? <button type="button" onClick={() => void deleteOwnStory()}><Trash2 size={15} />{"Delete story"}</button> : <><button type="button" onClick={() => { setActionMenuOpen(false); void follow(); }}><UsersRound size={15} />{isFollowing ? t('stories.viewer.unfollow', { name: currentGroup.user.name }) : t('stories.viewer.follow', { name: currentGroup.user.name })}</button><button type="button" onClick={() => { setActionMenuOpen(false); setReportOpen(true); }}><Flag size={15} />{"Report story"}</button><button type="button" onClick={() => void blockUser()}><Shield size={15} />{t('stories.viewer.block', { name: currentGroup.user.name })}</button></>}</div>}
       </div>
     </aside>}
-    <footer className={`nc-story-footer${story.media_type === 'image' ? ' has-pause' : ''}`}>
+    <footer className="nc-story-footer">
       {settings?.comments_enabled && <div className="nc-story-footer-actions nc-story-instagram-actions"><button className="nc-story-comment-open" type="button" onClick={openComments}>{"Add comment…"}</button></div>}
-      {story.media_type === 'image' && <button type="button" className="nc-story-pause-control" aria-label={paused ? "Resume story" : "Pause story"} onClick={() => setPaused((value) => !value)}>{paused ? <Play size={14} /> : <Pause size={14} />}</button>}
       <p className="nc-story-hint">{"Tap either side to browse stories"}</p>
     </footer>
     <button className="nc-story-floating-nav prev" type="button" aria-label={"Previous story"} onClick={goPrevious}><ArrowLeft size={19} /></button><button className="nc-story-floating-nav next" type="button" aria-label={"Next story"} onClick={goNext}><ArrowRight size={19} /></button>
-    {commentsOpen && commentsAllowed && <section className="nc-story-comments" aria-label={"Story comments"} onClick={(event) => event.stopPropagation()}><span className="nc-story-sheet-handle" /><header className="nc-story-comments-header"><span className="nc-story-comments-title"><strong>{"Comments"}</strong><small>{t('stories.viewer.comments_on', { number: commentCount, name: currentGroup.user.name })}</small></span><button className="nc-story-comments-close" type="button" aria-label={"Close comments"} onClick={() => { setCommentsOpen(false); setReplyTo(null); setPaused(false); if (story.media_type === 'video') void videoRef.current?.play(); }}>×</button></header>
+    {commentsOpen && commentsAllowed && <section className="nc-story-comments" aria-label={"Story comments"} onClick={(event) => event.stopPropagation()}>{pendingDelete && <ModalPortal onClick={() => { if (!deletingComment) closeDeleteConfirm(); }}><section className="dialog-card nc-story-delete-confirm" role="alertdialog" aria-modal="true" aria-labelledby="nc-story-delete-title" aria-describedby="nc-story-delete-text" onClick={(event) => event.stopPropagation()}><h2 id="nc-story-delete-title">{pendingDelete.parent_id ? "Delete this reply?" : "Delete this comment?"}</h2><p id="nc-story-delete-text">{pendingDelete.parent_id ? "Your reply will be removed. This cannot be undone." : pendingDelete.reply_count > 0 ? `Your comment and its ${pendingDelete.reply_count} ${pendingDelete.reply_count === 1 ? 'reply' : 'replies'} will be removed. This cannot be undone.` : "Your comment will be removed. This cannot be undone."}</p><div className="nc-story-delete-actions"><button type="button" className="btn outline" autoFocus disabled={deletingComment} onClick={closeDeleteConfirm}>{"Cancel"}</button><button type="button" className="btn primary nc-story-delete-yes" disabled={deletingComment} onClick={() => void confirmDeleteComment()}>{deletingComment ? "Deleting…" : "Delete"}</button></div></section></ModalPortal>}<span className="nc-story-sheet-handle" /><header className="nc-story-comments-header"><span className="nc-story-comments-title"><strong>{"Comments"}</strong><small>{t('stories.viewer.comments_on', { number: commentCount, name: currentGroup.user.name })}</small></span><button className="nc-story-comments-close" type="button" aria-label={"Close comments"} onClick={() => { setCommentsOpen(false); setReplyTo(null); setPaused(false); if (story.media_type === 'video') void videoRef.current?.play(); }}>×</button></header>
       <div className="nc-story-comments-list" aria-live="polite">{loadingComments && !comments.length ? <p className="nc-story-comment-empty">{"Loading comments…"}</p> : comments.length ? comments.map((comment) => commentTree(comment)) : <p className="nc-story-comment-empty">{"No comments yet. Start the conversation."}</p>}{commentError && <p className="nc-story-feedback-error" role="alert">{commentError}</p>}{hasMoreComments && <button className="nc-story-load-more" type="button" disabled={loadingComments} onClick={() => void loadComments(commentPage + 1)}>{"Load more comments"}</button>}</div>
       {replyTo && <div className="nc-story-reply-indicator">{t('stories.viewer.replying_to', { name: replyTo.author.name })}<button type="button" onClick={() => setReplyTo(null)}>{"Cancel"}</button></div>}
       <form className="nc-story-comment-form" onSubmit={(event) => void submitComment(event)}><input autoFocus aria-label={replyTo ? "Write a reply" : "Write a comment"} placeholder={replyTo ? "Write a reply…" : "Write a comment…"} maxLength={240} value={commentText} onChange={(event) => setCommentText(event.target.value)} /><button type="submit" disabled={!commentText.trim() || commentSending}>{commentSending ? "Sending…" : replyTo ? "Reply" : "Send"}</button></form>

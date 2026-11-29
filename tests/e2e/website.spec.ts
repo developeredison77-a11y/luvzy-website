@@ -1182,7 +1182,6 @@ test('story viewer shows previous on the left and next on the right, and the sma
     await expect(page.locator('.nc-story-floating-nav.prev svg')).toHaveClass(/lucide-arrow-left/);
     await expect(page.locator('.nc-story-floating-nav.next svg')).toHaveClass(/lucide-arrow-right/);
   }
-  expect(await hitAreaIsAtLeast44('.nc-story-pause-control')).toBe(true);
   await page.keyboard.press('Escape');
 
   await page.goto('/home/profile/811');
