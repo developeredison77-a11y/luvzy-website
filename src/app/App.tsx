@@ -3856,7 +3856,7 @@ function ChatsPage() {
             <div aria-hidden="true" />
           </div>
           {sendError && <p className="nc-chat-send-error" role="alert">{sendError}</p>}
-          <p className="nc-chat-safety-note">{"For safety, phone numbers, email addresses, social handles, and external links are blocked."}</p>
+          {!sendError && <p className="nc-chat-safety-note"><ShieldCheck size={13} aria-hidden="true" /><span>{"For your safety, don't share phone numbers, email addresses, social handles or links."}</span></p>}
           <form className="nc-chat-compose" onSubmit={(event) => void submitMessage(event)}>
             <input value={draft} onChange={(event) => setDraft(event.currentTarget.value)} maxLength={2000} placeholder={selected.messaging.limit_reached && !selected.messaging.unlimited ? "Message limit reached" : "Type a message..."} aria-label={"Type a message"} disabled={sending || (selected.messaging.limit_reached && !selected.messaging.unlimited)} />
             <button type="submit" aria-label={"Send message"} disabled={!draft.trim() || sending || (selected.messaging.limit_reached && !selected.messaging.unlimited)}>{sending ? <Clock3 size={20} /> : <Send size={20} />}</button>

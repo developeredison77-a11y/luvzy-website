@@ -435,7 +435,7 @@
       "one": "{count} message remaining",
       "other": "{count} messages remaining"
     },
-    "chat.page.safety_note": "For safety, phone numbers, email addresses, social handles, and external links are blocked.",
+    "chat.page.safety_note": "For your safety, don't share phone numbers, email addresses, social handles or links.",
     "chat.page.say_hello": "Say hello to {name} to start the conversation.",
     "chat.page.search_placeholder": "Search conversations...",
     "chat.page.send_failed": "Message could not be sent. Retry when your connection is ready.",

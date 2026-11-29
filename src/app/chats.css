@@ -151,3 +151,14 @@
 }
 :where([dir="rtl"]) .nc-chat-ticks{margin-left:0;margin-right:4px}
 :where([dir="rtl"]) .nc-chat-row-copy>span .nc-chat-ticks{margin:0 0 0 5px}
+
+/* The chat fits the screen: the message box stays visible without scrolling the page, on laptops and phones. */
+.nc-chat-safety-note{display:flex;align-items:center;gap:6px;margin:0;padding:6px 24px 0;color:#b9aec9;font-size:11.5px;line-height:1.4}
+.nc-chat-safety-note svg{flex:none;color:#d9a8f5}
+.nc-chat-compose{padding-top:8px}
+@media(min-width:681px){.nc-chat-workspace{min-height:0;height:max(420px,calc(100dvh - 240px))}.nc-chat-sidebar{min-height:0}.nc-chat-list{flex:1;min-height:0}}
+@media(min-width:681px) and (max-height:820px){.nc-chats-heading{min-height:0;padding-top:2px;padding-bottom:14px}.nc-chats-heading h1{font-size:36px}}
+@media(max-width:680px){.nc-chat-conversation{min-height:0;height:max(400px,calc(100dvh - 290px))}.nc-chat-safety-note{padding-inline:16px}}
+.nc-chat-send-error{padding:6px 24px 0;font-size:12px;line-height:1.4}
+/* Short screens and phones: the message-limit panel is one compact row so the thread keeps its space. */
+@media(max-height:820px),(max-width:680px){.nc-chat-limit-panel{grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:2px;margin:6px 16px 0;padding:10px 14px;align-items:center}.nc-chat-limit-panel>strong,.nc-chat-limit-panel>p{grid-column:1}.nc-chat-limit-panel>.btn{grid-column:2;grid-row:1/span 2;justify-self:end;white-space:nowrap}.nc-chat-limit-panel>small{grid-column:1/-1}}
