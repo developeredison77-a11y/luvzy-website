@@ -3711,8 +3711,10 @@ function ChatsPage() {
       lastMessageIdRef.current = Math.max(lastMessageIdRef.current ?? 0, response.data.id);
       keepAtBottomRef.current = true;
       setDraft('');
-      const [detail] = await Promise.all([customerApi.chatConversation(selected.id), loadConversations()]);
-      updateConversation(detail.data);
+      // The message is saved at this point: a failed refresh is not a send error. The next realtime update or
+      // poll brings the counter and list up to date.
+      const [detail] = await Promise.all([customerApi.chatConversation(selected.id).catch(() => null), loadConversations()]);
+      if (detail) updateConversation(detail.data);
     } catch (error) {
       const contactPolicyError = error instanceof ApiRequestError ? error.fieldErrors.body?.[0] : undefined;
       setSendError(contactPolicyError ?? (error instanceof Error ? error.message : "Message could not be sent. Retry when your connection is ready."));
