@@ -449,11 +449,10 @@ describe('local React user journeys', () => {
     expect(send).toHaveBeenCalledWith(44, 'Hello from the API', expect.any(String), 10);
     expect(screen.getByText(/10 coins per 20 messages/)).toBeInTheDocument();
     expect(await screen.findByText(/last message remaining/i)).toBeInTheDocument();
-    vi.spyOn(customerApi, 'callConfig').mockResolvedValue({ data: { enabled: false, app_id: null, ring_timeout_seconds: 45, heartbeat_interval_seconds: 15 } });
     const startCall = vi.spyOn(customerApi, 'startCall');
     await user.click(screen.getByRole('button', { name: /view video call details/i }));
-    expect(await screen.findByText(/live calling is not available yet/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /unavailable/i })).toBeDisabled();
+    const handoff = await screen.findByRole('dialog', { name: /video calls are in the luvzy app/i });
+    expect(within(handoff).getByRole('link', { name: /get it on google play/i })).toHaveAttribute('href', expect.stringContaining('play.google.com'));
     expect(startCall).not.toHaveBeenCalled();
   });
 });

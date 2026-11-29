@@ -2605,3 +2605,14 @@ html .spotlight-heading > p:last-child { color: #b9aec9; }
   html .auth-wrap { display: block; min-height: 0; max-width: 540px; }
   html .auth-wrap > .auth-art { display: none; }
 }
+
+/* Call app handoff: calls only happen in the mobile app. */
+.nc-app-handoff{isolation:isolate;width:min(440px,calc(100vw - 32px));max-height:min(92dvh,640px);gap:16px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding:clamp(20px,4vw,28px);border:1px solid #d875ff9c;border-radius:26px;background:radial-gradient(ellipse at 50% -10%,#a435cc3d,transparent 47%),linear-gradient(145deg,#17102a,#100b20 68%,#1d102b);box-shadow:0 30px 100px #000c,0 0 30px #be45ff2e}
+.nc-app-handoff>.modal-close{top:14px;right:14px;width:40px;height:40px;border:1px solid #e7a5ff;border-radius:50%;background:#21132fcc}
+.nc-app-handoff-heading{display:grid;justify-items:center;gap:8px;padding:0 4px;text-align:center}
+.nc-app-handoff-heading h2{margin:0!important;color:#fff;font-size:clamp(22px,6vw,28px);line-height:1.15;letter-spacing:-.03em;text-wrap:balance;overflow-wrap:anywhere}
+.nc-app-handoff-heading p{margin:0;color:#d2c3e7;font-size:15px;line-height:1.45;overflow-wrap:anywhere}
+.nc-app-handoff-actions{display:grid;gap:10px}
+.nc-app-handoff-actions .btn{display:flex;width:100%;min-height:46px;align-items:center;justify-content:center;text-align:center;text-decoration:none}
+.nc-app-handoff-note{margin:0;color:#b9a8d1;font-size:13px;text-align:center}
+:where([dir="rtl"]) .nc-app-handoff>.modal-close{right:auto;left:14px}

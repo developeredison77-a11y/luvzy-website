@@ -668,25 +668,13 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
   });
 
-  test(`an incoming call can be accepted into the active call view and ended at ${viewport.width}px`, async ({ page }) => {
-    test.setTimeout(60_000);
+  test(`an incoming call never rings on the website at ${viewport.width}px`, async ({ page }) => {
     const api = await mockWebsiteApi(page, { profileType: 'girl', incomingCall: true });
     await page.setViewportSize(viewport);
     await signIn(page);
-
-    const popup = page.getByRole('dialog', { name: /incoming video call from caller boy/i });
-    await expect(popup).toBeVisible({ timeout: 15_000 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
-    await popup.getByRole('button', { name: 'Accept' }).click();
-
-    const active = page.getByRole('dialog', { name: /video call/i });
-    await expect(active.getByText('Connected with Caller Boy.')).toBeVisible({ timeout: 15_000 });
-    await expect(active.getByRole('button', { name: 'Mute' })).toBeEnabled({ timeout: 15_000 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
-    await expect.poll(() => api.requests).toContain('POST /api/v1/calls/5/accept');
-    await active.getByRole('button', { name: 'End call' }).click();
-    await expect(active).toHaveCount(0, { timeout: 15_000 });
-    await expect.poll(() => api.requests).toContain('POST /api/v1/calls/5/end');
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByRole('dialog', { name: /incoming/i })).toHaveCount(0);
+    expect(api.requests.filter((entry) => entry.includes('/calls/incoming'))).toEqual([]);
   });
 }
 
@@ -965,58 +953,20 @@ test('a signed-out visitor is sent to sign in from the account deletion page', a
   expect(api.requests).not.toContain('POST /api/v1/account/deletion');
 });
 
-const randomMatchClasses = ['.nc-random-match-stage', '.nc-random-match-card', '.nc-random-match-badge', '.nc-random-match-rate', '.nc-random-match-actions'];
-
 for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
-  test(`a boy shuffles a random video call, reaches the match step and starts it with the shown profile at ${viewport.width}px`, async ({ page }) => {
-    test.setTimeout(60_000);
+  test(`the random call button opens the app handoff and starts no call at ${viewport.width}px`, async ({ page }) => {
     const api = await mockWebsiteApi(page, { profileType: 'boy', walletBalance: 250 });
     await page.setViewportSize(viewport);
     await signIn(page);
     await page.getByRole('button', { name: 'Find Random Call' }).click();
-
-    const dialog = page.getByRole('dialog', { name: /how would you like to connect/i });
+    const dialog = page.getByRole('dialog', { name: 'Calls are in the LUVZY app' });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole('button', { name: /video call/i }).click();
-    await dialog.getByRole('button', { name: /shuffle profiles/i }).click();
-    await expect(page.locator('.nc-random-shuffle-stage')).toBeVisible();
-    await expect(page.locator('.nc-random-flow-dialog').getByRole('heading', { name: 'It’s a match!' })).toBeVisible({ timeout: 15_000 });
-    for (const selector of randomMatchClasses) await expect(page.locator(selector)).toBeVisible();
-    await expect(page.locator('.nc-random-recharge-warning')).toHaveCount(0);
-    await expect(page.locator('.nc-random-match-rate')).toContainText('20');
-    await expect(page.getByRole('button', { name: 'Shuffle again' })).toBeEnabled();
+    await expect(dialog.getByRole('link', { name: 'Get it on Google Play' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
-    const box = await page.locator('.nc-random-flow-dialog').boundingBox();
-    expect(box!.x).toBeGreaterThanOrEqual(-1);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 1);
-    await page.screenshot({ path: `/tmp/luvzy-shots/random-match-${viewport.width}.png` });
-
-    const shownName = (await page.locator('.nc-random-match-card h3').innerText()).split(',')[0];
-    await page.getByRole('button', { name: 'Shuffle again' }).click();
-    await expect(page.locator('.nc-random-match-card h3')).not.toContainText(shownName, { timeout: 15_000 });
-    const secondName = (await page.locator('.nc-random-match-card h3').innerText()).split(',')[0];
-    expect(api.requests.filter((entry) => entry === 'GET /api/v1/home/random-call-profiles')).toHaveLength(1);
-
-    await page.getByRole('button', { name: 'Start video call' }).click();
-    await expect.poll(() => api.randomStartBodies.length).toBe(1);
-    expect(api.randomStartBodies[0]).toMatchObject({ type: 'video', random: true, profile_key: secondName === 'Naina' ? 'rk_aaa' : 'rk_bbb' });
-    expect(api.randomStartBodies[0]).not.toHaveProperty('callee_id');
+    expect(api.requests).not.toContain('POST /api/v1/calls');
+    expect(api.requests).not.toContain('GET /api/v1/home/random-call-profiles');
   });
 }
-
-test('random call match step shows the server message and returns to the type step when the host is gone', async ({ page }) => {
-  test.setTimeout(60_000);
-  const api = await mockWebsiteApi(page, { profileType: 'boy', randomHostGone: true });
-  await signIn(page);
-  await page.getByRole('button', { name: 'Find Random Call' }).click();
-  const dialog = page.getByRole('dialog', { name: /how would you like to connect/i });
-  await dialog.getByRole('button', { name: /audio call/i }).click();
-  await dialog.getByRole('button', { name: /shuffle profiles/i }).click();
-  await page.getByRole('button', { name: 'Start audio call' }).click({ timeout: 15_000 });
-  await expect(page.getByRole('alert').filter({ hasText: 'This member is no longer available. Shuffle again to find someone else.' })).toBeVisible();
-  await expect(page.getByRole('dialog', { name: /how would you like to connect/i })).toBeVisible();
-  expect(api.randomStartBodies[0]).toMatchObject({ type: 'audio', random: true });
-});
 
 for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
   test(`Calls history deletes a row and removes from the details dialog through the API at ${viewport.width}px`, async ({ page }) => {
@@ -1271,16 +1221,15 @@ test('at 375px the liked-you skeleton includes the "View all likes" placeholder 
 });
 
 for (const role of ['boy', 'girl'] as const) {
-  test(`a cold /home load as a ${role} makes one API call per resource and polls calls/incoming once up front`, async ({ page }) => {
+  test(`a cold /home load as a ${role} makes one API call per resource and never polls calls/incoming`, async ({ page }) => {
     test.setTimeout(60_000);
     // Twelve online members whose photos are real URLs, like the API's /home/active-profiles/{key}/photo.
     const api = await mockWebsiteApi(page, { profileType: role, homeData: { activeCount: 12, photoUrls: true } });
     await signIn(page);
     await page.goto('about:blank');
     api.requests.length = 0;
-    const incomingAt: number[] = [];
-    const started = Date.now();
-    page.on('request', (request) => { if (request.url().includes('/api/v1/calls/incoming')) incomingAt.push(Date.now() - started); });
+    let incomingRequests = 0;
+    page.on('request', (request) => { if (request.url().includes('/api/v1/calls/incoming')) incomingRequests += 1; });
     await page.goto('/home');
     await expect(page.getByRole('link', { name: /3 liked you/i })).toBeVisible();
     await page.waitForLoadState('networkidle');
@@ -1291,12 +1240,11 @@ for (const role of ['boy', 'girl'] as const) {
     expect(Object.keys(calls).filter((entry) => /\/home\/active-profiles\/[^/]+$/.test(entry))).toEqual([]);
     expect(new Set(photos).size).toBe(photos.length);
     for (const [entry, count] of Object.entries(calls)) expect(`${entry} x${count}`).toBe(`${entry} x1`);
-    // The first ring poll happens once; the next one is the regular 3 s tick, never a burst at load.
-    expect(incomingAt.length).toBeGreaterThanOrEqual(1);
-    for (let index = 1; index < incomingAt.length; index += 1) expect(incomingAt[index] - incomingAt[index - 1]).toBeGreaterThan(2500);
-    // 12 (boy) or 13 (girl, which also loads /home) data calls + the first calls/incoming = 13 or 14 API calls in total.
-    const total = Object.keys(calls).length + 1;
-    expect(total).toBe(role === 'boy' ? 13 : 14);
+    // Calls only run in the mobile app, so the website never polls for a ringing call.
+    expect(incomingRequests).toBe(0);
+    // 12 (boy) or 13 (girl, which also loads /home) data calls in total.
+    const total = Object.keys(calls).length;
+    expect(total).toBe(role === 'boy' ? 12 : 13);
   });
 }
 

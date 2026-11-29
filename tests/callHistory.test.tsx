@@ -88,25 +88,20 @@ describe('call history', () => {
     expect(screen.getByText('Avg. Call Length').previousElementSibling).toHaveTextContent('—');
   });
 
-  it('Call Again uses the real call flow with the peer id and lets the server confirm the rate instead of reusing the old call billing', async () => {
+  it('Call Again hands the call off to the mobile app instead of starting one on the web', async () => {
     signInWithStubs({ balance: 500 });
     vi.spyOn(customerApi, 'calls').mockResolvedValue({ data: [row(1, 'Dev')], meta: meta(1, 1, 1) });
-    vi.spyOn(customerApi, 'callConfig').mockResolvedValue({ data: { enabled: true, app_id: 'agora-app', ring_timeout_seconds: 45, heartbeat_interval_seconds: 15 } });
-    const startCall = vi.spyOn(customerApi, 'startCall').mockRejectedValue(new ApiRequestError('Dev is busy.', {}, 409));
+    const startCall = vi.spyOn(customerApi, 'startCall');
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderApp('/calls');
 
     await user.click(await screen.findByRole('button', { name: 'Call Again' }));
-    const confirm = await screen.findByRole('dialog', { name: /start video call with dev/i });
-    expect(within(confirm).queryByText('80')).not.toBeInTheDocument();
-    expect(within(confirm).queryByText('No paid rate')).not.toBeInTheDocument();
-    expect(within(confirm).getByText('The rate is confirmed when the call starts.')).toBeInTheDocument();
-    expect(within(confirm).getAllByText('Confirmed at start').length).toBeGreaterThan(0);
-    await waitFor(() => expect(within(confirm).getByRole('button', { name: /start video call/i })).toBeEnabled());
-    await user.click(within(confirm).getByRole('button', { name: /start video call/i }));
-    expect(startCall).toHaveBeenCalledWith({ type: 'video', callee_id: 31 }, expect.any(String));
-    expect(await within(confirm).findByText('Dev is busy.')).toBeInTheDocument();
+    const handoff = await screen.findByRole('dialog', { name: /video calls are in the luvzy app/i });
+    expect(within(handoff).getByText(/open the app to call dev/i)).toBeInTheDocument();
+    expect(within(handoff).getByRole('link', { name: /get it on google play/i })).toHaveAttribute('href', expect.stringContaining('play.google.com'));
+    expect(startCall).not.toHaveBeenCalled();
   });
+
   it('removes a call from history through the API from the row delete action', async () => {
     signInWithStubs();
     vi.spyOn(customerApi, 'calls').mockResolvedValue({ data: [row(1, 'Dev'), row(2, 'Aarav')], meta: meta(1, 1, 2) });
