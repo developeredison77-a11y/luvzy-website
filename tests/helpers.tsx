@@ -36,7 +36,7 @@ export const chatConversation = (overrides: Partial<ChatConversation['messaging'
   id: 44,
   participant: { id: 3, name: 'Chat Partner', role: 'girl', age: 25, photo: null, audio_call_enabled: true, video_call_enabled: true, audio_coins_per_minute: 12, video_coins_per_minute: 24 },
   latest_message: null, unread_count: 0, updated_at: new Date().toISOString(), read_through_id: null, read_through_at: null,
-  messaging: { unlimited: false, remaining: 5, limit_reached: false, warning_threshold: 3, extension: null, wallet_balance: 500, ...overrides },
+  messaging: { unlimited: false, remaining: 5, limit_reached: false, warning_threshold: 3, extension: null, package: null, wallet_balance: 500, ...overrides },
 });
 
 /** A member who liked me / showed interest, as `GET /home/likes-received` returns them. */

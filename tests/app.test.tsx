@@ -429,7 +429,7 @@ describe('local React user journeys', () => {
         audio_coins_per_minute: 12, video_coins_per_minute: 24,
       },
       latest_message: null, unread_count: 0, updated_at: new Date().toISOString(), read_through_id: null, read_through_at: null,
-      messaging: { unlimited: false, remaining: 2, limit_reached: false, warning_threshold: 3, extension: null, wallet_balance: 80 },
+      messaging: { unlimited: false, remaining: 2, limit_reached: false, warning_threshold: 3, extension: null, package: { messages: 20, coins: 10 }, wallet_balance: 80 },
     };
     vi.spyOn(customerApi, 'chatConversations').mockImplementation(async () => ({ data: [current], current_page: 1, last_page: 1, total: 1 }));
     vi.spyOn(customerApi, 'openChatConversation').mockImplementation(async () => ({ data: current }));
@@ -446,7 +446,8 @@ describe('local React user journeys', () => {
     await user.type(input, 'Hello from the API');
     await user.click(screen.getByRole('button', { name: /send message/i }));
     expect(await screen.findByText('Hello from the API')).toBeInTheDocument();
-    expect(send).toHaveBeenCalledWith(44, 'Hello from the API', expect.any(String));
+    expect(send).toHaveBeenCalledWith(44, 'Hello from the API', expect.any(String), 10);
+    expect(screen.getByText(/10 coins per 20 messages/)).toBeInTheDocument();
     expect(await screen.findByText(/last message remaining/i)).toBeInTheDocument();
     vi.spyOn(customerApi, 'callConfig').mockResolvedValue({ data: { enabled: false, app_id: null, ring_timeout_seconds: 45, heartbeat_interval_seconds: 15 } });
     const startCall = vi.spyOn(customerApi, 'startCall');

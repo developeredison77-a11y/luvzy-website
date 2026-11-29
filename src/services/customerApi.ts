@@ -187,6 +187,8 @@ export type ChatParticipant = {
 export type ChatAllowance = {
   unlimited: boolean; remaining: number | null; limit_reached: boolean; warning_threshold: number;
   extension: { messages: number; coins: number; plan_name: string; wallet_balance: number } | null;
+  /** What one message package costs now (a boy, active plan); null otherwise. */
+  package: { messages: number; coins: number } | null;
   wallet_balance: number;
 };
 /** `delivered_at`: reached the other member's app or site (two grey ticks); `read_at`: they opened the chat (two blue ticks). */
@@ -395,7 +397,7 @@ export const customerApi = {
     for (const [key, value] of Object.entries(params)) if (value !== undefined) search.set(key, String(value));
     return request<ChatMessagesPage>(`/chat/conversations/${conversationId}/messages${search.size ? `?${search}` : ''}`, { signal, cache: 'no-store' });
   },
-  sendChatMessage: (conversationId: number, body: string, idempotencyKey: string) => request<{ data: ChatMessageRecord }>(`/chat/conversations/${conversationId}/messages`, { method: 'POST', body: JSON.stringify({ body, idempotency_key: idempotencyKey }) }),
+  sendChatMessage: (conversationId: number, body: string, idempotencyKey: string, expectedPackageCoins?: number) => request<{ data: ChatMessageRecord }>(`/chat/conversations/${conversationId}/messages`, { method: 'POST', body: JSON.stringify({ body, idempotency_key: idempotencyKey, ...(expectedPackageCoins !== undefined ? { expected_package_coins: expectedPackageCoins } : {}) }) }),
   markChatRead: (conversationId: number, throughId: number) => request<{ read_count: number }>(`/chat/conversations/${conversationId}/read`, { method: 'PATCH', body: JSON.stringify({ through_id: throughId }) }),
   /** `expectedCoins`: the price the member confirmed; the server charges its own price and refuses (409) if it changed. */
   purchaseChatExtension: (conversationId: number, idempotencyKey: string, expectedCoins?: number) => request<{ message: string; data: ChatConversation }>(`/chat/conversations/${conversationId}/extensions`, { method: 'POST', body: JSON.stringify({ idempotency_key: idempotencyKey, ...(expectedCoins === undefined ? {} : { expected_coins: expectedCoins }) }) }),

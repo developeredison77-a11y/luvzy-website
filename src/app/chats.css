@@ -90,6 +90,7 @@
 .nc-chat-allowance .is-normal{color:#c8bdd9}
 .nc-chat-allowance .is-low{color:#ffc96a}
 .nc-chat-allowance .is-limit{color:#ff9bba}
+.nc-chat-allowance .nc-chat-allowance-price{color:#a99dbd;font-size:11px;overflow-wrap:anywhere}
 .nc-chat-limit-panel{display:grid;gap:7px;margin:8px 18px 0;padding:13px 16px;border:1px solid #e8a84c66;border-radius:16px;background:#3c2b1e88;color:#f7e9d4;font-size:13px}
 .nc-chat-limit-panel p{margin:0;color:#d9c6ad;font-size:12px}
 .nc-chat-limit-panel .btn{justify-self:start;min-height:38px;padding:0 14px;border-radius:12px;font-size:12px}

@@ -3671,7 +3671,7 @@ function ChatsPage() {
   const reconcileThreadRef = useRef(reconcileThread);
   reconcileThreadRef.current = reconcileThread;
 
-  useRealtimeRefresh(['chat'], () => {
+  useRealtimeRefresh(['chat', 'wallet'], () => {
     void loadConversations();
     void reconcileThread();
   });
@@ -3745,12 +3745,14 @@ function ChatsPage() {
     setSending(true);
     setSendError('');
     try {
-      const response = await customerApi.sendChatMessage(selected.id, body, pendingSendRef.current.key);
+      const response = await customerApi.sendChatMessage(selected.id, body, pendingSendRef.current.key, selected.messaging.package?.coins);
       pendingSendRef.current = null;
       setMessages((current) => current.some((message) => message.id === response.data.id) ? current : [...current, response.data]);
       lastMessageIdRef.current = Math.max(lastMessageIdRef.current ?? 0, response.data.id);
       keepAtBottomRef.current = true;
       setDraft('');
+      // A boy's send may have paid for a package: refresh his coin balance.
+      if (!selected.messaging.unlimited) void useWalletStore.getState().refresh();
       // The message is saved at this point: a failed refresh is not a send error. The next realtime update or
       // poll brings the counter and list up to date.
       const [detail] = await Promise.all([customerApi.chatConversation(selected.id).catch(() => null), loadConversations()]);
@@ -3829,10 +3831,11 @@ function ChatsPage() {
             </div>
           </header>
           <div className="nc-chat-allowance" role="status" aria-live="polite">
-            {selected.messaging.unlimited ? <span className="is-normal">{"No message limit"}</span> : selected.messaging.remaining === 0 ? <span className="is-limit">{"You’ve reached your message limit with this host."}</span> : selected.messaging.remaining === 1 ? <span className="is-low">{"Last message remaining."}</span> : selected.messaging.remaining !== null && selected.messaging.remaining <= selected.messaging.warning_threshold ? <span className="is-low">{t('chat.page.only_remaining', { count: selected.messaging.remaining })}</span> : <span className="is-normal">{t('chat.page.remaining', { count: selected.messaging.remaining ?? 0 })}</span>}
+            {selected.messaging.unlimited ? <span className="is-normal">{"No message limit"}</span> : selected.messaging.remaining === 0 ? <span className="is-limit">{selected.messaging.extension && selected.messaging.wallet_balance < selected.messaging.extension.coins ? "Not enough coins to message this host." : "Messaging this host is unavailable right now."}</span> : selected.messaging.remaining === 1 ? <span className="is-low">{"Last message remaining."}</span> : selected.messaging.remaining !== null && selected.messaging.remaining <= selected.messaging.warning_threshold ? <span className="is-low">{t('chat.page.only_remaining', { count: selected.messaging.remaining })}</span> : <span className="is-normal">{t('chat.page.remaining', { count: selected.messaging.remaining ?? 0 })}</span>}
+            {!selected.messaging.unlimited && selected.messaging.package && <span className="nc-chat-allowance-price">{` · ${selected.messaging.package.coins} coins per ${selected.messaging.package.messages} messages`}</span>}
           </div>
           {selected.messaging.limit_reached && !selected.messaging.unlimited && <div className="nc-chat-limit-panel">
-            <strong>{"Continue your conversation"}</strong><p>{"You’ve used your available messages with this host."}</p>
+            <strong>{"Continue your conversation"}</strong><p>{selected.messaging.extension ? `Messages to this host cost ${selected.messaging.extension.coins} coins for every ${selected.messaging.extension.messages} messages, paid from your coin balance.` : "You’ve used your available messages with this host."}</p>
             {selected.messaging.extension && selected.messaging.wallet_balance >= selected.messaging.extension.coins ? <button type="button" className="btn primary" onClick={() => { setExtensionError(''); setConfirmExtension(true); }}>{t('chat.page.get_package', { messages: selected.messaging.extension.messages, coins: selected.messaging.extension.coins })}</button> : selected.messaging.extension ? (paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>) : <p>{"This host does not have an active message package available."}</p>}
             {selected.messaging.extension && selected.messaging.wallet_balance < selected.messaging.extension.coins && <small>{paymentsEnabled ? t('chat.page.need_more_coins', { coins: selected.messaging.extension.coins - selected.messaging.wallet_balance }) : "Top-ups are not configured here. No coins were charged."}</small>}
             {extensionError && <small role="alert">{extensionError}</small>}
@@ -3858,7 +3861,7 @@ function ChatsPage() {
           {sendError && <p className="nc-chat-send-error" role="alert">{sendError}</p>}
           {!sendError && <p className="nc-chat-safety-note"><ShieldCheck size={13} aria-hidden="true" /><span>{"For your safety, don't share phone numbers, email addresses, social handles or links."}</span></p>}
           <form className="nc-chat-compose" onSubmit={(event) => void submitMessage(event)}>
-            <input value={draft} onChange={(event) => setDraft(event.currentTarget.value)} maxLength={2000} placeholder={selected.messaging.limit_reached && !selected.messaging.unlimited ? "Message limit reached" : "Type a message..."} aria-label={"Type a message"} disabled={sending || (selected.messaging.limit_reached && !selected.messaging.unlimited)} />
+            <input value={draft} onChange={(event) => setDraft(event.currentTarget.value)} maxLength={2000} placeholder={selected.messaging.limit_reached && !selected.messaging.unlimited ? (selected.messaging.extension && selected.messaging.wallet_balance < selected.messaging.extension.coins ? "Not enough coins" : "Messaging unavailable") : "Type a message..."} aria-label={"Type a message"} disabled={sending || (selected.messaging.limit_reached && !selected.messaging.unlimited)} />
             <button type="submit" aria-label={"Send message"} disabled={!draft.trim() || sending || (selected.messaging.limit_reached && !selected.messaging.unlimited)}>{sending ? <Clock3 size={20} /> : <Send size={20} />}</button>
           </form>
         </> : loadingThread ? <div className="nc-chat-welcome"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><h2>{"Opening conversation…"}</h2></div> : threadError ? <div className="nc-chat-welcome" role="alert"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><h2>{"Chat unavailable"}</h2><p>{threadError}</p><Link to="/explore" className="btn outline">{"Back to Explore"}</Link></div> : <div className="nc-chat-welcome"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><span className="eyebrow">{"A LITTLE HELLO GOES A LONG WAY"}</span><h2>{"Your next conversation starts with a connection."}</h2><p>{"Explore people, find someone you’d like to know, and start a conversation when you’re ready."}</p><Link to="/explore" className="btn primary"><Search size={16} /> {"Explore people"}</Link><small className="nc-chat-welcome-note">{"Your messages are private to this conversation."}</small></div>}
