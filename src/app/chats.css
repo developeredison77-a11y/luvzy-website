@@ -247,8 +247,6 @@ a.nc-chat-avatar{transition:transform .15s ease}
 .nc-chat-blocked-bar .btn{min-height:38px;padding:0 16px;border-radius:12px;font-size:13px}
 /* Toasts stay visible above the phone Contact info panel (z 15000) while it is open. */
 body:has(.nc-chat-info) .toast{z-index:16000}
-/* The report dialog keeps "Submit report" visible at the bottom while its content scrolls. */
-.nc-chat-report-form>button[type=submit]{position:sticky;bottom:0;z-index:1;box-shadow:0 -14px 18px #1a1430}
 
 /* Block choice dialog: two large cards, nothing preselected. */
 .nc-block-options{min-width:0;margin:0;padding:0;border:0;display:grid;gap:10px}
@@ -261,3 +259,20 @@ body:has(.nc-chat-info) .toast{z-index:16000}
 .nc-block-card-copy{display:grid;gap:5px;min-width:0}
 .nc-block-card-copy strong{font-size:15px;color:#f3eaff}
 .nc-block-card-copy small{color:#c4b7d7;font-size:12.5px;line-height:1.5}
+/* Report dialog: fixed title, scrolling middle, fixed footer (Cancel / Submit), so nothing overlaps on any screen. */
+.dialog-card.nc-chat-report{width:min(560px,100%);max-height:min(88dvh,760px);overflow:hidden;padding:22px 22px 0}
+.nc-chat-report>h2{font-size:20px}
+.nc-chat-report>p{margin:-4px 0 0}
+.nc-chat-report .nc-chat-report-form{flex:1;min-height:0;display:flex;flex-direction:column;gap:0}
+.nc-chat-report-body{flex:1;min-height:0;overflow-y:auto;display:grid;align-content:start;gap:16px;padding:4px 2px 16px;overscroll-behavior:contain}
+.nc-chat-report-reasons{grid-template-columns:repeat(2,minmax(0,1fr))}
+.nc-chat-report-reasons .nc-chat-choice{align-items:center;padding:10px 12px}
+.nc-chat-report-reasons .nc-chat-choice input{margin-top:0}
+.nc-chat-report-reasons .nc-chat-choice strong,.nc-chat-report-reasons .nc-chat-choice span{font-size:13px}
+.nc-chat-report .nc-chat-field textarea{min-height:64px}
+.nc-chat-report .nc-chat-report-messages{max-height:none;overflow:visible}
+.nc-chat-report-footer{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px;margin:0 -22px;padding:14px 22px calc(14px + env(safe-area-inset-bottom));border-top:1px solid #b189e633;background:#171229}
+.nc-chat-report-footer .form-error{flex-basis:100%;margin:0}
+.nc-chat-report-footer .btn{min-height:44px;justify-content:center}
+@media(max-width:520px){.dialog-card.nc-chat-report{max-height:calc(100dvh - 24px);padding:18px 16px 0;border-radius:18px}.nc-chat-report-reasons{grid-template-columns:1fr}.nc-chat-report-footer{margin:0 -16px;padding-inline:16px}.nc-chat-report-footer .btn{flex:1 1 0}}
+

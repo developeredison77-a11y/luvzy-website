@@ -3678,7 +3678,8 @@ function ChatReportDialog({ conversation, messages, onClose, onUpdated, onBlocke
     <h2 id="nc-chat-report-title">{`Report ${member.name}`}</h2>
     <p>{"Reports are sent to our moderation team for review."}</p>
     <form className="nc-chat-report-form" onSubmit={(event) => void submit(event)}>
-      <fieldset className="nc-chat-choices"><legend>{"Reason"}</legend>
+      <div className="nc-chat-report-body">
+      <fieldset className="nc-chat-choices nc-chat-report-reasons"><legend>{"Reason"}</legend>
         {reportCategories.map(([value, label]) => <label key={value} className={`nc-chat-choice${category === value ? ' is-selected' : ''}`}><input type="radio" name="report-reason" value={value} checked={category === value} onChange={() => setCategory(value)} /><span><strong>{t(label)}</strong></span></label>)}
       </fieldset>
       <label className="nc-chat-field"><span>{"Additional details (optional)"}</span><textarea name="details" maxLength={1000} value={details} onChange={(event) => setDetails(event.target.value)} placeholder={"Add optional details"} /></label>
@@ -3696,8 +3697,12 @@ function ChatReportDialog({ conversation, messages, onClose, onUpdated, onBlocke
         <label className={`nc-chat-choice${blockScope === 'chat' ? ' is-selected' : ''}`}><input type="radio" name="report-block-scope" checked={blockScope === 'chat'} onChange={() => setBlockScope('chat')} /><span><strong>{"Messages only"}</strong></span></label>
         <label className={`nc-chat-choice${blockScope === 'all' ? ' is-selected' : ''}`}><input type="radio" name="report-block-scope" checked={blockScope === 'all'} onChange={() => setBlockScope('all')} /><span><strong>{"Everywhere"}</strong></span></label>
       </fieldset>}
-      {(fieldError || failure) && <p className="form-error" role="alert">{failure || fieldError}</p>}
-      <button className="btn primary" type="submit" disabled={!category || sending}>{sending ? "Sending…" : "Submit report"}</button>
+      </div>
+      <div className="nc-chat-report-footer">
+        {(fieldError || failure) && <p className="form-error" role="alert">{failure || fieldError}</p>}
+        <button type="button" className="btn outline" disabled={sending} onClick={onClose}>{"Cancel"}</button>
+        <button className="btn primary" type="submit" disabled={!category || sending}>{sending ? "Sending…" : "Submit report"}</button>
+      </div>
     </form>
   </section></ModalPortal>;
 }
