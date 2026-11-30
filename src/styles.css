@@ -1007,3 +1007,5 @@ html:where([dir="rtl"])[data-platform="web"] .top-right{margin-left:0;margin-rig
 /* Hide scrollbars across the website while keeping every area scrollable (owner request). */
 html,body,*{scrollbar-width:none!important;-ms-overflow-style:none}
 html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{width:0!important;height:0!important;display:none!important}
+/* Sections opened by a link (e.g. /safety#blocked-profiles) land below the sticky site header. */
+html{scroll-padding-top:96px}

@@ -61,7 +61,7 @@ const allLinks = [
   ['/home', 'common.nav.home'], ['/explore', 'common.nav.explore_people'], ['/likes', 'common.nav.liked_you'],
   ['/matches', 'common.nav.matches'], ['/chats', 'common.nav.chats'], ['/calls', 'common.nav.calls'],
   ['/earnings', 'common.nav.earnings'], ['/wallet', 'common.nav.coin_packages'], ['/featured-spotlight', 'common.nav.featured_spotlight'], ['/notifications', 'common.nav.notifications'],
-  ['/profile', 'common.nav.my_profile'], ['/settings', 'common.nav.settings'], ['/safety', 'common.nav.safety_center'], ['/help', 'common.nav.help_faq'], ['/contact-us', 'common.nav.contact_us'],
+  ['/profile', 'common.nav.my_profile'], ['/settings', 'common.nav.settings'], ['/safety', 'common.nav.safety_center'], ['/safety#blocked-profiles', 'common.nav.blocked_profiles'], ['/help', 'common.nav.help_faq'], ['/contact-us', 'common.nav.contact_us'],
 ] as const;
 /** Browser-tab names for pages without a dedicated title (English shows them lowercase, as the route name). */
 const PAGE_NAME_KEYS: Record<string, MessageKey> = {
@@ -3478,7 +3478,7 @@ function ChatsPage() {
 function blockedToast(name: string, scope: BlockScope): ActionToast {
   return scope === 'chat'
     ? { type: 'success', title: `You blocked messages from ${name}`, message: "They can't message you, and you can't message them." }
-    : { type: 'success', title: `${name} is blocked on LUVZY`, message: "They can't see your profile or contact you. Unblock anytime in Settings \u203a Blocked members." };
+    : { type: 'success', title: `${name} is blocked on LUVZY`, message: "They can't see your profile or contact you. Unblock anytime in Settings \u203a Blocked profiles." };
 }
 function unblockedToast(name: string, scope: BlockScope): ActionToast {
   return scope === 'chat'

@@ -527,6 +527,7 @@ export type MessageKey =
   | 'common.nav.notifications'
   | 'common.nav.preferences'
   | 'common.nav.safety_center'
+  | 'common.nav.blocked_profiles'
   | 'common.nav.settings'
   | 'common.nav.website_links_aria'
   | 'common.next'
