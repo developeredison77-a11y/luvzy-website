@@ -2639,3 +2639,17 @@ html .spotlight-heading > p:last-child { color: #b9aec9; }
 .nc-featured-profile-actions>button.nc-featured-interest:disabled{cursor:progress;opacity:.8}
 .nc-featured-profile-actions>button.nc-featured-interest.is-interested{background:#281634c9;box-shadow:0 0 0 2px #ffd0f4 inset}
 .nc-spotlight-status .spotlight-status-label{cursor:default;pointer-events:none}
+/* Liked you on Home: uniform portrait cards, the same size for one person or six, left aligned; a swipeable row on phones. */
+.nc-interested .nc-interested-grid,.nc-interested.has-one .nc-interested-grid,.nc-interested.has-two .nc-interested-grid{grid-template-columns:repeat(auto-fill,minmax(168px,1fr));grid-auto-rows:auto;gap:14px}
+.nc-interested .nc-interest-card,.nc-interested .nc-interest-card.is-featured,.nc-interested.has-one .nc-interest-card.is-featured,.nc-interested.has-two .nc-interest-card.is-featured{grid-row:auto;min-height:0;aspect-ratio:3/4;border-radius:18px}
+.nc-interested .nc-interest-card img,.nc-interested .nc-interest-card.is-featured img{object-position:center 22%}
+.nc-interested .nc-interest-card-copy{width:100%;gap:4px;padding:12px}
+.nc-interested .nc-interest-card-copy strong{font-size:16px}
+.nc-interested .nc-interest-card-copy small{gap:4px;overflow:hidden;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.nc-interested .nc-interest-you,.nc-interested.has-one .nc-interest-you{position:static;justify-self:start;max-width:100%;overflow:hidden;margin-bottom:2px;padding:4px 9px;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.nc-interested .nc-interest-like{top:10px;right:10px;width:32px;height:32px}
+.nc-interested .nc-interest-like svg{width:15px;height:15px}
+.nc-interested .nc-interest-online{top:10px;left:10px;padding:5px 8px;font-size:11px}
+@media(max-width:700px){.nc-interested .nc-interested-grid,.nc-interested.has-one .nc-interested-grid,.nc-interested.has-two .nc-interested-grid{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(150px,47%);gap:10px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;padding-bottom:2px}.nc-interested .nc-interest-card{scroll-snap-align:start}.nc-interested .nc-interest-card-copy{padding:10px}.nc-interested .nc-interest-card-copy strong{display:-webkit-box;font-size:14px;line-height:1.25;white-space:normal;-webkit-box-orient:vertical;-webkit-line-clamp:2}.nc-interested .nc-interest-you{padding:3px 8px;font-size:10px}.nc-interested .nc-interest-card-copy small{display:block;font-size:11px}.nc-interested .nc-interest-card-copy small svg{vertical-align:-2px}}
+:where([dir="rtl"]) .nc-interested .nc-interest-like{right:auto;left:10px}
+:where([dir="rtl"]) .nc-interested .nc-interest-online{left:auto;right:10px}

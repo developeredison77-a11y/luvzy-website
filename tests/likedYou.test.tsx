@@ -40,7 +40,7 @@ describe('Home: Liked you section', () => {
   beforeEach(() => { resetAppState(); stubSignedIn(); stubHomeRest(); });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-  it('asks for the newest three, never calls favorites, and links each card to its profile', async () => {
+  it('asks for the newest six, never calls favorites, and links each card to its profile', async () => {
     const likes = vi.spyOn(customerApi, 'likesReceived').mockResolvedValue(likesPage([receivedLike(11, 'Aarohi'), receivedLike(12, 'Meera'), receivedLike(13, 'Isha')], { total: 5 }));
     renderApp('/home');
 
@@ -50,7 +50,7 @@ describe('Home: Liked you section', () => {
       return node as HTMLElement;
     });
     await within(section).findByRole('link', { name: /View Aarohi's profile/ });
-    expect(likes).toHaveBeenCalledWith(1, 3);
+    expect(likes).toHaveBeenCalledWith(1, 6);
     expect(customerApi.favorites).not.toHaveBeenCalled();
     expect(within(section).getByRole('heading', { name: 'Liked you' })).toBeInTheDocument();
     expect(within(section).getByText('5 people')).toBeInTheDocument();
@@ -68,14 +68,15 @@ describe('Home: Liked you section', () => {
     ['a like that I returned', { liked_back: true }, '♥ Mutual like'],
     ['an interest that I returned', { liked_you: false, interested_in_you: true, liked_back: true }, '✦ Mutual interest'],
     ['a like and interest that I returned', { interested_in_you: true, liked_back: true }, '♥ Mutual like'],
-  ])('labels the first card for %s', async (_label, overrides, badge) => {
+  ])('labels every card for %s', async (_label, overrides, badge) => {
     vi.spyOn(customerApi, 'likesReceived').mockResolvedValue(likesPage([receivedLike(11, 'Aarohi', overrides), receivedLike(12, 'Meera', overrides)]));
     renderApp('/home');
     const section = (await waitFor(() => { const n = document.getElementById('home-liked-you'); expect(n).toBeTruthy(); return n; })) as HTMLElement;
     await within(section).findByRole('link', { name: /View Aarohi's profile/ });
-    // Only the first (featured) card carries the badge.
-    expect(within(section).getAllByText(badge)).toHaveLength(1);
+    // Every card carries its own reason badge.
+    expect(within(section).getAllByText(badge)).toHaveLength(2);
     expect(within(within(section).getByRole('link', { name: /View Aarohi's profile/ })).getByText(badge)).toBeInTheDocument();
+    expect(within(within(section).getByRole('link', { name: /View Meera's profile/ })).getByText(badge)).toBeInTheDocument();
   });
 
   it('counts one member as "1 person"', async () => {

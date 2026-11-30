@@ -32,7 +32,7 @@ const EXPLORE_PAGE_SIZE = 24;
 /** Home hero front card: a sample member of the profile type the viewer meets (boys see a woman, girls a man). */
 const HOME_HERO_FRONT_IMAGE: Record<'boy' | 'girl', string> = { boy: '/images/users/default/girl_portrait.webp', girl: '/images/users/default/boy_portrait.webp' };
 /** How many of the newest "Liked you" members the Home page shows. */
-const HOME_LIKED_YOU_COUNT = 3;
+const HOME_LIKED_YOU_COUNT = 6;
 const HOME_ACTIVE_PROFILE_SKELETON_COUNT = 3;
 const HOME_STORY_SKELETON_COUNT = 3;
 const randomCallPlaceholder: Person = {
@@ -1450,8 +1450,7 @@ function HomeLikedYou({ people, total, loading, error, onRetry }: { people: Rece
         <img src={person.photo ?? fallbackProfilePhoto(person.name, person.role)} alt={person.photo ? t('common.profile.portrait_alt', { name: person.name }) : t('common.profile.photo_alt_sample', { name: person.name })} loading="lazy" />
         {person.online && <span className="nc-interest-online"><i /> {"Online"}</span>}
         <span className="nc-interest-like" aria-hidden="true">{person.liked_you ? <Heart size={18} fill="currentColor" /> : <Sparkles size={18} />}</span>
-        <span className="nc-interest-card-copy"><strong>{person.age === null ? person.name : `${person.name}, ${person.age}`} {person.verified && <span aria-label={"Verified"}>✓</span>}</strong><small><MapPin size={14} /> {person.city || "India"} · {storyRelativeTime(person.received_at)}</small></span>
-        {index === 0 && <span className="nc-interest-you">{likedYouReason(person)}</span>}
+        <span className="nc-interest-card-copy"><span className="nc-interest-you">{likedYouReason(person)}</span><strong>{person.age === null ? person.name : `${person.name}, ${person.age}`} {person.verified && <span aria-label={"Verified"}>✓</span>}</strong><small><MapPin size={14} /> {person.city || "India"} · {storyRelativeTime(person.received_at)}</small></span>
       </Link>)}
     </div>}
   </section>;
