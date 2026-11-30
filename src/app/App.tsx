@@ -3393,7 +3393,7 @@ function ChatsPage() {
           <header className="nc-chat-person">
             <button type="button" className="nc-chat-back" aria-label={"Back to conversations"} onClick={() => { setSelectedId(null); setDraft(''); navigate('/chats'); }}><ArrowLeft size={20} /></button>
             <Link className="nc-chat-avatar" to={memberPath(selected.participant)} aria-label={`View ${selected.participant.name}'s profile`}>{selected.participant.photo ? <img src={selected.participant.photo} alt="" /> : <b>{selected.participant.name.slice(0, 1).toUpperCase()}</b>}</Link>
-            <span><strong>{selected.participant.name}</strong><small>{"Private conversation"}</small></span>
+            <span className="nc-chat-person-name"><strong>{selected.participant.name}</strong><small>{"Private conversation"}</small></span>
             <div className="nc-chat-person-actions">
               {viewerRole === 'boy' && selected.participant.role === 'girl' && selected.participant.video_call_enabled && <CallButton person={{ ...callPerson, coinsPerMinute: selected.participant.video_coins_per_minute }} mode="video" chatAction />}
               {viewerRole === 'boy' && selected.participant.role === 'girl' && selected.participant.audio_call_enabled && <CallButton person={{ ...callPerson, coinsPerMinute: selected.participant.audio_coins_per_minute }} mode="audio" chatAction />}
