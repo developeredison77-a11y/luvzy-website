@@ -173,3 +173,79 @@ a.nc-chat-avatar{transition:transform .15s ease}
 .nc-chat-person-actions{margin-inline-start:auto;flex:none}
 @media(max-width:900px){.nc-chat-person-actions .nc-chat-chat-action{width:44px;height:44px;border-radius:14px}}
 .nc-chat-person>.nc-chat-person-name>strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Chat header: the photo and name are one button that opens Contact info. */
+.nc-chat-person-info{flex:1;min-width:0;display:flex;align-items:center;gap:18px;margin:-6px -8px;padding:6px 8px;border:0;border-radius:18px;background:transparent;color:inherit;font:inherit;text-align:start;cursor:pointer;transition:background .15s ease}
+.nc-chat-person-info:hover{background:#ffffff12}
+.nc-chat-person-info:focus-visible{outline:2px solid #f0abfc;outline-offset:2px}
+.nc-chat-person-info>.nc-chat-avatar{width:72px;height:72px;flex:0 0 72px}
+.nc-chat-person-info>.nc-chat-person-name{min-width:0;flex:1;display:grid;gap:7px}
+.nc-chat-person-info>.nc-chat-person-name>strong{font-size:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:900px){.nc-chat-person-info>.nc-chat-avatar{width:56px;height:56px;flex-basis:56px}}
+@media(max-width:680px){.nc-chat-person-info{gap:10px}.nc-chat-person-info>.nc-chat-avatar{width:52px;height:52px;flex-basis:52px}.nc-chat-person-info>.nc-chat-person-name>strong{font-size:15px}}
+
+/* Contact info: covers the whole conversation (header included) on desktop and tablet, the whole screen on phones. */
+.nc-chat-info{position:absolute;z-index:6;inset:0;display:flex;flex-direction:column;background:linear-gradient(160deg,#1f1736,#120f22);color:#f3eaff;animation:nc-chat-info-in .18s ease-out}
+.nc-chat-info:focus{outline:none}
+@keyframes nc-chat-info-in{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+.nc-chat-info-head{flex:none;display:flex;align-items:center;gap:12px;height:64px;padding:0 14px;border-bottom:1px solid #bb8ae13b}
+.nc-chat-info-head h2{margin:0;font-size:17px}
+.nc-chat-info-close{width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:12px;background:transparent;color:#f2dfff;cursor:pointer}
+.nc-chat-info-close:hover{background:#ffffff14}
+.nc-chat-info-close:focus-visible,.nc-chat-info-action:focus-visible,.nc-chat-choice:has(input:focus-visible),.nc-chat-report-message:has(input:focus-visible){outline:2px solid #f0abfc;outline-offset:2px}
+.nc-chat-info-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:clamp(18px,4dvh,40px) clamp(16px,4vw,48px);overscroll-behavior:contain}
+.nc-chat-info-summary{display:flex;align-items:center;gap:clamp(18px,3vw,36px);max-width:860px;margin-inline:auto}
+.nc-chat-info-photo{width:128px;height:128px;flex:none;display:grid;place-items:center;overflow:hidden;border:3px solid #b36be3;border-radius:50%;background:#2a1d3b;color:#f5dcff;font-size:48px}
+.nc-chat-info-photo img{width:100%;height:100%;object-fit:cover}
+.nc-chat-info-main{flex:1;min-width:0;display:grid;gap:6px}
+.nc-chat-info-name{margin:0;font-size:24px;overflow-wrap:anywhere}
+.nc-chat-info-presence{display:flex;align-items:center;gap:7px;margin:0;color:#bfb1cf;font-size:13px}
+.nc-chat-info-presence.is-online{color:#4be3a0}
+.nc-chat-info-presence i{width:9px;height:9px;border-radius:50%;background:#31df89;box-shadow:0 0 10px #31df8977}
+.nc-chat-info-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.nc-chat-info-action{min-height:46px;display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:0 18px;border:1px solid #b189e655;border-radius:14px;background:#ffffff10;color:#f3eaff;font:inherit;font-size:14px;font-weight:650;text-decoration:none;cursor:pointer}
+.nc-chat-info-action:hover{background:#ffffff1c}
+.nc-chat-info-action.is-danger{border-color:#ff5c8444;background:#ff5c841a;color:#ff8aa6}
+.nc-chat-info-action.is-danger:hover{background:#ff5c8433}
+.nc-chat-info-action:disabled{opacity:.6;cursor:not-allowed}
+.nc-chat-info-main .form-error{margin:8px 0 0}
+@media(max-height:700px){.nc-chat-info-photo{width:96px;height:96px;font-size:38px}.nc-chat-info-name{font-size:21px}.nc-chat-info-body{padding-block:16px}}
+@media(max-width:680px){.nc-chat-info{position:fixed;z-index:15000;animation-name:nc-chat-info-up}.nc-chat-info-head{padding-top:env(safe-area-inset-top);height:calc(60px + env(safe-area-inset-top))}.nc-chat-info-summary{flex-direction:column;text-align:center;gap:14px}.nc-chat-info-main{justify-items:center;width:100%}.nc-chat-info-presence{justify-content:center}.nc-chat-info-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}.nc-chat-info-action{flex-direction:column;gap:5px;padding:8px 4px;min-height:68px;font-size:12px;text-align:center;line-height:1.2}.nc-chat-info-body{padding-bottom:max(24px,env(safe-area-inset-bottom))}}
+@keyframes nc-chat-info-up{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.nc-chat-info{animation:none}.nc-chat-person-info{transition:none}}
+
+/* Report and block dialogs (opened from Contact info). */
+.dialog-card.nc-chat-dialog{width:min(500px,100%);gap:14px}
+.nc-chat-dialog fieldset{min-width:0;margin:0;padding:0;border:0;display:grid;gap:8px}
+.nc-chat-dialog legend{padding:0;margin-bottom:8px;color:#eee6ff;font-size:13px;font-weight:750}
+.nc-chat-dialog .nc-chat-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.nc-chat-dialog>p{margin:0;font-size:13px}
+.nc-chat-choice{display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border:1px solid #b189e655;border-radius:14px;background:#100e27;cursor:pointer}
+.nc-chat-choice.is-selected{border-color:#d486fc;background:#7139b53d}
+.nc-chat-choice input,.nc-chat-report-message input,.nc-chat-also-block input{flex:none;margin-top:3px;accent-color:#d946ef}
+.nc-chat-choice>span{display:grid;gap:4px;min-width:0}
+.nc-chat-choice small{color:#bfb1cf;font-size:12px;line-height:1.45}
+.nc-chat-report-form{display:grid;gap:16px;margin:0;min-width:0}
+.nc-chat-field{display:grid;gap:7px}
+.nc-chat-field>span{color:#eee6ff;font-size:13px;font-weight:750}
+.nc-chat-field textarea{width:100%;min-height:84px;padding:11px 13px;border:1px solid #b189e655;border-radius:12px;background:#100e27;color:#fff;resize:vertical}
+.nc-chat-report-count{margin:0;color:#d9c9ec;font-size:12px}
+.nc-chat-report-empty{margin:0;font-size:12px}
+.nc-chat-report-messages{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:min(34dvh,260px);overflow-y:auto}
+.nc-chat-report-message{display:flex;align-items:flex-start;gap:10px;padding:9px 12px;border:1px solid #b189e63d;border-radius:12px;background:#100e27;cursor:pointer}
+.nc-chat-report-message.is-selected{border-color:#d486fc;background:#7139b52e}
+.nc-chat-report-message>span{display:grid;gap:3px;min-width:0}
+.nc-chat-report-text{overflow-wrap:anywhere;font-size:13px;color:#f3eaff}
+.nc-chat-report-message time{color:#a99ab9;font-size:11px}
+.nc-chat-also-block{display:flex;align-items:center;gap:10px;color:#f3eaff;font-size:14px;cursor:pointer}
+.nc-chat-also-block input{margin-top:0}
+.nc-chat-dialog-actions{display:flex;justify-content:flex-end;gap:10px}
+.nc-chat-danger{border-color:#e5486f;background:linear-gradient(135deg,#e5486f,#b92a54)}
+
+/* Composer replaced by a bar when messages are blocked. */
+.nc-chat-blocked-bar{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px;margin-top:auto;padding:14px 18px 18px;border-top:1px solid #bb8ae13b;color:#d9c9ec;font-size:13px;text-align:center}
+.nc-chat-blocked-bar .btn{min-height:38px;padding:0 16px;border-radius:12px;font-size:13px}
+/* Toasts stay visible above the phone Contact info panel (z 15000) while it is open. */
+body:has(.nc-chat-info) .toast{z-index:16000}
+/* The report dialog keeps "Submit report" visible at the bottom while its content scrolls. */
+.nc-chat-report-form>button[type=submit]{position:sticky;bottom:0;z-index:1;box-shadow:0 -14px 18px #1a1430}

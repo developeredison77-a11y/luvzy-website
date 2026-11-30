@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import {
@@ -3029,6 +3029,12 @@ function ChatsPage() {
   const [confirmExtension, setConfirmExtension] = useState(false);
   const [extensionBusy, setExtensionBusy] = useState(false);
   const [extensionError, setExtensionError] = useState('');
+  // The chat whose Contact info panel is open (it closes by itself when another chat is selected).
+  const [contactFor, setContactFor] = useState<number | null>(null);
+  const [unblocking, setUnblocking] = useState(false);
+  // Contact info never carries over to another chat, nor reopens when going back to this one.
+  const [panelChatId, setPanelChatId] = useState(selectedId);
+  if (panelChatId !== selectedId) { setPanelChatId(selectedId); setContactFor(null); }
   const [conversationLastPage, setConversationLastPage] = useState(1);
   const [realtimeConnected, setRealtimeConnected] = useState(isRealtimeConnected);
   const selected = conversations.find((item) => item.id === selectedId) ?? null;
@@ -3329,12 +3335,42 @@ function ChatsPage() {
     } catch (error) {
       const contactPolicyError = error instanceof ApiRequestError ? error.fieldErrors.body?.[0] : undefined;
       setSendError(contactPolicyError ?? (error instanceof Error ? error.message : "Message could not be sent. Retry when your connection is ready."));
-      if (error instanceof ApiRequestError && error.status === 409) {
+      // 409: the allowance changed. 403: the chat was blocked meanwhile, so the composer should give way to the block bar.
+      if (error instanceof ApiRequestError && (error.status === 409 || error.status === 403)) {
         const detail = await customerApi.chatConversation(selected.id).catch(() => null);
         if (detail) updateConversation(detail.data);
       }
     } finally {
       setSending(false);
+    }
+  };
+
+  // Blocked everywhere: the chat is gone for both members, so leave it.
+  const blockedEverywhere = () => {
+    if (!selected) return;
+    const { id, participant } = selected;
+    setContactFor(null);
+    setConversations((current) => current.filter((item) => item.id !== id));
+    setSelectedId(null);
+    setDraft('');
+    showToast({ type: 'success', title: `${participant.name} is blocked.`, message: "They can no longer contact you on LUVZY." });
+    navigate('/chats');
+  };
+
+  const unblockMessages = async () => {
+    if (!selected || unblocking) return;
+    setUnblocking(true);
+    setSendError('');
+    try {
+      const response = await customerApi.unblockChatConversation(selected.id);
+      if (response.data && response.blocked !== 'all') {
+        updateConversation(response.data);
+        showToast({ type: 'success', title: `Messages from ${selected.participant.name} are unblocked.`, message: "You can message each other again." });
+      } else blockedEverywhere();
+    } catch (error) {
+      setSendError(error instanceof Error && error.message ? error.message : "Messages could not be unblocked. Try again.");
+    } finally {
+      setUnblocking(false);
     }
   };
 
@@ -3392,25 +3428,27 @@ function ChatsPage() {
         {selected && callPerson ? <>
           <header className="nc-chat-person">
             <button type="button" className="nc-chat-back" aria-label={"Back to conversations"} onClick={() => { setSelectedId(null); setDraft(''); navigate('/chats'); }}><ArrowLeft size={20} /></button>
-            <Link className="nc-chat-avatar" to={memberPath(selected.participant)} aria-label={`View ${selected.participant.name}'s profile`}>{selected.participant.photo ? <img src={selected.participant.photo} alt="" /> : <b>{selected.participant.name.slice(0, 1).toUpperCase()}</b>}</Link>
-            <span className="nc-chat-person-name"><strong>{selected.participant.name}</strong><small>{"Private conversation"}</small></span>
+            <button type="button" className="nc-chat-person-info" aria-label={`Contact info for ${selected.participant.name}`} aria-haspopup="dialog" onClick={() => setContactFor(selected.id)}>
+              <span className="nc-chat-avatar">{selected.participant.photo ? <img src={selected.participant.photo} alt="" /> : <b>{selected.participant.name.slice(0, 1).toUpperCase()}</b>}</span>
+              <span className="nc-chat-person-name"><strong>{selected.participant.name}</strong><small>{"Private conversation"}</small></span>
+            </button>
             <div className="nc-chat-person-actions">
               {viewerRole === 'boy' && selected.participant.role === 'girl' && selected.participant.video_call_enabled && <CallButton person={{ ...callPerson, coinsPerMinute: selected.participant.video_coins_per_minute }} mode="video" chatAction />}
               {viewerRole === 'boy' && selected.participant.role === 'girl' && selected.participant.audio_call_enabled && <CallButton person={{ ...callPerson, coinsPerMinute: selected.participant.audio_coins_per_minute }} mode="audio" chatAction />}
             </div>
           </header>
           {/* Girls message for free with no limit, so they get no allowance line at all. */}
-          {!selected.messaging.unlimited && <div className="nc-chat-allowance" role="status" aria-live="polite">
+          {!selected.messaging.unlimited && !selected.messaging.blocked && <div className="nc-chat-allowance" role="status" aria-live="polite">
             {selected.messaging.remaining === 0 ? <span className="is-limit">{selected.messaging.extension && selected.messaging.wallet_balance < selected.messaging.extension.coins ? "Not enough coins to message this host." : "Messaging this host is unavailable right now."}</span> : selected.messaging.remaining === 1 ? <span className="is-low">{"Last message remaining."}</span> : selected.messaging.remaining !== null && selected.messaging.remaining <= selected.messaging.warning_threshold ? <span className="is-low">{t('chat.page.only_remaining', { count: selected.messaging.remaining })}</span> : <span className="is-normal">{t('chat.page.remaining', { count: selected.messaging.remaining ?? 0 })}</span>}
             {selected.messaging.package && <span className="nc-chat-allowance-price">{` · ${selected.messaging.package.coins} coins per ${selected.messaging.package.messages} messages`}</span>}
           </div>}
-          {selected.messaging.limit_reached && !selected.messaging.unlimited && <div className="nc-chat-limit-panel">
+          {selected.messaging.limit_reached && !selected.messaging.unlimited && !selected.messaging.blocked && <div className="nc-chat-limit-panel">
             <strong>{"Continue your conversation"}</strong><p>{selected.messaging.extension ? `Messages to this host cost ${selected.messaging.extension.coins} coins for every ${selected.messaging.extension.messages} messages, paid from your coin balance.` : "You’ve used your available messages with this host."}</p>
             {selected.messaging.extension && selected.messaging.wallet_balance >= selected.messaging.extension.coins ? <button type="button" className="btn primary" onClick={() => { setExtensionError(''); setConfirmExtension(true); }}>{t('chat.page.get_package', { messages: selected.messaging.extension.messages, coins: selected.messaging.extension.coins })}</button> : selected.messaging.extension ? (paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>) : <p>{"This host does not have an active message package available."}</p>}
             {selected.messaging.extension && selected.messaging.wallet_balance < selected.messaging.extension.coins && <small>{paymentsEnabled ? t('chat.page.need_more_coins', { coins: selected.messaging.extension.coins - selected.messaging.wallet_balance }) : "Top-ups are not configured here. No coins were charged."}</small>}
             {extensionError && <small role="alert">{extensionError}</small>}
           </div>}
-          {confirmExtension && selected.messaging.extension && <div className="nc-chat-extension-confirm" role="dialog" aria-modal="true" aria-labelledby="nc-chat-extension-title">
+          {confirmExtension && selected.messaging.extension && !selected.messaging.blocked && <div className="nc-chat-extension-confirm" role="dialog" aria-modal="true" aria-labelledby="nc-chat-extension-title">
             <div><h2 id="nc-chat-extension-title">{"Confirm message package"}</h2><p>{t('chat.page.confirm_line', { messages: selected.messaging.extension.messages, name: selected.participant.name, coins: selected.messaging.extension.coins })}</p><small>{t('chat.page.balance_after', { coins: selected.messaging.wallet_balance - selected.messaging.extension.coins })}</small></div>
             {extensionError && <p role="alert">{extensionError}</p>}
             <div><button type="button" className="btn outline" disabled={extensionBusy} onClick={() => setConfirmExtension(false)}>{"Cancel"}</button><button type="button" className="btn primary" disabled={extensionBusy} onClick={() => void purchaseExtension()}>{extensionBusy ? "Processing…" : "Confirm purchase"}</button></div>
@@ -3430,14 +3468,219 @@ function ChatsPage() {
           </div>
           {sendError && <p className="nc-chat-send-error" role="alert">{sendError}</p>}
           {!sendError && <p className="nc-chat-safety-note"><ShieldCheck size={13} aria-hidden="true" /><span>{"For your safety, don't share phone numbers, email addresses, social handles or links."}</span></p>}
-          <form className="nc-chat-compose" onSubmit={(event) => void submitMessage(event)}>
+          {selected.messaging.blocked === 'by_me' ? <div className="nc-chat-blocked-bar" role="status">
+            <span>{`You blocked messages from ${selected.participant.name}.`}</span>
+            <button type="button" className="btn outline" disabled={unblocking} onClick={() => void unblockMessages()}>{unblocking ? "Unblocking…" : "Unblock"}</button>
+          </div> : selected.messaging.blocked === 'by_them' ? <div className="nc-chat-blocked-bar" role="status"><span>{"You can't send messages in this chat."}</span></div> : <form className="nc-chat-compose" onSubmit={(event) => void submitMessage(event)}>
             <input value={draft} onChange={(event) => setDraft(event.currentTarget.value)} maxLength={2000} placeholder={selected.messaging.limit_reached && !selected.messaging.unlimited ? (selected.messaging.extension && selected.messaging.wallet_balance < selected.messaging.extension.coins ? "Not enough coins" : "Messaging unavailable") : "Type a message..."} aria-label={"Type a message"} disabled={sending || (selected.messaging.limit_reached && !selected.messaging.unlimited)} />
             <button type="submit" aria-label={"Send message"} disabled={!draft.trim() || sending || (selected.messaging.limit_reached && !selected.messaging.unlimited)}>{sending ? <Clock3 size={20} /> : <Send size={20} />}</button>
-          </form>
+          </form>}
+          {contactFor === selected.id && <ChatContactPanel conversation={selected} messages={messages} onClose={() => setContactFor(null)} onUpdated={updateConversation} onBlockedEverywhere={blockedEverywhere} />}
         </> : loadingThread ? <div className="nc-chat-welcome"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><h2>{"Opening conversation…"}</h2></div> : threadError ? <div className="nc-chat-welcome" role="alert"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><h2>{"Chat unavailable"}</h2><p>{threadError}</p><Link to="/explore" className="btn outline">{"Back to Explore"}</Link></div> : <div className="nc-chat-welcome"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><span className="eyebrow">{"A LITTLE HELLO GOES A LONG WAY"}</span><h2>{"Your next conversation starts with a connection."}</h2><p>{"Explore people, find someone you’d like to know, and start a conversation when you’re ready."}</p><Link to="/explore" className="btn primary"><Search size={16} /> {"Explore people"}</Link><small className="nc-chat-welcome-note">{"Your messages are private to this conversation."}</small></div>}
       </section>
     </div>
   </section>;
+}
+
+/** "Online", or "last seen today at 5:39 am" / "last seen yesterday at …" / "last seen 12 Nov at …" (with the year for an earlier year); empty when unknown. */
+function chatPresenceText(participant: { online?: boolean; last_seen_at?: string | null }): string {
+  if (participant.online) return "Online";
+  const date = participant.last_seen_at ? new Date(participant.last_seen_at) : null;
+  if (!date || Number.isNaN(date.getTime())) return '';
+  const time = formatDate(date, 'time');
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (date.toDateString() === new Date().toDateString()) return `last seen today at ${time}`;
+  if (date.toDateString() === yesterday.toDateString()) return `last seen yesterday at ${time}`;
+  return `last seen ${formatDate(date, date.getFullYear() === new Date().getFullYear() ? 'monthDay' : 'date')} at ${time}`;
+}
+
+/** True on phones, where Contact info is a full-screen layer on the page (not a panel inside the chat). */
+function usePhoneLayout(): boolean {
+  return useSyncExternalStore(
+    (notify) => {
+      if (typeof window.matchMedia !== 'function') return () => undefined;
+      const query = window.matchMedia('(max-width: 680px)');
+      query.addEventListener('change', notify);
+      return () => query.removeEventListener('change', notify);
+    },
+    () => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 680px)').matches,
+    () => false,
+  );
+}
+
+const MAX_REPORT_MESSAGES = 20;
+
+/** WhatsApp-style "Contact info": presence, profile link, report and block. Slides over the thread (full screen on phones). */
+function ChatContactPanel({ conversation, messages, onClose, onUpdated, onBlockedEverywhere }: {
+  conversation: ChatConversation; messages: ChatMessageRecord[]; onClose: () => void;
+  onUpdated: (conversation: ChatConversation) => void; onBlockedEverywhere: () => void;
+}) {
+  const { participant } = conversation;
+  const [reportOpen, setReportOpen] = useState(false);
+  const [blockOpen, setBlockOpen] = useState(false);
+  const [unblocking, setUnblocking] = useState(false);
+  const [actionError, setActionError] = useState('');
+  // Escape belongs to the dialog opened over the panel, not to the panel under it.
+  const subOpenRef = useRef(false);
+  subOpenRef.current = reportOpen || blockOpen;
+  useDialogAccessibility(true, () => { if (!subOpenRef.current) onClose(); });
+  const messagesBlocked = conversation.messaging.block_scope === 'chat';
+  const presence = chatPresenceText(participant);
+  const phone = usePhoneLayout();
+  const unblock = async () => {
+    if (unblocking) return;
+    setUnblocking(true);
+    setActionError('');
+    try {
+      const response = await customerApi.unblockChatConversation(conversation.id);
+      if (response.data && response.blocked !== 'all') {
+        onUpdated(response.data);
+        showToast({ type: 'success', title: `Messages from ${participant.name} are unblocked.`, message: "You can message each other again." });
+      } else onBlockedEverywhere();
+    } catch (cause) {
+      setActionError(cause instanceof Error && cause.message ? cause.message : "Messages could not be unblocked. Try again.");
+    } finally {
+      setUnblocking(false);
+    }
+  };
+  const panel = <section className="nc-chat-info" role="dialog" aria-modal="true" aria-labelledby="nc-chat-info-title" tabIndex={-1}>
+    <header className="nc-chat-info-head">
+      <button type="button" className="nc-chat-info-close" aria-label={"Close contact info"} onClick={onClose}><X size={20} /></button>
+      <h2 id="nc-chat-info-title">{"Contact info"}</h2>
+    </header>
+    <div className="nc-chat-info-body">
+      <div className="nc-chat-info-summary">
+        <div className="nc-chat-info-photo">{participant.photo ? <img src={participant.photo} alt="" /> : <b aria-hidden="true">{participant.name.slice(0, 1).toUpperCase()}</b>}</div>
+        <div className="nc-chat-info-main">
+          <h3 className="nc-chat-info-name">{participant.name}{participant.age == null ? '' : `, ${participant.age}`}</h3>
+          {presence && <p className={`nc-chat-info-presence${participant.online ? ' is-online' : ''}`}>{participant.online && <i aria-hidden="true" />}{presence}</p>}
+          <div className="nc-chat-info-actions">
+            <Link className="nc-chat-info-action" to={memberPath(participant)}><UserRound size={20} /><span>{"View profile"}</span></Link>
+            <button type="button" className="nc-chat-info-action is-danger" aria-label={`Report ${participant.name}`} onClick={() => setReportOpen(true)}><ShieldAlert size={20} /><span>{"Report"}</span></button>
+            {messagesBlocked
+              ? <button type="button" className="nc-chat-info-action is-danger" aria-label={`Unblock messages from ${participant.name}`} disabled={unblocking} onClick={() => void unblock()}><Ban size={20} /><span>{"Unblock messages"}</span></button>
+              : <button type="button" className="nc-chat-info-action is-danger" aria-label={`Block ${participant.name}`} onClick={() => setBlockOpen(true)}><Ban size={20} /><span>{"Block"}</span></button>}
+          </div>
+          {actionError && <p className="form-error" role="alert">{actionError}</p>}
+        </div>
+      </div>
+    </div>
+  </section>;
+  return <>
+    {phone ? createPortal(panel, document.body) : panel}
+    {reportOpen && <ChatReportDialog conversation={conversation} messages={messages} onClose={() => setReportOpen(false)} onUpdated={onUpdated} onBlockedEverywhere={onBlockedEverywhere} />}
+    {blockOpen && <ChatBlockDialog conversation={conversation} onClose={() => setBlockOpen(false)} onUpdated={onUpdated} onBlockedEverywhere={onBlockedEverywhere} />}
+  </>;
+}
+
+function ChatBlockDialog({ conversation, onClose, onUpdated, onBlockedEverywhere }: {
+  conversation: ChatConversation; onClose: () => void; onUpdated: (conversation: ChatConversation) => void; onBlockedEverywhere: () => void;
+}) {
+  const name = conversation.participant.name;
+  const [scope, setScope] = useState<'chat' | 'all'>('chat');
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState('');
+  useDialogAccessibility(true, onClose);
+  const confirm = async () => {
+    if (busy) return;
+    setBusy(true);
+    setFailure('');
+    try {
+      const response = await customerApi.blockChatConversation(conversation.id, scope);
+      if (scope === 'all' || response.blocked === 'all') { onBlockedEverywhere(); return; }
+      onUpdated(response.data ?? (await customerApi.chatConversation(conversation.id)).data);
+      showToast({ type: 'success', title: `Messages from ${name} are blocked.`, message: "You can still see each other elsewhere on LUVZY." });
+      onClose();
+    } catch (cause) {
+      setFailure(cause instanceof Error && cause.message ? cause.message : "This member could not be blocked. Try again.");
+      setBusy(false);
+    }
+  };
+  return <ModalPortal onClick={onClose}><section className="dialog-card nc-chat-dialog" role="dialog" aria-modal="true" aria-labelledby="nc-chat-block-title" onClick={(event) => event.stopPropagation()}>
+    <h2 id="nc-chat-block-title">{`Block ${name}`}</h2>
+    <fieldset className="nc-chat-choices"><legend className="nc-chat-sr">{"Block options"}</legend>
+      <label className={`nc-chat-choice${scope === 'chat' ? ' is-selected' : ''}`}><input type="radio" name="block-scope" checked={scope === 'chat'} onChange={() => setScope('chat')} /><span><strong>{"Block messages"}</strong><small>{`You won't receive messages from ${name} and can't message them. You'll still see each other elsewhere on LUVZY.`}</small></span></label>
+      <label className={`nc-chat-choice${scope === 'all' ? ' is-selected' : ''}`}><input type="radio" name="block-scope" checked={scope === 'all'} onChange={() => setScope('all')} /><span><strong>{"Block everywhere"}</strong><small>{`${name} won't be able to find you, see your profile or stories, or contact you anywhere on LUVZY.`}</small></span></label>
+    </fieldset>
+    {failure && <p className="form-error" role="alert">{failure}</p>}
+    <div className="nc-chat-dialog-actions"><button type="button" className="btn outline" disabled={busy} onClick={onClose}>{"Cancel"}</button><button type="button" className="btn primary nc-chat-danger" disabled={busy} onClick={() => void confirm()}>{busy ? "Blocking…" : "Block"}</button></div>
+  </section></ModalPortal>;
+}
+
+function ChatReportDialog({ conversation, messages, onClose, onUpdated, onBlockedEverywhere }: {
+  conversation: ChatConversation; messages: ChatMessageRecord[]; onClose: () => void; onUpdated: (conversation: ChatConversation) => void; onBlockedEverywhere: () => void;
+}) {
+  const t = englishText;
+  const member = conversation.participant;
+  const [category, setCategory] = useState<SafetyReportCategory | ''>('');
+  const [details, setDetails] = useState('');
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [alsoBlock, setAlsoBlock] = useState(false);
+  const [blockScope, setBlockScope] = useState<'chat' | 'all'>('chat');
+  const [sending, setSending] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string[]>>({});
+  const [failure, setFailure] = useState('');
+  useDialogAccessibility(true, onClose);
+  // Only what the other member sent can be reported: newest first, the latest 50.
+  const candidates = messages.filter((message) => !message.mine).sort((a, b) => b.id - a.id).slice(0, 50);
+  const limitReached = selectedIds.length >= MAX_REPORT_MESSAGES;
+  const toggle = (id: number) => setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : current.length >= MAX_REPORT_MESSAGES ? current : [...current, id]);
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!category || sending) return;
+    setSending(true);
+    setErrors({});
+    setFailure('');
+    try {
+      const result = await customerApi.reportMember({
+        user_id: member.id, category, ...(details.trim() ? { details: details.trim() } : {}),
+        ...(selectedIds.length ? { conversation_id: conversation.id, message_ids: selectedIds } : {}),
+        ...(alsoBlock ? { block: true, block_scope: blockScope } : {}),
+      });
+      showToast(result.duplicate
+        ? { type: 'success', title: "Already reported", message: t('safety.report.toast_duplicate_message', { name: member.name }) }
+        : { type: 'success', title: "Report sent.", message: "Our team will review it." });
+      if (alsoBlock && blockScope === 'all') { onBlockedEverywhere(); return; }
+      if (alsoBlock) {
+        const detail = await customerApi.chatConversation(conversation.id).catch(() => null);
+        if (detail) onUpdated(detail.data);
+      }
+      onClose();
+    } catch (cause) {
+      if (cause instanceof ApiRequestError && Object.keys(cause.fieldErrors).length) setErrors(cause.fieldErrors);
+      else setFailure(cause instanceof Error && cause.message ? cause.message : "The report could not be sent. Try again.");
+      setSending(false);
+    }
+  };
+  const fieldError = errors.category?.[0] ?? errors.user_id?.[0] ?? errors.details?.[0] ?? errors.message_ids?.[0] ?? errors.conversation_id?.[0];
+  return <ModalPortal onClick={onClose}><section className="dialog-card nc-chat-dialog nc-chat-report" role="dialog" aria-modal="true" aria-labelledby="nc-chat-report-title" onClick={(event) => event.stopPropagation()}>
+    <button type="button" className="modal-close" aria-label={"Close report"} onClick={onClose}><X /></button>
+    <h2 id="nc-chat-report-title">{`Report ${member.name}`}</h2>
+    <p>{"Reports are sent to our moderation team for review."}</p>
+    <form className="nc-chat-report-form" onSubmit={(event) => void submit(event)}>
+      <fieldset className="nc-chat-choices"><legend>{"Reason"}</legend>
+        {reportCategories.map(([value, label]) => <label key={value} className={`nc-chat-choice${category === value ? ' is-selected' : ''}`}><input type="radio" name="report-reason" value={value} checked={category === value} onChange={() => setCategory(value)} /><span><strong>{t(label)}</strong></span></label>)}
+      </fieldset>
+      <label className="nc-chat-field"><span>{"Additional details (optional)"}</span><textarea name="details" maxLength={1000} value={details} onChange={(event) => setDetails(event.target.value)} placeholder={"Add optional details"} /></label>
+      <fieldset className="nc-chat-choices"><legend>{"Select messages to include (optional)"}</legend>
+        <p className="nc-chat-report-count" aria-live="polite">{`${selectedIds.length} selected`}{limitReached ? ` (maximum ${MAX_REPORT_MESSAGES})` : ''}</p>
+        {candidates.length === 0 ? <p className="nc-chat-report-empty">{`No messages from ${member.name} in this chat yet.`}</p> : <ul className="nc-chat-report-messages">
+          {candidates.map((message) => {
+            const checked = selectedIds.includes(message.id);
+            return <li key={message.id}><label className={`nc-chat-report-message${checked ? ' is-selected' : ''}`}><input type="checkbox" checked={checked} disabled={!checked && limitReached} onChange={() => toggle(message.id)} /><span><span className="nc-chat-report-text">{message.body}</span><time>{`${formatDate(message.created_at, 'monthDay')}, ${formatDate(message.created_at, 'time')}`}</time></span></label></li>;
+          })}
+        </ul>}
+      </fieldset>
+      <label className="nc-chat-also-block"><input type="checkbox" checked={alsoBlock} onChange={(event) => setAlsoBlock(event.target.checked)} /><span>{`Also block ${member.name}`}</span></label>
+      {alsoBlock && <fieldset className="nc-chat-choices"><legend className="nc-chat-sr">{"Block options"}</legend>
+        <label className={`nc-chat-choice${blockScope === 'chat' ? ' is-selected' : ''}`}><input type="radio" name="report-block-scope" checked={blockScope === 'chat'} onChange={() => setBlockScope('chat')} /><span><strong>{"Messages only"}</strong></span></label>
+        <label className={`nc-chat-choice${blockScope === 'all' ? ' is-selected' : ''}`}><input type="radio" name="report-block-scope" checked={blockScope === 'all'} onChange={() => setBlockScope('all')} /><span><strong>{"Everywhere"}</strong></span></label>
+      </fieldset>}
+      {(fieldError || failure) && <p className="form-error" role="alert">{failure || fieldError}</p>}
+      <button className="btn primary" type="submit" disabled={!category || sending}>{sending ? "Sending…" : "Submit report"}</button>
+    </form>
+  </section></ModalPortal>;
 }
 
 function chatTimestamp(value: string): string {

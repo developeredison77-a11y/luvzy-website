@@ -40,7 +40,7 @@ describe('chat ticks and unread count', () => {
     expect(within(bubble('Message 2')).getByRole('img', { name: 'Read' })).toBeInTheDocument();
   });
 
-  it('shows a girl (unlimited messaging) no allowance line and no call buttons, and links the photo to the profile', async () => {
+  it('shows a girl (unlimited messaging) no allowance line and no call buttons, and links the message photo to the profile', async () => {
     signInWithStubs({ role: 'girl' });
     const girlView: ChatConversation = { ...chatConversation({ unlimited: true, remaining: null, limit_reached: false }), participant: { ...chatConversation().participant, role: 'boy', name: 'Boy Partner' } };
     vi.spyOn(customerApi, 'chatConversations').mockResolvedValue({ data: [girlView], current_page: 1, last_page: 1, total: 1 });
@@ -53,9 +53,10 @@ describe('chat ticks and unread count', () => {
     expect(document.querySelector('.nc-chat-allowance')).toBeNull();
     // Girls receive calls; they never start one from the chat header.
     expect(screen.queryByRole('button', { name: /video call|audio call|call/i })).not.toBeInTheDocument();
-    // The other member's photo, in the header and beside their message, opens their profile.
+    // The photo beside their message opens their profile; the header opens Contact info instead.
     const profileLinks = screen.getAllByRole('link', { name: "View Boy Partner's profile" });
-    expect(profileLinks).toHaveLength(2);
+    expect(profileLinks).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Contact info for Boy Partner' })).toBeInTheDocument();
     profileLinks.forEach((link) => expect(link).toHaveAttribute('href', '/u/3'));
     view.unmount();
   });

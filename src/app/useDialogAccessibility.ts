@@ -6,7 +6,8 @@ export function useDialogAccessibility(open: boolean, onClose: () => void) {
   closeRef.current = onClose;
   useEffect(() => {
     if (!open) return;
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
+    // The newest dialog is last in the document (portals append to the body), so a dialog opened over another one wins.
+    const dialog = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]')).pop() ?? null;
     const active = document.activeElement;
     // A dialog that already placed focus inside itself (the call screens) keeps it, and restores focus itself.
     const focusedInside = active instanceof HTMLElement && dialog?.contains(active) === true;

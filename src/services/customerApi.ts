@@ -33,7 +33,11 @@ export type NotificationsPageResponse = { data: InboxNotification[]; meta: { unr
 export type BlockedProfile = { id: number; name: string; age: number | null; photo: string | null; blocked_at: string };
 export type BlockedProfilesPage = { data: BlockedProfile[]; meta: { current_page: number; last_page: number; per_page: number; total: number } };
 export type SafetyReportCategory = 'spam' | 'harassment' | 'impersonation' | 'inappropriate_content' | 'other';
-export type SafetyReportInput = { user_id: number; category: SafetyReportCategory; details?: string; block?: boolean };
+export type SafetyReportInput = {
+  user_id: number; category: SafetyReportCategory; details?: string; block?: boolean;
+  /** Report from a chat: the messages (sent by the other member, at most 20) to attach, and how far to block. */
+  conversation_id?: number; message_ids?: number[]; block_scope?: 'chat' | 'all';
+};
 export type SafetyReportResult = { data: { id: number; status: string; created_at: string }; duplicate: boolean; blocked: boolean };
 export type HomeProfileUpdate = { date_of_birth: string; city: string; bio?: string; occupation?: string; interests?: string[] };
 export type HomeProfile = {
@@ -183,6 +187,8 @@ export type HomeSnapshot = {
 export type ChatParticipant = {
   id: number; handle?: string; name: string; role: 'boy' | 'girl'; age: number | null; photo: string | null;
   audio_call_enabled: boolean; video_call_enabled: boolean; audio_coins_per_minute: number; video_coins_per_minute: number;
+  /** Absent on an older API. */
+  online?: boolean; last_seen_at?: string | null;
 };
 export type ChatAllowance = {
   unlimited: boolean; remaining: number | null; limit_reached: boolean; warning_threshold: number;
@@ -190,6 +196,8 @@ export type ChatAllowance = {
   /** What one message package costs now (a boy, active plan); null otherwise. */
   package: { messages: number; coins: number } | null;
   wallet_balance: number;
+  /** Absent on an older API: `blocked` says who stopped messages, `block_scope` is 'chat' for a messages-only block. */
+  can_send?: boolean; blocked?: null | 'by_me' | 'by_them'; block_scope?: null | 'chat';
 };
 /** `delivered_at`: reached the other member's app or site (two grey ticks); `read_at`: they opened the chat (two blue ticks). */
 export type ChatMessageRecord = { id: number; sender_id: number; body: string; mine: boolean; read_at: string | null; delivered_at?: string | null; created_at: string };
@@ -399,6 +407,8 @@ export const customerApi = {
   },
   sendChatMessage: (conversationId: number, body: string, idempotencyKey: string, expectedPackageCoins?: number) => request<{ data: ChatMessageRecord }>(`/chat/conversations/${conversationId}/messages`, { method: 'POST', body: JSON.stringify({ body, idempotency_key: idempotencyKey, ...(expectedPackageCoins !== undefined ? { expected_package_coins: expectedPackageCoins } : {}) }) }),
   markChatRead: (conversationId: number, throughId: number) => request<{ read_count: number }>(`/chat/conversations/${conversationId}/read`, { method: 'PATCH', body: JSON.stringify({ through_id: throughId }) }),
+  blockChatConversation: (conversationId: number, scope: 'chat' | 'all') => request<{ data?: ChatConversation; blocked?: 'all' }>(`/chat/conversations/${conversationId}/block`, { method: 'POST', body: JSON.stringify({ scope }) }, { quiet: true }),
+  unblockChatConversation: (conversationId: number) => request<{ data?: ChatConversation; blocked?: 'all' }>(`/chat/conversations/${conversationId}/block`, { method: 'DELETE' }, { quiet: true }),
   /** `expectedCoins`: the price the member confirmed; the server charges its own price and refuses (409) if it changed. */
   purchaseChatExtension: (conversationId: number, idempotencyKey: string, expectedCoins?: number) => request<{ message: string; data: ChatConversation }>(`/chat/conversations/${conversationId}/extensions`, { method: 'POST', body: JSON.stringify({ idempotency_key: idempotencyKey, ...(expectedCoins === undefined ? {} : { expected_coins: expectedCoins }) }) }),
   read: (id: number) => request(`/notifications/${id}/read`, { method: 'PATCH' }),
