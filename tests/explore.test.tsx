@@ -29,6 +29,23 @@ describe('Explore search', () => {
   });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+  it('keeps loading pages while the sentinel stays on screen, as after a fast scroll to the bottom', async () => {
+    // Like a real observer, report the sentinel as visible as soon as it is observed. An observer that keeps watching
+    // never reports it again, so the page must observe afresh after each page to reach the end.
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(private readonly callback: IntersectionObserverCallback) {}
+      observe(target: Element) { queueMicrotask(() => this.callback([{ isIntersecting: true, target } as IntersectionObserverEntry], this as unknown as IntersectionObserver)); }
+      disconnect() {}
+      unobserve() {}
+    });
+    const pages = [1, 2, 3].map((n) => ({ data: [person(n * 10 + 1, `Member ${n}A`), person(n * 10 + 2, `Member ${n}B`)], meta: { current_page: n, last_page: 3, total: 6 }, filters: { cities: [], interests: [] } }));
+    const search = vi.spyOn(customerApi, 'exploreProfiles').mockImplementation(async (_filters, pageNumber = 1) => pages[(pageNumber as number) - 1]);
+    renderApp('/explore');
+    expect(await screen.findByRole('button', { name: /^View Member 3B/ }, { timeout: 4000 })).toBeInTheDocument();
+    expect(search).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole('button', { name: /^View Member 1A/ })).toBeInTheDocument();
+  });
+
   it('keeps the search field focused while typing and searches once typing pauses', async () => {
     const search = vi.spyOn(customerApi, 'exploreProfiles').mockImplementation(async (filters) => (
       filters.query.trim() ? page([person(2, 'Anika Rao')]) : page([person(1, 'Meera Iyer'), person(2, 'Anika Rao')])

@@ -2456,15 +2456,17 @@ function ProfileDirectoryPage({ mode }: { mode: 'explore' | 'matches' | 'online'
   const visibleResults = result;
   const totalResults = exploreMeta.total;
   const hasMoreResults = exploreMeta.current_page < exploreMeta.last_page;
+  // Re-observed after every page: a fast scroll can leave the sentinel on screen while a page loads, and an observer
+  // that is already watching would never report it again, so observing afresh checks it once more and loads the next page.
   useEffect(() => {
     const target = loadMoreSentinel.current;
-    if (loading || !hasMoreResults || moreError || !target) return;
+    if (loading || loadingMore || !hasMoreResults || moreError || !target) return;
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) void loadMoreRef.current();
     }, { rootMargin: '350px 0px' });
     observer.observe(target);
     return () => observer.disconnect();
-  }, [loading, hasMoreResults, moreError]);
+  }, [loading, loadingMore, hasMoreResults, moreError, exploreMeta.current_page]);
   if (loading && loadedKey === null) return <ExplorePageSkeleton people={[]} mode={mode} />;
   // A new search or filter is running; a background refresh of the same search keeps the current results on screen.
   const searching = loading && loadedKey !== searchKey;
@@ -2978,15 +2980,16 @@ function LikesPage() {
   loadMoreRef.current = loadMoreLikes;
   const hasMore = meta.current_page < meta.last_page;
   const searching = loading && loadedQuery !== query.trim();
+  // Re-observed after every page, so a fast scroll that leaves the sentinel on screen still loads the next page.
   useEffect(() => {
     const target = loadMoreSentinel.current;
-    if (loading || !hasMore || moreError || !target) return;
+    if (loading || loadingMore || !hasMore || moreError || !target) return;
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) void loadMoreRef.current();
     }, { rootMargin: '350px 0px' });
     observer.observe(target);
     return () => observer.disconnect();
-  }, [loading, hasMore, moreError]);
+  }, [loading, loadingMore, hasMore, moreError, meta.current_page]);
   if (loading && loadedQuery === null) return <LikesPageSkeleton />;
   const clearSearch = () => { setQuery(''); searchInput.current?.focus(); };
   const heading = likesHeading();
