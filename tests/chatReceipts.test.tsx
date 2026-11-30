@@ -40,7 +40,7 @@ describe('chat ticks and unread count', () => {
     expect(within(bubble('Message 2')).getByRole('img', { name: 'Read' })).toBeInTheDocument();
   });
 
-  it('shows a girl (unlimited messaging) no allowance line', async () => {
+  it('shows a girl (unlimited messaging) no allowance line and no call buttons', async () => {
     signInWithStubs({ role: 'girl' });
     const girlView: ChatConversation = { ...chatConversation({ unlimited: true, remaining: null, limit_reached: false }), participant: { ...chatConversation().participant, role: 'boy', name: 'Boy Partner' } };
     vi.spyOn(customerApi, 'chatConversations').mockResolvedValue({ data: [girlView], current_page: 1, last_page: 1, total: 1 });
@@ -51,6 +51,8 @@ describe('chat ticks and unread count', () => {
     await screen.findByText('Message 1');
     expect(screen.queryByText('No message limit')).not.toBeInTheDocument();
     expect(document.querySelector('.nc-chat-allowance')).toBeNull();
+    // Girls receive calls; they never start one from the chat header.
+    expect(screen.queryByRole('button', { name: /video call|audio call|call/i })).not.toBeInTheDocument();
     view.unmount();
   });
 

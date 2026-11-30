@@ -3005,6 +3005,8 @@ function LikesPage() {
 
 function ChatsPage() {
   const t = englishText;
+  // Only boys start calls; girls receive them, so a girl's chat header has no call buttons.
+  const viewerRole = useDemoStore((state) => state.profile.role);
   const { id: routeParticipantId } = useParams();
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -3393,8 +3395,8 @@ function ChatsPage() {
             <span className="nc-chat-avatar">{selected.participant.photo ? <img src={selected.participant.photo} alt="" /> : <b>{selected.participant.name.slice(0, 1).toUpperCase()}</b>}</span>
             <span><strong>{selected.participant.name}</strong><small>{"Private conversation"}</small></span>
             <div className="nc-chat-person-actions">
-              {selected.participant.video_call_enabled && <CallButton person={{ ...callPerson, coinsPerMinute: selected.participant.video_coins_per_minute }} mode="video" chatAction />}
-              {selected.participant.audio_call_enabled && <CallButton person={{ ...callPerson, coinsPerMinute: selected.participant.audio_coins_per_minute }} mode="audio" chatAction />}
+              {viewerRole === 'boy' && selected.participant.role === 'girl' && selected.participant.video_call_enabled && <CallButton person={{ ...callPerson, coinsPerMinute: selected.participant.video_coins_per_minute }} mode="video" chatAction />}
+              {viewerRole === 'boy' && selected.participant.role === 'girl' && selected.participant.audio_call_enabled && <CallButton person={{ ...callPerson, coinsPerMinute: selected.participant.audio_coins_per_minute }} mode="audio" chatAction />}
             </div>
           </header>
           {/* Girls message for free with no limit, so they get no allowance line at all. */}
