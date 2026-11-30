@@ -40,6 +40,20 @@ describe('chat ticks and unread count', () => {
     expect(within(bubble('Message 2')).getByRole('img', { name: 'Read' })).toBeInTheDocument();
   });
 
+  it('shows a girl (unlimited messaging) no allowance line', async () => {
+    signInWithStubs({ role: 'girl' });
+    const girlView: ChatConversation = { ...chatConversation({ unlimited: true, remaining: null, limit_reached: false }), participant: { ...chatConversation().participant, role: 'boy', name: 'Boy Partner' } };
+    vi.spyOn(customerApi, 'chatConversations').mockResolvedValue({ data: [girlView], current_page: 1, last_page: 1, total: 1 });
+    vi.spyOn(customerApi, 'chatConversation').mockResolvedValue({ data: girlView });
+    vi.spyOn(customerApi, 'chatMessages').mockResolvedValue({ data: [message(1, false)], has_more: false, next_before_id: null, next_after_id: null });
+    vi.spyOn(customerApi, 'chatUnreadCount').mockResolvedValue({ unread_count: 0 });
+    const view = renderApp('/chats/3');
+    await screen.findByText('Message 1');
+    expect(screen.queryByText('No message limit')).not.toBeInTheDocument();
+    expect(document.querySelector('.nc-chat-allowance')).toBeNull();
+    view.unmount();
+  });
+
   it('drops the unread count the moment a chat is opened', async () => {
     signInWithStubs({ role: 'boy' });
     const unreadConversation: ChatConversation = { ...chatConversation(), unread_count: 2, latest_message: message(9, false) };
