@@ -3,7 +3,7 @@ const apiBase = (import.meta.env.VITE_API_BASE_URL ?? `${window.location.protoco
 /** A file served from the backend's public folder (e.g. `/images/default/man_036.webp`). */
 export const backendAssetUrl = (path: string) => `${apiBase}/${path.replace(/^\//, '')}`;
 
-export type ActionToast = { type: 'success' | 'warning'; title: string; message: string };
+export type ActionToast = { type: 'success' | 'info' | 'warning' | 'error'; title: string; message: string };
 
 export function showToast(toast: ActionToast) {
   window.dispatchEvent(new CustomEvent<ActionToast>('luvzy:toast', { detail: toast }));
@@ -12,7 +12,7 @@ export function showToast(toast: ActionToast) {
 function dispatchActionToast(toast: unknown) {
   if (!toast || typeof toast !== 'object') return;
   const value = toast as Partial<ActionToast>;
-  if ((value.type !== 'success' && value.type !== 'warning') || typeof value.title !== 'string' || typeof value.message !== 'string') return;
+  if (!['success', 'info', 'warning', 'error'].includes(value.type as string) || typeof value.title !== 'string' || typeof value.message !== 'string') return;
   window.dispatchEvent(new CustomEvent<ActionToast>('luvzy:toast', { detail: value as ActionToast }));
 }
 

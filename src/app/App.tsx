@@ -1,7 +1,7 @@
 import { Fragment, Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUpDown, BadgeCheck, Ban, Bell, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, CircleHelp, CloudUpload, Crown, Clock3, Compass, Coins, Eye, FileText, Flag, Headphones, Heart, HeartHandshake, ChartNoAxesColumn, Image as ImageIcon, Info, Landmark, Briefcase, Cake, Camera, ChefHat, ChevronLeft, ShieldAlert, Hourglass, LifeBuoy, UserRoundCheck, Coffee, Dumbbell, Film, Flower2, Gamepad2, Mic, Mountain, Music, Palette, PawPrint, PenLine, Plane, Shirt, Trophy, Utensils, Home, Mail, ShieldCheck, SquarePlay, UserRoundX, Layers3, LockKeyhole, LogOut, MapPin, Megaphone, MessageCircle, MoreHorizontal, Pencil, Phone, Play, Plus, RefreshCw, Search, Send, Settings, Shield, SlidersHorizontal, Sparkles, Star, Trash2, Upload, UserRound, UsersRound, Video, Wallet, X, Zap, MessageCircleOff, ShieldOff } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUpDown, BadgeCheck, Ban, Bell, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, CircleHelp, CloudUpload, Crown, Clock3, Compass, Coins, Eye, FileText, Flag, Headphones, Heart, HeartHandshake, ChartNoAxesColumn, Image as ImageIcon, Info, Landmark, Briefcase, Cake, Camera, ChefHat, ChevronLeft, ShieldAlert, Hourglass, LifeBuoy, UserRoundCheck, Coffee, Dumbbell, Film, Flower2, Gamepad2, Mic, Mountain, Music, Palette, PawPrint, PenLine, Plane, Shirt, Trophy, Utensils, Home, Mail, ShieldCheck, SquarePlay, UserRoundX, Layers3, LockKeyhole, LogOut, MapPin, Megaphone, MessageCircle, MoreHorizontal, Pencil, Phone, Play, Plus, RefreshCw, Search, Send, Settings, Shield, SlidersHorizontal, Sparkles, Star, Trash2, Upload, UserRound, UsersRound, Video, Wallet, X, Zap, MessageCircleOff, ShieldOff, CircleX, CircleCheck } from 'lucide-react';
 import { interests } from '../mocks/fixtures';
 import { useDemoStore } from '../stores/demoStore';
 import { useWalletStore } from '../stores/walletStore';
@@ -97,8 +97,13 @@ const accountGated = (profile: Profile) => profile.verificationPending === true 
 /** Sign-in and registration show their messages inline on the form, so they never show toasts. */
 const TOAST_FREE_PATHS = new Set(['/login', '/register']);
 
+/** How long a toast stays; its countdown bar runs for the same time. */
+const TOAST_DURATION_MS = 4500;
+
 function ToastHost() {
   const [toast, setToast] = useState<ActionToast | null>(null);
+  // Each toast gets a fresh id so its countdown bar restarts even when the same text is shown twice.
+  const [toastId, setToastId] = useState(0);
   const timeoutRef = useRef<number | null>(null);
   const { pathname } = useLocation();
   const toastsAllowed = !TOAST_FREE_PATHS.has(pathname.replace(/\/+$/, '') || '/');
@@ -111,8 +116,9 @@ function ToastHost() {
       if (!toastsAllowedRef.current) return;
       const custom = event as CustomEvent<ActionToast>;
       setToast(custom.detail);
+      setToastId((id) => id + 1);
       if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current);
-      timeoutRef.current = window.setTimeout(() => setToast(null), 4500);
+      timeoutRef.current = window.setTimeout(() => setToast(null), TOAST_DURATION_MS);
     };
     window.addEventListener('luvzy:toast', show);
     return () => {
@@ -120,8 +126,10 @@ function ToastHost() {
       if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current);
     };
   }, []);
-  return <div className={`toast ${toast ? 'show' : ''} ${toast?.type ?? ''}`} role={toast?.type === 'warning' ? 'alert' : 'status'} aria-live={toast?.type === 'warning' ? 'assertive' : 'polite'}>
-    {toast && <><span className="toast-icon">{toast.type === 'success' ? <Check size={23} /> : <AlertTriangle size={22} />}</span><span className="toast-copy"><strong>{toast.title}</strong><span>{toast.message}</span></span><button type="button" className="toast-dismiss" aria-label={"Dismiss notification"} onClick={() => setToast(null)}><X size={17} /></button></>}
+  const urgent = toast?.type === 'warning' || toast?.type === 'error';
+  const ToastIcon = toast?.type === 'success' ? CircleCheck : toast?.type === 'info' ? Info : toast?.type === 'error' ? CircleX : AlertTriangle;
+  return <div className={`toast ${toast ? 'show' : ''} ${toast?.type ?? ''}`} role={urgent ? 'alert' : 'status'} aria-live={urgent ? 'assertive' : 'polite'}>
+    {toast && <><span className="toast-icon" aria-hidden="true"><ToastIcon size={24} strokeWidth={2.2} /></span><span className="toast-copy"><strong>{toast.title}</strong><span>{toast.message}</span></span><button type="button" className="toast-dismiss" aria-label={"Dismiss notification"} onClick={() => setToast(null)}><X size={18} /></button><span className="toast-progress" aria-hidden="true"><i key={toastId} style={{ animationDuration: `${TOAST_DURATION_MS}ms` }} /></span></>}
   </div>;
 }
 
