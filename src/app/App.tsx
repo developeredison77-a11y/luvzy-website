@@ -3392,7 +3392,7 @@ function ChatsPage() {
         {selected && callPerson ? <>
           <header className="nc-chat-person">
             <button type="button" className="nc-chat-back" aria-label={"Back to conversations"} onClick={() => { setSelectedId(null); setDraft(''); navigate('/chats'); }}><ArrowLeft size={20} /></button>
-            <span className="nc-chat-avatar">{selected.participant.photo ? <img src={selected.participant.photo} alt="" /> : <b>{selected.participant.name.slice(0, 1).toUpperCase()}</b>}</span>
+            <Link className="nc-chat-avatar" to={memberPath(selected.participant)} aria-label={`View ${selected.participant.name}'s profile`}>{selected.participant.photo ? <img src={selected.participant.photo} alt="" /> : <b>{selected.participant.name.slice(0, 1).toUpperCase()}</b>}</Link>
             <span><strong>{selected.participant.name}</strong><small>{"Private conversation"}</small></span>
             <div className="nc-chat-person-actions">
               {viewerRole === 'boy' && selected.participant.role === 'girl' && selected.participant.video_call_enabled && <CallButton person={{ ...callPerson, coinsPerMinute: selected.participant.video_coins_per_minute }} mode="video" chatAction />}
@@ -3424,7 +3424,7 @@ function ChatsPage() {
               const day = formatDate(message.created_at, 'dateLong');
               const showDay = day !== previousDay;
               previousDay = day;
-              return <Fragment key={message.id}>{showDay && <div className="nc-chat-day"><span>{day}</span></div>}<div className={`nc-chat-message ${message.mine ? 'mine' : ''}`}>{!message.mine && (selected.participant.photo ? <img src={selected.participant.photo} alt="" /> : <span className="nc-chat-message-initial">{selected.participant.name.slice(0, 1).toUpperCase()}</span>)}<p>{message.body}<time>{chatTimestamp(message.created_at)}{message.mine && <MessageTicks message={message} />}</time></p></div></Fragment>;
+              return <Fragment key={message.id}>{showDay && <div className="nc-chat-day"><span>{day}</span></div>}<div className={`nc-chat-message ${message.mine ? 'mine' : ''}`}>{!message.mine && <Link className="nc-chat-message-avatar" to={memberPath(selected.participant)} aria-label={`View ${selected.participant.name}'s profile`}>{selected.participant.photo ? <img src={selected.participant.photo} alt="" /> : <span className="nc-chat-message-initial">{selected.participant.name.slice(0, 1).toUpperCase()}</span>}</Link>}<p>{message.body}<time>{chatTimestamp(message.created_at)}{message.mine && <MessageTicks message={message} />}</time></p></div></Fragment>;
             })}
             <div aria-hidden="true" />
           </div>
