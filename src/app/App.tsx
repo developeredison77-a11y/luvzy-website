@@ -1,18 +1,14 @@
 import { Fragment, Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import {
-  AlertTriangle, ArrowLeft, ArrowRight, ArrowUpDown, BadgeCheck, Ban, Bell, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, CircleHelp, CloudUpload, Crown, Clock3, Compass, Coins, Eye, FileText, Flag, Headphones, Heart, HeartHandshake, ChartNoAxesColumn, Image as ImageIcon, Info, Landmark,
-  Briefcase, Cake, Camera, ChefHat, ChevronLeft, ShieldAlert, Hourglass, LifeBuoy, UserRoundCheck, Coffee, Dumbbell, Film, Flower2, Gamepad2, Mic, Mountain, Music, Palette, PawPrint, PenLine, Plane, Shirt, Trophy, Utensils,
-  Home, Mail, ShieldCheck, SquarePlay, UserRoundX, Layers3, LockKeyhole, LogOut, MapPin, Megaphone, MessageCircle, MoreHorizontal, Pencil, Phone, Play, Plus, RefreshCw, Search, Send, Settings, Shield, SlidersHorizontal, Sparkles, Star, Trash2, Upload, UserRound, UsersRound, Video, Wallet, X, Zap,
-} from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUpDown, BadgeCheck, Ban, Bell, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, CircleHelp, CloudUpload, Crown, Clock3, Compass, Coins, Eye, FileText, Flag, Headphones, Heart, HeartHandshake, ChartNoAxesColumn, Image as ImageIcon, Info, Landmark, Briefcase, Cake, Camera, ChefHat, ChevronLeft, ShieldAlert, Hourglass, LifeBuoy, UserRoundCheck, Coffee, Dumbbell, Film, Flower2, Gamepad2, Mic, Mountain, Music, Palette, PawPrint, PenLine, Plane, Shirt, Trophy, Utensils, Home, Mail, ShieldCheck, SquarePlay, UserRoundX, Layers3, LockKeyhole, LogOut, MapPin, Megaphone, MessageCircle, MoreHorizontal, Pencil, Phone, Play, Plus, RefreshCw, Search, Send, Settings, Shield, SlidersHorizontal, Sparkles, Star, Trash2, Upload, UserRound, UsersRound, Video, Wallet, X, Zap, MessageCircleOff, ShieldOff } from 'lucide-react';
 import { interests } from '../mocks/fixtures';
 import { useDemoStore } from '../stores/demoStore';
 import { useWalletStore } from '../stores/walletStore';
 import type { ContactAction, HostTermsState, Person, Profile, Role } from '../types/models';
 import { ageFromDateOfBirth } from '../utils/validation';
 import { TextWithLinks, ENGLISH_LOCALE, englishText, formatDate, formatNumber, formatRelative, type MessageKey, type TranslateFn } from '../text';
-import { ACCOUNT_INACTIVE_MESSAGE, ApiRequestError, SESSION_ENDED_EVENT, VERIFICATION_PENDING_EVENT, backendAssetUrl, customerApi, isUploadCancelled, showToast, type ActionToast, type BlockedProfile, type SafetyReportCategory, type ActiveProfile, type CallPayload, type CallType, type ChatConversation, type ChatMessageRecord, type Customer, type ExploreProfileRecord, type HomeProfile, type ReceivedLikeProfile, type HomeStory, type HomeStoryComment, type HomeStorySettings, type HostEarningsChart, type HostEarningsMetric, type HostPayoutAccount, type HostWithdrawalEligibility, type HostWithdrawalRecord, type InboxNotification, type NotificationTab, type CoinPackage, type CurrentHostPlan, type HostPlan, type SpotlightBooking, type SpotlightSettings, type WalletOrder, type WalletInsightsSummary, type WalletTransaction } from '../services/customerApi';
+import { ACCOUNT_INACTIVE_MESSAGE, ApiRequestError, SESSION_ENDED_EVENT, VERIFICATION_PENDING_EVENT, backendAssetUrl, customerApi, isUploadCancelled, showToast, type ActionToast, type BlockedProfile, type SafetyReportCategory, type BlockScope, type ActiveProfile, type CallPayload, type CallType, type ChatConversation, type ChatMessageRecord, type Customer, type ExploreProfileRecord, type HomeProfile, type ReceivedLikeProfile, type HomeStory, type HomeStoryComment, type HomeStorySettings, type HostEarningsChart, type HostEarningsMetric, type HostPayoutAccount, type HostWithdrawalEligibility, type HostWithdrawalRecord, type InboxNotification, type NotificationTab, type CoinPackage, type CurrentHostPlan, type HostPlan, type SpotlightBooking, type SpotlightSettings, type WalletOrder, type WalletInsightsSummary, type WalletTransaction } from '../services/customerApi';
 import { PLAY_STORE_URL, androidAppIntentUrl, isAndroid } from '../config/appLinks';
 import { loadRazorpay } from '../services/razorpay';
 import { connectRealtime, isRealtimeConnected, useRealtimeRefresh } from '../services/realtime';
@@ -2631,7 +2627,7 @@ function HomeMemberProfilePage() {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const [actionError, setActionError] = useState('');
+  const [blockOpen, setBlockOpen] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
   useRealtimeRefresh(['profile', 'profiles', 'explore', 'favorites', 'likes', 'safety'], () => setRefreshVersion((version) => version + 1));
 
@@ -2689,16 +2685,12 @@ function HomeMemberProfilePage() {
     }
   };
 
-  const blockMember = async () => {
-    setSaving(true);
-    setActionError('');
-    try {
-      await customerApi.setHomeInteraction(person.id, 'block', true);
-      navigate('/safety');
-    } catch (cause) {
-      setActionError(cause instanceof Error && cause.message ? cause.message : "This member could not be blocked. Try again.");
-      setSaving(false);
-    }
+  const blockMember = async (scope: BlockScope) => {
+    await customerApi.blockMember(person.id, scope);
+    showToast(blockedToast(person.name, scope));
+    // A block on LUVZY makes this profile unavailable, so leave it; a messages-only block keeps it.
+    if (scope === 'all') navigate('/home');
+    else setBlockOpen(false);
   };
 
   const contactActions = new Set(person.available_actions ?? []);
@@ -2731,11 +2723,11 @@ function HomeMemberProfilePage() {
           {canMessage && <Link className="nc-member-profile-outline" to={chatPath(person)}><MessageCircle size={20} /> {"Message"}</Link>}
           {callModes.map((mode) => <CallButton key={mode} person={{ ...callPerson, coinsPerMinute: mode === 'audio' ? person.audio_coins_per_minute ?? 0 : person.video_coins_per_minute ?? 0 }} mode={mode} triggerClassName="nc-member-profile-outline" label={callModes.length > 1 ? (mode === 'video' ? "Video call" : "Audio call") : "Call"} />)}
         </div>
-        <div className="nc-member-profile-safety"><button type="button" onClick={() => setReportOpen(true)}><ShieldAlert size={20} /> {"Report"}</button><button type="button" disabled={saving} onClick={() => void blockMember()}><Ban size={20} /> {"Block"}</button></div>
-        {actionError && <p className="form-error" role="alert">{actionError}</p>}
+        <div className="nc-member-profile-safety"><button type="button" onClick={() => setReportOpen(true)}><ShieldAlert size={20} /> {"Report"}</button><button type="button" onClick={() => setBlockOpen(true)}><Ban size={20} /> {"Block"}</button></div>
       </article>
     </div>
     {reportOpen && <ReportMemberDialog member={{ id: person.id, name: person.name }} onClose={() => setReportOpen(false)} />}
+    {blockOpen && <BlockChoiceDialog name={person.name} onConfirm={blockMember} onClose={() => setBlockOpen(false)} />}
   </section>;
 }
 
@@ -3353,7 +3345,7 @@ function ChatsPage() {
     setConversations((current) => current.filter((item) => item.id !== id));
     setSelectedId(null);
     setDraft('');
-    showToast({ type: 'success', title: `${participant.name} is blocked.`, message: "They can no longer contact you on LUVZY." });
+    showToast(blockedToast(participant.name, 'all'));
     navigate('/chats');
   };
 
@@ -3365,7 +3357,7 @@ function ChatsPage() {
       const response = await customerApi.unblockChatConversation(selected.id);
       if (response.data && response.blocked !== 'all') {
         updateConversation(response.data);
-        showToast({ type: 'success', title: `Messages from ${selected.participant.name} are unblocked.`, message: "You can message each other again." });
+        showToast(unblockedToast(selected.participant.name, 'chat'));
       } else blockedEverywhere();
     } catch (error) {
       setSendError(error instanceof Error && error.message ? error.message : "Messages could not be unblocked. Try again.");
@@ -3482,6 +3474,53 @@ function ChatsPage() {
   </section>;
 }
 
+/** What the member is told after blocking or unblocking, by how far the block goes. */
+function blockedToast(name: string, scope: BlockScope): ActionToast {
+  return scope === 'chat'
+    ? { type: 'success', title: `You blocked messages from ${name}`, message: "They can't message you, and you can't message them." }
+    : { type: 'success', title: `${name} is blocked on LUVZY`, message: "They can't see your profile or contact you. Unblock anytime in Settings \u203a Blocked members." };
+}
+function unblockedToast(name: string, scope: BlockScope): ActionToast {
+  return scope === 'chat'
+    ? { type: 'success', title: `You unblocked messages from ${name}`, message: "You can message each other again." }
+    : { type: 'success', title: `${name} is unblocked`, message: "You can see each other on LUVZY again." };
+}
+
+/** Asks how far to block a member. Nothing is chosen up front, so a block is always a deliberate pick. `onConfirm` throws to show an error here. */
+function BlockChoiceDialog({ name, onConfirm, onClose }: { name: string; onConfirm: (scope: BlockScope) => Promise<void>; onClose: () => void }) {
+  const [scope, setScope] = useState<BlockScope | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState('');
+  useDialogAccessibility(true, onClose);
+  const confirm = async () => {
+    if (!scope || busy) return;
+    setBusy(true);
+    setFailure('');
+    try {
+      await onConfirm(scope);
+    } catch (cause) {
+      setFailure(cause instanceof Error && cause.message ? cause.message : "This member could not be blocked. Try again.");
+      setBusy(false);
+    }
+  };
+  const options: Array<{ value: BlockScope; icon: React.ReactElement; title: string; text: string }> = [
+    { value: 'chat', icon: <MessageCircleOff size={24} />, title: "Block messages only", text: `${name} can't send you messages and you can't message them. You can still see each other's profiles.` },
+    { value: 'all', icon: <ShieldOff size={24} />, title: "Block on LUVZY", text: `Like Facebook: ${name} can't see your profile, stories or activity, and can't message, call or find you on LUVZY. You won't see theirs either.` },
+  ];
+  return <ModalPortal onClick={onClose}><section className="dialog-card nc-chat-dialog nc-block-dialog" role="dialog" aria-modal="true" aria-labelledby="nc-block-title" onClick={(event) => event.stopPropagation()}>
+    <h2 id="nc-block-title">{`Block ${name}`}</h2>
+    <fieldset className="nc-block-options"><legend className="nc-chat-sr">{"How far to block"}</legend>
+      {options.map((option) => <label key={option.value} className={`nc-block-card${scope === option.value ? ' is-selected' : ''}`}>
+        <input type="radio" name="block-scope" checked={scope === option.value} onChange={() => setScope(option.value)} />
+        <span className="nc-block-card-icon" aria-hidden="true">{option.icon}</span>
+        <span className="nc-block-card-copy"><strong>{option.title}</strong><small>{option.text}</small></span>
+      </label>)}
+    </fieldset>
+    {failure && <p className="form-error" role="alert">{failure}</p>}
+    <div className="nc-chat-dialog-actions"><button type="button" className="btn outline" disabled={busy} onClick={onClose}>{"Cancel"}</button><button type="button" className="btn primary nc-chat-danger" disabled={!scope || busy} onClick={() => void confirm()}>{busy ? "Blocking…" : scope === 'chat' ? "Block messages" : scope === 'all' ? "Block on LUVZY" : "Block"}</button></div>
+  </section></ModalPortal>;
+}
+
 /** "Online", or "last seen today at 5:39 am" / "last seen yesterday at …" / "last seen 12 Nov at …" (with the year for an earlier year); empty when unknown. */
 function chatPresenceText(participant: { online?: boolean; last_seen_at?: string | null }): string {
   if (participant.online) return "Online";
@@ -3536,7 +3575,7 @@ function ChatContactPanel({ conversation, messages, onClose, onUpdated, onBlocke
       const response = await customerApi.unblockChatConversation(conversation.id);
       if (response.data && response.blocked !== 'all') {
         onUpdated(response.data);
-        showToast({ type: 'success', title: `Messages from ${participant.name} are unblocked.`, message: "You can message each other again." });
+        showToast(unblockedToast(participant.name, 'chat'));
       } else onBlockedEverywhere();
     } catch (cause) {
       setActionError(cause instanceof Error && cause.message ? cause.message : "Messages could not be unblocked. Try again.");
@@ -3578,34 +3617,14 @@ function ChatBlockDialog({ conversation, onClose, onUpdated, onBlockedEverywhere
   conversation: ChatConversation; onClose: () => void; onUpdated: (conversation: ChatConversation) => void; onBlockedEverywhere: () => void;
 }) {
   const name = conversation.participant.name;
-  const [scope, setScope] = useState<'chat' | 'all'>('chat');
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState('');
-  useDialogAccessibility(true, onClose);
-  const confirm = async () => {
-    if (busy) return;
-    setBusy(true);
-    setFailure('');
-    try {
-      const response = await customerApi.blockChatConversation(conversation.id, scope);
-      if (scope === 'all' || response.blocked === 'all') { onBlockedEverywhere(); return; }
-      onUpdated(response.data ?? (await customerApi.chatConversation(conversation.id)).data);
-      showToast({ type: 'success', title: `Messages from ${name} are blocked.`, message: "You can still see each other elsewhere on LUVZY." });
-      onClose();
-    } catch (cause) {
-      setFailure(cause instanceof Error && cause.message ? cause.message : "This member could not be blocked. Try again.");
-      setBusy(false);
-    }
+  const confirm = async (scope: BlockScope) => {
+    const response = await customerApi.blockChatConversation(conversation.id, scope);
+    if (scope === 'all' || response.blocked === 'all') { onBlockedEverywhere(); return; }
+    onUpdated(response.data ?? (await customerApi.chatConversation(conversation.id)).data);
+    showToast(blockedToast(name, 'chat'));
+    onClose();
   };
-  return <ModalPortal onClick={onClose}><section className="dialog-card nc-chat-dialog" role="dialog" aria-modal="true" aria-labelledby="nc-chat-block-title" onClick={(event) => event.stopPropagation()}>
-    <h2 id="nc-chat-block-title">{`Block ${name}`}</h2>
-    <fieldset className="nc-chat-choices"><legend className="nc-chat-sr">{"Block options"}</legend>
-      <label className={`nc-chat-choice${scope === 'chat' ? ' is-selected' : ''}`}><input type="radio" name="block-scope" checked={scope === 'chat'} onChange={() => setScope('chat')} /><span><strong>{"Block messages"}</strong><small>{`You won't receive messages from ${name} and can't message them. You'll still see each other elsewhere on LUVZY.`}</small></span></label>
-      <label className={`nc-chat-choice${scope === 'all' ? ' is-selected' : ''}`}><input type="radio" name="block-scope" checked={scope === 'all'} onChange={() => setScope('all')} /><span><strong>{"Block everywhere"}</strong><small>{`${name} won't be able to find you, see your profile or stories, or contact you anywhere on LUVZY.`}</small></span></label>
-    </fieldset>
-    {failure && <p className="form-error" role="alert">{failure}</p>}
-    <div className="nc-chat-dialog-actions"><button type="button" className="btn outline" disabled={busy} onClick={onClose}>{"Cancel"}</button><button type="button" className="btn primary nc-chat-danger" disabled={busy} onClick={() => void confirm()}>{busy ? "Blocking…" : "Block"}</button></div>
-  </section></ModalPortal>;
+  return <BlockChoiceDialog name={name} onConfirm={confirm} onClose={onClose} />;
 }
 
 function ChatReportDialog({ conversation, messages, onClose, onUpdated, onBlockedEverywhere }: {
@@ -5197,7 +5216,7 @@ function SafetyPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
-  const [unblocking, setUnblocking] = useState<number | null>(null);
+  const [unblocking, setUnblocking] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
   const [manageOpen, setManageOpen] = useState(false);
   const [reportKind, setReportKind] = useState<SafetyReportKind | null>(null);
@@ -5238,7 +5257,7 @@ function SafetyPage() {
     setActionError('');
     try {
       const { data, meta } = await customerApi.blockedProfiles(Math.floor(current.length / BLOCKED_PAGE_SIZE) + 1, BLOCKED_PAGE_SIZE);
-      setBlocked((latest) => [...latest, ...data.filter((item) => !latest.some((existing) => existing.id === item.id))]);
+      setBlocked((latest) => [...latest, ...data.filter((item) => !latest.some((existing) => blockKey(existing) === blockKey(item)))]);
       if (typeof meta.total === 'number') setTotal(meta.total);
     } catch (cause) {
       setActionError(cause instanceof Error && cause.message ? cause.message : "More blocked profiles could not be loaded.");
@@ -5248,15 +5267,16 @@ function SafetyPage() {
   }
   async function unblock(member: BlockedProfile) {
     if (unblocking !== null) return;
-    setUnblocking(member.id);
+    setUnblocking(blockKey(member));
     setActionError('');
+    const scope: BlockScope = member.scope === 'chat' ? 'chat' : 'all';
     try {
-      await customerApi.unblockProfile(member.id);
-      const remaining = blocked.filter((item) => item.id !== member.id);
+      await (scope === 'chat' ? customerApi.unblockProfile(member.id, 'chat') : customerApi.unblockProfile(member.id));
+      const remaining = blocked.filter((item) => blockKey(item) !== blockKey(member));
       const left = Math.max(0, total - 1);
       setBlocked(remaining);
       setTotal(left);
-      showToast({ type: 'success', title: "Profile unblocked", message: t('safety.page.unblocked_message', { name: member.name }) });
+      showToast(unblockedToast(member.name, scope));
       // The pressed button is gone: keep keyboard focus in the dialog or panel.
       window.requestAnimationFrame(() => (document.querySelector<HTMLElement>('.safety-dialog') ?? document.getElementById('blocked-profiles'))?.focus());
       if (!remaining.length && left > 0) void loadMore(remaining);
@@ -5275,7 +5295,7 @@ function SafetyPage() {
   const blockedTotal = Math.max(total, blocked.length);
   const hasMore = blocked.length < total;
   const hiddenCount = Math.max(0, blockedTotal - BLOCKED_PREVIEW_COUNT);
-  const blockedRows = (members: BlockedProfile[]) => members.map((member) => <BlockedProfileRow key={member.id} member={member} busy={unblocking !== null} unblocking={unblocking === member.id} onUnblock={() => void unblock(member)} />);
+  const blockedRows = (members: BlockedProfile[]) => members.map((member) => <BlockedProfileRow key={blockKey(member)} member={member} busy={unblocking !== null} unblocking={unblocking === blockKey(member)} onUnblock={() => void unblock(member)} />);
 
   return <section className="page nc-safety-page safety-center">
     <header className="safety-hero">
@@ -5357,12 +5377,15 @@ function SafetyAvatar({ name, photo }: { name: string; photo: string | null }) {
   return <span className="safety-avatar" aria-hidden="true">{photo && !failed ? <img src={photo} alt="" onError={() => setFailed(true)} /> : name.trim().charAt(0).toUpperCase()}</span>;
 }
 
+/** One row per member and kind of block: a member can be blocked for messages only and later on LUVZY. */
+const blockKey = (member: BlockedProfile) => `${member.id}:${member.scope === 'chat' ? 'chat' : 'all'}`;
+
 function BlockedProfileRow({ member, busy, unblocking, onUnblock }: { member: BlockedProfile; busy: boolean; unblocking: boolean; onUnblock: () => void }) {
   const t = englishText;
   const blockedOn = safetyDate(member.blocked_at);
   return <div className="blocked-row">
     <SafetyAvatar name={member.name} photo={member.photo} />
-    <span className="safety-blocked-name"><strong>{member.name}</strong>{(member.age || blockedOn) && <small>{[member.age ? `${member.age}` : '', blockedOn ? t('safety.row.blocked_on', { date: blockedOn }) : ''].filter(Boolean).join(' · ')}</small>}</span>
+    <span className="safety-blocked-name"><strong>{member.name}</strong>{(member.age || blockedOn) && <small>{[member.age ? `${member.age}` : '', blockedOn ? t('safety.row.blocked_on', { date: blockedOn }) : ''].filter(Boolean).join(' · ')}</small>}<small className="safety-block-scope">{member.scope === 'chat' ? "Messages only" : "Blocked on LUVZY"}</small></span>
     <button className="btn outline" type="button" aria-label={t('safety.row.unblock_aria', { name: member.name })} disabled={busy} onClick={onUnblock}>{unblocking ? "Unblocking…" : "Unblock"}</button>
   </div>;
 }

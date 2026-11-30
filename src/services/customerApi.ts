@@ -30,7 +30,9 @@ export type InboxNotification = {
   person?: ExploreProfileRecord | null;
 };
 export type NotificationsPageResponse = { data: InboxNotification[]; meta: { unread_count: number; current_page: number; last_page: number; counts?: Partial<Record<NotificationTab, number>> } };
-export type BlockedProfile = { id: number; name: string; age: number | null; photo: string | null; blocked_at: string };
+/** `scope`: 'chat' for a messages-only block, 'all' (or absent on an older API) for a block on LUVZY. */
+export type BlockScope = 'chat' | 'all';
+export type BlockedProfile = { id: number; name: string; age: number | null; photo: string | null; blocked_at: string; scope?: BlockScope };
 export type BlockedProfilesPage = { data: BlockedProfile[]; meta: { current_page: number; last_page: number; per_page: number; total: number } };
 export type SafetyReportCategory = 'spam' | 'harassment' | 'impersonation' | 'inappropriate_content' | 'other';
 export type SafetyReportInput = {
@@ -488,8 +490,10 @@ export const customerApi = {
   setHomeInteraction: (targetId: number, type: 'like' | 'interest' | 'follow' | 'block', active: boolean) => request<{ active: boolean }>(`/home/interactions/${targetId}`, { method: 'PUT', body: JSON.stringify({ type, active }) }),
   setPresence: (online: boolean) => request<{ online: boolean }>('/home/presence', { method: 'PATCH', body: JSON.stringify({ online }) }),
   updateHomeProfile: (data: HomeProfileUpdate) => request<{ message: string }>('/home/profile', { method: 'PATCH', body: JSON.stringify(data) }),
-  blockedProfiles: (page = 1, perPage = 20, signal?: AbortSignal) => request<BlockedProfilesPage>(`/safety/blocked?page=${page}&per_page=${perPage}`, { signal, cache: 'no-store' }),
-  unblockProfile: (userId: number) => request<{ active: boolean }>(`/safety/blocked/${userId}`, { method: 'DELETE' }),
+  blockedProfiles: (page = 1, perPage = 20, signal?: AbortSignal) => request<BlockedProfilesPage>(`/safety/blocked?include=chat&page=${page}&per_page=${perPage}`, { signal, cache: 'no-store' }),
+  /** `scope: 'chat'` removes a messages-only block; without it the block on LUVZY is removed. */
+  unblockProfile: (userId: number, scope?: BlockScope) => request<{ active: boolean }>(`/safety/blocked/${userId}${scope === 'chat' ? '?scope=chat' : ''}`, { method: 'DELETE' }, { quiet: true }),
+  blockMember: (userId: number, scope: BlockScope) => request<{ blocked: string; user_id: number }>('/safety/blocked', { method: 'POST', body: JSON.stringify({ user_id: userId, scope }) }, { quiet: true }),
   reportMember: (report: SafetyReportInput) => request<SafetyReportResult>('/safety/reports', { method: 'POST', body: JSON.stringify(report) }),
   deleteAccount: (confirmation: string, reason = '') => request<{ message: string; data: { closed_at: string } }>('/account/deletion', { method: 'POST', body: JSON.stringify({ confirmation, ...(reason.trim() ? { reason: reason.trim() } : {}) }) }),
   createHomePost: (body: string) => request<{ data: HomePost }>('/home/posts', { method: 'POST', body: JSON.stringify({ body }) }),

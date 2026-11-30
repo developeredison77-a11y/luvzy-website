@@ -128,7 +128,8 @@ describe('member profile, safety and account closure', () => {
       await waitFor(() => expect(unblock).toHaveBeenCalledWith(42));
       await waitFor(() => expect(screen.queryByText('Asha')).not.toBeInTheDocument());
       expect(screen.getByText('Mira')).toBeInTheDocument();
-      expect(screen.getByText('Asha is no longer blocked.')).toBeInTheDocument();
+      expect(screen.getByText('Asha is unblocked')).toBeInTheDocument();
+      expect(screen.getByText('You can see each other on LUVZY again.')).toBeInTheDocument();
     });
 
     it('keeps the member listed and explains when unblocking fails, then shows the empty state', async () => {
@@ -465,18 +466,21 @@ describe('member profile, safety and account closure', () => {
       expect(screen.getByRole('dialog', { name: /report backend profile/i })).toBeInTheDocument();
     });
 
-    it('blocks the member through the interaction API and opens the Safety center', async () => {
+    it('asks how far to block, then blocks on LUVZY through the safety API and leaves the profile', async () => {
       signInWithStubs();
       vi.spyOn(customerApi, 'homeProfile').mockResolvedValue(detail);
-      const block = vi.spyOn(customerApi, 'setHomeInteraction').mockResolvedValue({ active: true });
-      vi.spyOn(customerApi, 'blockedProfiles').mockResolvedValue(blockedPage([{ ...asha, id: 8, name: 'Backend Profile' }]));
+      const block = vi.spyOn(customerApi, 'blockMember').mockResolvedValue({ blocked: 'all', user_id: 8 });
       const user = userEvent.setup();
       renderApp('/home/profile/8');
 
       await user.click(await screen.findByRole('button', { name: /^block$/i }));
-      await waitFor(() => expect(block).toHaveBeenCalledWith(8, 'block', true));
-      expect(await screen.findByRole('heading', { name: 'Safety center' })).toBeInTheDocument();
-      expect(await screen.findByText('Backend Profile')).toBeInTheDocument();
+      const dialog = await screen.findByRole('dialog', { name: 'Block Backend Profile' });
+      expect(block).not.toHaveBeenCalled();
+      await user.click(within(dialog).getByRole('radio', { name: /Block on LUVZY/ }));
+      await user.click(within(dialog).getByRole('button', { name: 'Block on LUVZY' }));
+      await waitFor(() => expect(block).toHaveBeenCalledWith(8, 'all'));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(screen.queryByRole('heading', { name: 'Safety center' })).not.toBeInTheDocument();
     });
   });
 

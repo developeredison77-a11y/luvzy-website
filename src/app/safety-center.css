@@ -148,3 +148,5 @@ html body .nc-safety-page.safety-center{--sc-panel:linear-gradient(155deg,#24133
 @media (max-width:560px){
 :where([dir="rtl"]) .safety-principle{padding:16px}
 }
+
+.safety-block-scope{display:block;margin-top:2px;color:#e7b6ff;font-size:11px}

@@ -139,8 +139,9 @@ describe('chat Contact info panel', () => {
     const panel = await openPanel(user);
     await user.click(within(panel).getByRole('button', { name: 'Block Chat Partner' }));
     const dialog = await screen.findByRole('dialog', { name: 'Block Chat Partner' });
-    expect(within(dialog).getByRole('radio', { name: /Block messages/ })).toBeChecked();
-    await user.click(within(dialog).getByRole('button', { name: 'Block' }));
+    expect(within(dialog).getByRole('radio', { name: /Block messages only/ })).not.toBeChecked();
+    await user.click(within(dialog).getByRole('radio', { name: /Block messages only/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Block messages' }));
     await waitFor(() => expect(block).toHaveBeenCalledWith(44, 'chat'));
     expect(await screen.findByText('You blocked messages from Chat Partner.')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: /type a message/i })).not.toBeInTheDocument();
@@ -163,8 +164,8 @@ describe('chat Contact info panel', () => {
     const panel = await openPanel(user);
     await user.click(within(panel).getByRole('button', { name: 'Block Chat Partner' }));
     const dialog = await screen.findByRole('dialog', { name: 'Block Chat Partner' });
-    await user.click(within(dialog).getByRole('radio', { name: /Block everywhere/ }));
-    await user.click(within(dialog).getByRole('button', { name: 'Block' }));
+    await user.click(within(dialog).getByRole('radio', { name: /Block on LUVZY/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Block on LUVZY' }));
     await waitFor(() => expect(block).toHaveBeenCalledWith(44, 'all'));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.queryByRole('button', { name: 'Contact info for Chat Partner' })).not.toBeInTheDocument();
