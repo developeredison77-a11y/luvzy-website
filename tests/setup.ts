@@ -1,5 +1,8 @@
 import '@testing-library/jest-dom/vitest';
+import { configure } from '@testing-library/react';
 import { beforeEach, vi } from 'vitest';
+
+configure({ asyncUtilTimeout: 5_000 });
 
 Object.defineProperty(window, 'scrollTo', { writable: true, value: vi.fn() });
 

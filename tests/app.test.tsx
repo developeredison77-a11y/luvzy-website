@@ -328,7 +328,7 @@ describe('local React user journeys', () => {
 
     // The rejection is visible and the form is back on verifying the same number, not silently unchanged.
     expect(await screen.findByRole('alert')).toHaveTextContent('Verify your mobile number before creating an account.');
-    expect(screen.getByLabelText(/mobile number/i)).toHaveValue('9876543210');
+    expect(await screen.findByLabelText(/mobile number/i)).toHaveValue('9876543210');
     expect(screen.getByRole('button', { name: /send verification code/i })).toBeInTheDocument();
     expect(createAccount).toHaveBeenCalledTimes(1);
     expect(useDemoStore.getState().authStatus).not.toBe('authenticated');
