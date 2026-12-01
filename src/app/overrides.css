@@ -1782,6 +1782,9 @@ html body:has(.nc-wallet-page) .wrap{width:100%;max-width:none;margin-inline:0;p
 .nc-wallet-page .nc-wallet-history-list b{flex:none;padding:8px 14px;border-radius:999px;font-size:14px;font-weight:800;white-space:nowrap}
 .nc-wallet-page .nc-wallet-history-list b.is-credit{background:#10b98126;color:#5eead4;border:1px solid #10b98155}
 .nc-wallet-page .nc-wallet-history-list b.is-debit{background:#f43f5e1f;color:#fda4af;border:1px solid #f43f5e44}
+.nc-wallet-page .nc-wallet-history-list b.is-pending{background:#f59e0b1f;color:#fcd34d;border:1px solid #f59e0b55}
+.nc-wallet-page .nc-wallet-orders{margin-top:18px}
+.nc-wallet-page .nc-wallet-history-copy small{overflow-wrap:anywhere}
 .nc-wallet-page .nc-wallet-load-more{display:block;margin:16px auto 0;padding:10px 22px;border:1px solid #ffffff40;border-radius:999px;background:none;color:#f3eaff;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
 
 @media(max-width:980px){
@@ -2675,3 +2678,6 @@ html .spotlight-heading > p:last-child { color: #b9aec9; }
 @media(prefers-reduced-motion:reduce){.toast{transition:opacity .15s ease}.toast .toast-progress i{animation:none;transform:scaleX(.35)}}
 :where([dir="rtl"]) .toast{left:clamp(16px,3vw,32px);right:auto;text-align:right;border:1px solid color-mix(in srgb,var(--toast-accent) 55%,transparent);padding:18px}
 :where([dir="rtl"]) .toast .toast-progress i{transform-origin:right center}
+/* Razorpay Checkout: the site is color-scheme dark and Razorpay's frame is light, so Chrome paints the frame an opaque
+   white canvas over the whole screen. Matching the frame's scheme keeps it transparent: the popup sits over our backdrop. */
+.razorpay-container .razorpay-checkout-frame{color-scheme:light}

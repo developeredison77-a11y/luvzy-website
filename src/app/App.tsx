@@ -1,16 +1,16 @@
 import { Fragment, Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUpDown, BadgeCheck, Ban, Bell, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, CircleHelp, CloudUpload, Crown, Clock3, Compass, Coins, Eye, FileText, Flag, Headphones, Heart, HeartHandshake, ChartNoAxesColumn, Image as ImageIcon, Info, Landmark, Briefcase, Cake, Camera, ChefHat, ChevronLeft, ShieldAlert, Hourglass, LifeBuoy, UserRoundCheck, Coffee, Dumbbell, Film, Flower2, Gamepad2, Mic, Mountain, Music, Palette, PawPrint, PenLine, Plane, Shirt, Trophy, Utensils, Home, Mail, ShieldCheck, SquarePlay, UserRoundX, Layers3, LockKeyhole, LogOut, MapPin, Megaphone, MessageCircle, MoreHorizontal, Pencil, Phone, Play, Plus, RefreshCw, Search, Send, Settings, Shield, SlidersHorizontal, Sparkles, Star, Trash2, Upload, UserRound, UsersRound, Video, Wallet, X, Zap, MessageCircleOff, ShieldOff, CircleX, CircleCheck } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUpDown, BadgeCheck, Ban, Bell, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, CreditCard, CircleHelp, CloudUpload, Crown, Clock3, Compass, Coins, Eye, FileText, Flag, Headphones, Heart, HeartHandshake, ChartNoAxesColumn, Image as ImageIcon, Info, Landmark, Briefcase, Cake, Camera, ChefHat, ChevronLeft, ShieldAlert, Hourglass, LifeBuoy, UserRoundCheck, Coffee, Dumbbell, Film, Flower2, Gamepad2, Mic, Mountain, Music, Palette, PawPrint, PenLine, Plane, Shirt, Trophy, Utensils, Home, Mail, ShieldCheck, SquarePlay, UserRoundX, Layers3, LockKeyhole, LogOut, MapPin, Megaphone, MessageCircle, MoreHorizontal, Pencil, Phone, Play, Plus, RefreshCw, Search, Send, Settings, Shield, SlidersHorizontal, Sparkles, Star, Trash2, Upload, UserRound, UsersRound, Video, Wallet, X, Zap, MessageCircleOff, ShieldOff, CircleX, CircleCheck } from 'lucide-react';
 import { interests } from '../mocks/fixtures';
 import { useDemoStore } from '../stores/demoStore';
 import { useWalletStore } from '../stores/walletStore';
 import type { ContactAction, HostTermsState, Person, Profile, Role } from '../types/models';
 import { ageFromDateOfBirth } from '../utils/validation';
 import { TextWithLinks, ENGLISH_LOCALE, englishText, formatDate, formatNumber, formatRelative, type MessageKey, type TranslateFn } from '../text';
-import { ACCOUNT_INACTIVE_MESSAGE, ApiRequestError, SESSION_ENDED_EVENT, VERIFICATION_PENDING_EVENT, backendAssetUrl, customerApi, isUploadCancelled, showToast, type ActionToast, type BlockedProfile, type SafetyReportCategory, type BlockScope, type ActiveProfile, type CallPayload, type CallType, type ChatConversation, type ChatMessageRecord, type Customer, type ExploreProfileRecord, type HomeProfile, type ReceivedLikeProfile, type HomeStory, type HomeStoryComment, type HomeStorySettings, type HostEarningsChart, type HostEarningsMetric, type HostPayoutAccount, type HostWithdrawalEligibility, type HostWithdrawalRecord, type InboxNotification, type NotificationTab, type CoinPackage, type CurrentHostPlan, type HostPlan, type SpotlightBooking, type SpotlightSettings, type WalletOrder, type WalletInsightsSummary, type WalletTransaction } from '../services/customerApi';
+import { ACCOUNT_INACTIVE_MESSAGE, ApiRequestError, SESSION_ENDED_EVENT, VERIFICATION_PENDING_EVENT, backendAssetUrl, customerApi, isUploadCancelled, showToast, type ActionToast, type BlockedProfile, type SafetyReportCategory, type BlockScope, type ActiveProfile, type CallPayload, type CallType, type ChatConversation, type ChatMessageRecord, type Customer, type ExploreProfileRecord, type HomeProfile, type ReceivedLikeProfile, type HomeStory, type HomeStoryComment, type HomeStorySettings, type HostEarningsChart, type HostEarningsMetric, type HostPayoutAccount, type HostWithdrawalEligibility, type HostWithdrawalRecord, type InboxNotification, type NotificationTab, type CoinPackage, type CurrentHostPlan, type HostPlan, type SpotlightBooking, type SpotlightSettings, type WalletOrder, type WalletOrderStatus, type WalletInsightsSummary, type WalletTransaction } from '../services/customerApi';
 import { PLAY_STORE_URL, androidAppIntentUrl, isAndroid } from '../config/appLinks';
-import { loadRazorpay } from '../services/razorpay';
+import { loadRazorpay, checkoutLogo, CHECKOUT_THEME } from '../services/razorpay';
 import { connectRealtime, isRealtimeConnected, useRealtimeRefresh } from '../services/realtime';
 import PrivacyPolicyPage from './PrivacyPolicyPage';
 import TermsOfServicePage from './TermsOfServicePage';
@@ -4092,6 +4092,8 @@ const ORDER_POLL_INTERVAL_MS = 1500;
 const ORDER_POLL_ATTEMPTS = 5;
 const ORDER_POLL_MAX_ERRORS = 4;
 const ORDER_POLL_MAX_BACKOFF_MS = 8000;
+/** A payment still `processing` this recently is confirmed again after a refresh or restart (older ones are left to the webhook / reconciliation). */
+const ORDER_RESUME_WINDOW_MS = 30 * 60 * 1000;
 
 function formatPackPrice(pack: CoinPackage) {
   const amount = Number(pack.price).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -4105,6 +4107,17 @@ function formatTransactionDate(value: string) {
 
 /** How many transactions the history shows before "View all". */
 const WALLET_HISTORY_PREVIEW = 5;
+
+/** Friendly chip text and tone for a coin-purchase order status. */
+const WALLET_ORDER_STATUS: Record<WalletOrderStatus, { label: string; tone: 'is-credit' | 'is-debit' | 'is-pending' }> = {
+  paid: { label: "Paid", tone: 'is-credit' },
+  processing: { label: "Processing", tone: 'is-pending' },
+  created: { label: "Awaiting payment", tone: 'is-pending' },
+  failed: { label: "Failed", tone: 'is-debit' },
+  expired: { label: "Expired", tone: 'is-debit' },
+  refunded: { label: "Refunded", tone: 'is-pending' },
+  partially_refunded: { label: "Partially refunded", tone: 'is-pending' },
+};
 
 /** ₹ from paise, e.g. 240 → "₹2.40". */
 function rupeesFromPaise(paise: number) {
@@ -4273,6 +4286,12 @@ function CoinPackagesPage() {
   const [transactionsError, setTransactionsError] = useState('');
   const [summary, setSummary] = useState<WalletInsightsSummary | null>(null);
   const [historyExpanded, setHistoryExpanded] = useState(false);
+  const [orders, setOrders] = useState<WalletOrder[]>([]);
+  const [orderPage, setOrderPage] = useState({ current: 0, last: 1 });
+  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [ordersLoadingMore, setOrdersLoadingMore] = useState(false);
+  const [ordersError, setOrdersError] = useState('');
+  const [ordersExpanded, setOrdersExpanded] = useState(false);
   const mounted = useRef(true);
   const paymentsDisabled = payments !== null && !payments.enabled;
   useEffect(() => {
@@ -4301,9 +4320,21 @@ function CoinPackagesPage() {
       if (!signal?.aborted) setTransactionsError(cause instanceof Error && cause.message ? cause.message : "Transactions could not be loaded.");
     }
   }, []);
+  const loadOrders = useCallback(async (pageNumber: number, signal?: AbortSignal) => {
+    try {
+      const response = await customerApi.walletOrders(pageNumber, 20, signal);
+      if (signal?.aborted) return;
+      setOrders((current) => pageNumber === 1 ? response.data : [...current, ...response.data.filter((item) => !current.some((existing) => existing.id === item.id))]);
+      setOrderPage({ current: response.meta.current_page, last: response.meta.last_page });
+      setOrdersError('');
+    } catch (cause) {
+      if (!signal?.aborted) setOrdersError(cause instanceof Error && cause.message ? cause.message : "Payment history could not be loaded.");
+    }
+  }, []);
   useRealtimeRefresh(['wallet', 'calls'], () => {
     void useWalletStore.getState().refresh();
     void loadTransactions(1);
+    void loadOrders(1);
   });
   useEffect(() => {
     const controller = new AbortController();
@@ -4311,8 +4342,10 @@ function CoinPackagesPage() {
     void loadPacks(controller.signal);
     setTransactionsLoading(true);
     void loadTransactions(1, controller.signal).finally(() => { if (!controller.signal.aborted) setTransactionsLoading(false); });
+    setOrdersLoading(true);
+    void loadOrders(1, controller.signal).finally(() => { if (!controller.signal.aborted) setOrdersLoading(false); });
     return () => controller.abort();
-  }, [loadPacks, loadTransactions]);
+  }, [loadPacks, loadTransactions, loadOrders]);
 
   const credited = (order: { coins: number }, newBalance?: number) => {
     if (typeof newBalance === 'number') useWalletStore.getState().setBalance(newBalance);
@@ -4320,6 +4353,7 @@ function CoinPackagesPage() {
     setNotice('');
     showToast({ type: 'success', title: "Coins added", message: t('wallet.toast.coins_added_message', { coins: formatNumber(order.coins) }) });
     void loadTransactions(1);
+    void loadOrders(1);
   };
   const pollOrder = async (orderId: number) => {
     let reads = 0;
@@ -4345,14 +4379,33 @@ function CoinPackagesPage() {
           showToast({ type: 'warning', title: "Payment failed", message: order.failure_reason ?? "The payment was not completed. No coins were added." });
           return;
         }
+        if (order.status === 'expired') {
+          // The order expired before the payment was confirmed: an authorized payment is not captured, so the bank returns it.
+          setNotice('');
+          showToast({ type: 'warning', title: "Payment not completed", message: "This order expired before the payment was confirmed. No coins were added; any amount held by your bank is returned automatically." });
+          return;
+        }
       }
       setNotice("Your payment is still being confirmed. Your coins will appear here as soon as it completes.");
       showToast({ type: 'warning', title: "Payment processing", message: "Your coins will be added once the payment is confirmed." });
     } finally {
+      void loadOrders(1);
       // Whatever the outcome (credited, failed, unconfirmed, page left), the header and wallet must show the server balance.
       void useWalletStore.getState().refresh();
     }
   };
+  // A refresh or app restart mid-confirmation loses the in-memory poll: pick the newest recent `processing` order up again
+  // (once per visit) so the member still sees the outcome. The server stays the only source of truth.
+  const resumedOrder = useRef(false);
+  useEffect(() => {
+    if (ordersLoading || resumedOrder.current || busyPackId !== null) return;
+    resumedOrder.current = true;
+    const pending = orders.find((order) => order.status === 'processing' && order.created_at !== null && Date.now() - new Date(order.created_at).getTime() < ORDER_RESUME_WINDOW_MS);
+    if (!pending) return;
+    setNotice("We're confirming your last payment. Your coins will appear here as soon as it completes.");
+    void pollOrder(pending.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once after the first payment history load
+  }, [ordersLoading]);
   const verifyPayment = async (orderId: number, payment: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
     try {
       const { data } = await customerApi.verifyWalletOrder(orderId, payment);
@@ -4381,8 +4434,8 @@ function CoinPackagesPage() {
     if (busyPackId !== null) return;
     if (payments === null) return;
     if (paymentsDisabled) {
-      setNotice("Payments are not configured yet.");
-      showToast({ type: 'warning', title: "Payments unavailable", message: "Payments are not configured yet." });
+      setNotice(unavailableText);
+      showToast({ type: 'warning', title: "Payments unavailable", message: unavailableText });
       return;
     }
     setBusyPackId(pack.id);
@@ -4397,15 +4450,17 @@ function CoinPackagesPage() {
       }
       const { data } = await customerApi.createWalletOrder(pack.id, crypto.randomUUID());
       const orderId = data.order.id;
-      const Razorpay = await loadRazorpay();
+      const [Razorpay, image] = await Promise.all([loadRazorpay(), checkoutLogo()]);
       await new Promise<void>((resolve) => {
         let paid = false;
         let failureReported = false;
         const checkout = new Razorpay({
           ...data.checkout,
-          theme: { color: '#9751eb' },
+          ...(image ? { image } : {}),
+          theme: CHECKOUT_THEME,
           handler: (payment) => { paid = true; void verifyPayment(orderId, payment).finally(resolve); },
           modal: {
+            confirm_close: true,
             ondismiss: () => {
               if (paid) return;
               if (!failureReported) void reportFailure(orderId, { reason: 'cancelled' });
@@ -4435,6 +4490,20 @@ function CoinPackagesPage() {
     setTransactionsLoadingMore(false);
   };
 
+  const loadMoreOrders = async () => {
+    if (ordersLoadingMore) return;
+    setOrdersLoadingMore(true);
+    await loadOrders(orderPage.current + 1);
+    setOrdersLoadingMore(false);
+  };
+  const shownOrders = ordersExpanded ? orders : orders.slice(0, WALLET_HISTORY_PREVIEW);
+  const hasMoreOrders = orderPage.current < orderPage.last;
+  const canViewAllOrders = !ordersExpanded && (orders.length > WALLET_HISTORY_PREVIEW || hasMoreOrders);
+  const viewAllOrders = async () => {
+    setOrdersExpanded(true);
+    if (hasMoreOrders) await loadMoreOrders();
+  };
+  const orderAmount = (item: WalletOrder) => item.currency === 'INR' ? rupeesFromPaise(item.amount_minor) : `${item.price} ${item.currency}`;
   const shownTransactions = historyExpanded ? transactions : transactions.slice(0, WALLET_HISTORY_PREVIEW);
   const hasMoreHistory = transactionPage.current < transactionPage.last;
   const canViewAll = !historyExpanded && (transactions.length > WALLET_HISTORY_PREVIEW || hasMoreHistory);
@@ -4443,7 +4512,9 @@ function CoinPackagesPage() {
     if (hasMoreHistory) await loadMoreTransactions();
   };
   const checkoutBadge = paymentsDisabled ? "UNAVAILABLE" : payments?.dummy_enabled ? "DEMO CHECKOUT" : payments?.mode === 'test' ? "TEST MODE" : "SECURE CHECKOUT";
-  const infoText = notice || (paymentsDisabled ? "Payments are not configured yet." : payments?.dummy_enabled ? "Demo purchases do not charge a payment method. Coins are credited to your wallet immediately." : "Coins are added after your payment is verified. Purchased coins have no cash value.");
+  const unavailableHere = paymentsDisabled && (payments?.unavailable_reason === 'platform_disabled' || payments?.unavailable_reason === 'billing_not_enrolled');
+  const unavailableText = unavailableHere ? "Coin purchases are not available here yet." : "Payments are not configured yet.";
+  const infoText = notice || (paymentsDisabled ? unavailableText : payments?.dummy_enabled ? "Demo purchases do not charge a payment method. Coins are credited to your wallet immediately." : "Coins are added after your payment is verified. Purchased coins have no cash value.");
   const packBadge = (pack: CoinPackage) => {
     const label = (pack.label ?? pack.name).toUpperCase();
     const Icon = label.includes('POPULAR') ? Crown : label.includes('VALUE') ? Zap : null;
@@ -4493,6 +4564,15 @@ function CoinPackagesPage() {
       <div className="nc-wallet-history-head"><h2 id="wallet-history-title"><Clock3 size={22} aria-hidden="true" /> {"Transaction History"}</h2>{canViewAll && <button type="button" className="nc-wallet-view-all" disabled={transactionsLoadingMore} onClick={() => void viewAll()}>{"View all"} <ArrowRight size={16} aria-hidden="true" /></button>}{historyExpanded && transactions.length > WALLET_HISTORY_PREVIEW && <button type="button" className="nc-wallet-view-all" onClick={() => setHistoryExpanded(false)}>{"Show less"}</button>}</div>
       {transactions.length ? <><div className="nc-wallet-history-list">{shownTransactions.map((item) => <article key={item.id}><span className="nc-wallet-insight-icon"><Coins size={18} aria-hidden="true" /></span><span className="nc-wallet-history-copy"><strong>{item.description}</strong><small>{formatTransactionDate(item.created_at)}{item.balance_after !== null ? <> <span aria-hidden="true">·</span> {t('wallet.history.balance', { balance: formatNumber(item.balance_after) })}</> : ''}</small></span><b className={item.direction === 'credit' ? 'is-credit' : 'is-debit'}>{item.direction === 'credit' ? '+' : '−'}{t('wallet.pack.total_coins', { coins: formatNumber(item.coins) })}</b></article>)}</div>{historyExpanded && hasMoreHistory && <button className="nc-wallet-load-more" type="button" disabled={transactionsLoadingMore} onClick={() => void loadMoreTransactions()}>{transactionsLoadingMore ? "Loading…" : "Load more"}</button>}</>
         : <div className="nc-wallet-history-empty" role={transactionsError ? 'alert' : 'status'}><span className="nc-wallet-insight-icon"><Clock3 size={18} aria-hidden="true" /></span><span><strong>{transactionsLoading ? "Loading transactions…" : transactionsError ? "Transactions unavailable" : "No transactions yet"}</strong><small>{transactionsLoading ? "Fetching your wallet activity." : transactionsError || "Coin purchases and spending will appear here."}</small></span>{transactionsError && !transactionsLoading && <button className="nc-wallet-view-all" type="button" onClick={() => { setTransactionsLoading(true); void loadTransactions(1).finally(() => setTransactionsLoading(false)); }}>{"Try again"}</button>}</div>}
+    </section>
+
+    <section className="nc-wallet-history nc-wallet-orders" aria-labelledby="wallet-orders-title">
+      <div className="nc-wallet-history-head"><h2 id="wallet-orders-title"><CreditCard size={22} aria-hidden="true" /> {"Payment history"}</h2>{canViewAllOrders && <button type="button" className="nc-wallet-view-all" disabled={ordersLoadingMore} onClick={() => void viewAllOrders()}>{"View all"} <ArrowRight size={16} aria-hidden="true" /></button>}{ordersExpanded && orders.length > WALLET_HISTORY_PREVIEW && <button type="button" className="nc-wallet-view-all" onClick={() => setOrdersExpanded(false)}>{"Show less"}</button>}</div>
+      {orders.length ? <><div className="nc-wallet-history-list">{shownOrders.map((item) => {
+        const status = WALLET_ORDER_STATUS[item.status] ?? { label: item.status, tone: 'is-pending' as const };
+        return <article key={item.id}><span className="nc-wallet-insight-icon"><CreditCard size={18} aria-hidden="true" /></span><span className="nc-wallet-history-copy"><strong>{item.package_name}</strong><small>{t('wallet.pack.total_coins', { coins: formatNumber(item.coins) })} <span aria-hidden="true">·</span> {orderAmount(item)} <span aria-hidden="true">·</span> {formatTransactionDate(item.paid_at ?? item.created_at)}</small>{item.status === 'failed' && item.failure_reason && <small>{item.failure_reason}</small>}</span><b className={status.tone}>{status.label}</b></article>;
+      })}</div>{ordersExpanded && hasMoreOrders && <button className="nc-wallet-load-more" type="button" disabled={ordersLoadingMore} onClick={() => void loadMoreOrders()}>{ordersLoadingMore ? "Loading…" : "Load more"}</button>}</>
+        : <div className="nc-wallet-history-empty" role={ordersError ? 'alert' : 'status'}><span className="nc-wallet-insight-icon"><CreditCard size={18} aria-hidden="true" /></span><span><strong>{ordersLoading ? "Loading payment history…" : ordersError ? "Payment history unavailable" : "No payments yet"}</strong><small>{ordersLoading ? "Fetching your coin purchases." : ordersError || "Your coin purchase payments will appear here."}</small></span>{ordersError && !ordersLoading && <button className="nc-wallet-view-all" type="button" onClick={() => { setOrdersLoading(true); void loadOrders(1).finally(() => setOrdersLoading(false)); }}>{"Try again"}</button>}</div>}
     </section>
   </section>;
 }

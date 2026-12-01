@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiRequestError, customerApi, type WalletOrder, type WalletTransaction } from '../src/services/customerApi';
@@ -37,7 +37,7 @@ describe('wallet and Razorpay coin purchase', () => {
   beforeEach(() => {
     resetAppState();
     vi.spyOn(customerApi, 'walletPackages').mockResolvedValue({ data: coinPackages });
-    vi.spyOn(customerApi, 'walletTransactions').mockResolvedValue({ data: [], meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 } });
+    vi.spyOn(customerApi, 'walletTransactions').mockResolvedValue({ data: [], meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 } });    vi.spyOn(customerApi, 'walletOrders').mockResolvedValue({ data: [], meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 } });
   });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); delete window.Razorpay; });
 
@@ -98,6 +98,7 @@ describe('wallet and Razorpay coin purchase', () => {
     await waitFor(() => expect(sessions).toHaveLength(1));
     expect(createOrder).toHaveBeenCalledWith(1, expect.stringMatching(/^[0-9a-f-]{36}$/));
     expect(sessions[0].options).toMatchObject({ key: 'rzp_test_abc', order_id: 'order_ABC', amount: 2000, currency: 'INR', prefill: { contact: '+919999999999' } });
+    expect(sessions[0].options).toMatchObject({ theme: { color: '#7C3AED', backdrop_color: 'rgba(9, 9, 22, 0.78)' }, modal: { confirm_close: true } });
     expect(sessions[0].open).toHaveBeenCalledOnce();
 
     const transactions = vi.mocked(customerApi.walletTransactions);
@@ -311,5 +312,125 @@ describe('wallet and Razorpay coin purchase', () => {
     expect(insights).toHaveTextContent('550Current balance');
     expect(insights).toHaveTextContent('1Total transactions');
     expect(await screen.findByText('+550 coins')).toHaveClass('is-credit');
+  });
+
+  it('resumes confirming a recent processing payment after a refresh and credits it once the server confirms', async () => {
+    signInWithStubs({ balance: 610 });
+    vi.mocked(customerApi.walletOrders).mockResolvedValue({ data: [order({ id: 21, status: 'processing', created_at: new Date().toISOString() })], meta: { current_page: 1, last_page: 1, per_page: 20, total: 1 } });
+    const poll = vi.spyOn(customerApi, 'walletOrder').mockResolvedValue({ data: { order: order({ id: 21, status: 'paid' }) } });
+    renderApp('/wallet');
+
+    expect(await screen.findByText(/confirming your last payment/i)).toBeInTheDocument();
+    expect(await screen.findByText('Coins added', {}, { timeout: 6000 })).toBeInTheDocument();
+    expect(poll).toHaveBeenCalledWith(21);
+  }, 12_000);
+
+  it('stops confirming and explains when a resumed order has expired', async () => {
+    signInWithStubs();
+    vi.mocked(customerApi.walletOrders).mockResolvedValue({ data: [order({ id: 24, status: 'processing', created_at: new Date().toISOString() })], meta: { current_page: 1, last_page: 1, per_page: 20, total: 1 } });
+    const poll = vi.spyOn(customerApi, 'walletOrder').mockResolvedValue({ data: { order: order({ id: 24, status: 'expired' }) } });
+    renderApp('/wallet');
+
+    expect(await screen.findByText('Payment not completed', {}, { timeout: 6000 })).toBeInTheDocument();
+    expect(poll).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Coins added')).not.toBeInTheDocument();
+  }, 12_000);
+
+  it('does not poll old or never-paid orders on load', async () => {
+    signInWithStubs();
+    vi.mocked(customerApi.walletOrders).mockResolvedValue({ data: [order({ id: 22, status: 'processing', created_at: '2026-01-01T00:00:00+00:00' }), order({ id: 23, status: 'created', created_at: new Date().toISOString() })], meta: { current_page: 1, last_page: 1, per_page: 20, total: 2 } });
+    const poll = vi.spyOn(customerApi, 'walletOrder');
+    renderApp('/wallet');
+
+    await screen.findByRole('heading', { name: /Payment history/ });
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    expect(poll).not.toHaveBeenCalled();
+  }, 8_000);
+
+  it('lists payment history with friendly status labels and loads further pages', async () => {
+    signInWithStubs();
+    const list = vi.mocked(customerApi.walletOrders);
+    list.mockResolvedValueOnce({
+      data: [
+        order({ id: 7, status: 'paid', package_name: 'Starter', paid_at: '2026-11-19T10:05:00+00:00' }),
+        order({ id: 6, status: 'failed', package_name: 'Value', coins: 300, amount_minor: 5000, failure_reason: 'Card declined by the bank' }),
+        order({ id: 5, status: 'processing', package_name: 'Processing pack' }),
+        order({ id: 4, status: 'expired', package_name: 'Expired pack' }),
+        order({ id: 3, status: 'refunded', package_name: 'Refunded pack' }),
+        order({ id: 2, status: 'created', package_name: 'Created pack' }),
+      ],
+      meta: { current_page: 1, last_page: 2, per_page: 6, total: 7 },
+    });
+    list.mockResolvedValueOnce({ data: [order({ id: 1, status: 'partially_refunded', package_name: 'Older pack' })], meta: { current_page: 2, last_page: 2, per_page: 6, total: 7 } });
+    const user = userEvent.setup();
+    renderApp('/wallet');
+
+    const section = (await screen.findByRole('heading', { name: /Payment history/ })).closest('section') as HTMLElement;
+    expect(await within(section).findByText('Starter')).toBeInTheDocument();
+    expect(section).toHaveTextContent('110 coins');
+    expect(section).toHaveTextContent('₹20.00');
+    expect(within(section).getByText('Paid')).toHaveClass('is-credit');
+    expect(within(section).getByText('Failed')).toHaveClass('is-debit');
+    expect(within(section).getByText('Card declined by the bank')).toBeInTheDocument();
+    expect(within(section).getByText('Processing')).toBeInTheDocument();
+    expect(within(section).getByText('Expired')).toBeInTheDocument();
+    expect(within(section).queryByText('Awaiting payment')).not.toBeInTheDocument();
+    expect(within(section).getByText('Refunded')).toBeInTheDocument();
+    await user.click(within(section).getByRole('button', { name: 'View all' }));
+    expect(await within(section).findByText('Older pack')).toBeInTheDocument();
+    expect(list).toHaveBeenLastCalledWith(2, 20, undefined);
+    expect(within(section).getByText('Awaiting payment')).toBeInTheDocument();
+    expect(within(section).getByText('Partially refunded')).toBeInTheDocument();
+  });
+
+  it('shows an empty payment history state', async () => {
+    signInWithStubs();
+    renderApp('/wallet');
+    expect(await screen.findByText('No payments yet')).toBeInTheDocument();
+  });
+
+  it('reloads payment history after a purchase is credited', async () => {
+    signInWithStubs({ balance: 610 });
+    const sessions = installRazorpay();
+    vi.spyOn(customerApi, 'createWalletOrder').mockResolvedValue({ data: { order: order(), checkout } });
+    vi.spyOn(customerApi, 'verifyWalletOrder').mockResolvedValue({ data: { order: order({ status: 'paid' }), wallet: { balance: 720 } } });
+    const list = vi.mocked(customerApi.walletOrders);
+    const user = userEvent.setup();
+    renderApp('/wallet');
+
+    await user.click((await screen.findAllByRole('button', { name: 'Buy coins' }))[0]);
+    await waitFor(() => expect(sessions).toHaveLength(1));
+    const before = list.mock.calls.length;
+    list.mockResolvedValue({ data: [order({ id: 12, status: 'paid', package_name: 'Fresh pack' })], meta: { current_page: 1, last_page: 1, per_page: 20, total: 1 } });
+    sessions[0].options.handler({ razorpay_order_id: 'order_ABC', razorpay_payment_id: 'pay_1', razorpay_signature: 'sig' });
+
+    expect(await screen.findByText('Fresh pack')).toBeInTheDocument();
+    expect(list.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  it('explains neutrally when coin purchases are not available on this platform', async () => {
+    signInWithStubs();
+    vi.mocked(customerApi.wallet).mockResolvedValue({ data: { balance: 500, unit: 'COIN', payments: { enabled: false, provider: null, mode: null, dummy_enabled: false, platform: 'website', unavailable_reason: 'platform_disabled' } } });
+    const createOrder = vi.spyOn(customerApi, 'createWalletOrder');
+    const user = userEvent.setup();
+    renderApp('/wallet');
+
+    expect(await screen.findByText('Coin purchases are not available here yet.')).toBeInTheDocument();
+    expect(screen.queryByText('Payments are not configured yet.')).not.toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: 'Buy coins' })[0]);
+    expect(createOrder).not.toHaveBeenCalled();
+  });
+
+  it('shows the server message on a 403 when the order cannot be created and keeps packs retryable', async () => {
+    signInWithStubs();
+    installRazorpay();
+    vi.spyOn(customerApi, 'createWalletOrder').mockRejectedValue(new ApiRequestError('Coin purchases are not available on this platform.', {}, 403, { reason: 'platform_disabled' }));
+    const user = userEvent.setup();
+    renderApp('/wallet');
+
+    await user.click((await screen.findAllByRole('button', { name: 'Buy coins' }))[0]);
+    expect(await screen.findByText('Could not start payment')).toBeInTheDocument();
+    expect(screen.getAllByText('Coin purchases are not available on this platform.').length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Buy coins' })[0]).toBeEnabled());
   });
 });

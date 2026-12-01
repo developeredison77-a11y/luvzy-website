@@ -215,7 +215,12 @@ export type ChatMessagesPage = { data: ChatMessageRecord[]; has_more: boolean; n
 export type PageMeta = { current_page: number; last_page: number; per_page: number; total: number };
 /** Whole-wallet totals for the Wallet Insights row. */
 export type WalletInsightsSummary = { total_added: number; total_spent: number; transactions: number };
-export type WalletPaymentsInfo = { enabled: boolean; provider: string | null; mode: 'test' | 'live' | null; dummy_enabled: boolean };
+export type WalletPaymentsInfo = {
+  enabled: boolean; provider: string | null; mode: 'test' | 'live' | null; dummy_enabled: boolean;
+  /** Absent on an older API. */
+  platform?: 'website' | 'android' | 'ios';
+  unavailable_reason?: null | 'disabled' | 'not_configured' | 'platform_disabled' | 'billing_not_enrolled';
+};
 export type WalletSummary = { balance: number; unit: string; payments: WalletPaymentsInfo };
 export type CoinPackage = {
   id: number; code: string; name: string; coins: number; bonus_coins: number; total_coins: number;
@@ -225,10 +230,10 @@ export type WalletTransaction = {
   id: string; direction: 'credit' | 'debit'; coins: number; balance_after: number | null;
   type: 'purchase' | 'refund' | 'call' | 'chat' | 'spotlight' | 'adjustment' | 'other'; description: string; created_at: string;
 };
-export type WalletOrderStatus = 'created' | 'processing' | 'paid' | 'failed' | 'refunded' | 'partially_refunded';
+export type WalletOrderStatus = 'created' | 'processing' | 'paid' | 'failed' | 'expired' | 'refunded' | 'partially_refunded';
 export type WalletOrder = {
   id: number; status: WalletOrderStatus; package_name: string; coins: number; amount_minor: number; price: string;
-  currency: string; created_at: string; paid_at: string | null; failure_reason: string | null;
+  currency: string; created_at: string; paid_at: string | null; failure_reason: string | null; refunded_minor?: number | null;
 };
 export type RazorpayCheckoutPayload = {
   key: string; order_id: string; amount: number; currency: string; name: string; description: string;
