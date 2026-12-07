@@ -2681,3 +2681,5 @@ html .spotlight-heading > p:last-child { color: #b9aec9; }
 /* Razorpay Checkout: the site is color-scheme dark and Razorpay's frame is light, so Chrome paints the frame an opaque
    white canvas over the whole screen. Matching the frame's scheme keeps it transparent: the popup sits over our backdrop. */
 .razorpay-container .razorpay-checkout-frame{color-scheme:light}
+
+.nc-field-hint{margin:-4px 0 0;font-size:12px;line-height:1.4;color:#b8a9c9}

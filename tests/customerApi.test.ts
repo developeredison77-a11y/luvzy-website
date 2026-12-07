@@ -102,3 +102,32 @@ describe('customerApi 403 verification_pending', () => {
     expect(pendingEvents).toBe(0);
   });
 });
+
+describe('customerApi city', () => {
+  const csrfOr = (body: () => Response) => (url: RequestInfo | URL) => Promise.resolve(String(url).includes('csrf-cookie') ? new Response(null, { status: 204 }) : body());
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('resolveCity posts the position and returns the city, or null', async () => {
+    const fetchMock = vi.fn(csrfOr(() => jsonResponse({ data: { city: 'Chennai' } })));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(customerApi.resolveCity(13.0827, 80.2707)).resolves.toEqual({ city: 'Chennai' });
+    const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/api/v1/website/location/city'))!;
+    expect((call[1] as RequestInit).method).toBe('POST');
+    expect(JSON.parse(String((call[1] as RequestInit).body))).toEqual({ latitude: 13.0827, longitude: 80.2707 });
+    fetchMock.mockImplementation(csrfOr(() => jsonResponse({ data: { city: null } })));
+    await expect(customerApi.resolveCity(51.5, -0.12)).resolves.toEqual({ city: null });
+  });
+
+  it('resolveCity rejects on a 429 so the caller keeps the current city', async () => {
+    vi.stubGlobal('fetch', vi.fn(csrfOr(() => jsonResponse({ message: 'Too many' }, 429))));
+    await expect(customerApi.resolveCity(1, 1)).rejects.toThrow();
+  });
+
+  it('register sends the city in the request body', async () => {
+    const fetchMock = vi.fn(csrfOr(() => jsonResponse({ user: { id: 1 } })));
+    vi.stubGlobal('fetch', fetchMock);
+    await customerApi.register({ phone: '+919876543210', challenge_id: 'c', registration_token: 't', name: 'A B', account_type: 'boy', notifications_enabled: true, adult_consent: true, city: 'Chennai' });
+    const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/website/auth/register'))!;
+    expect(JSON.parse(String((call[1] as RequestInit).body)).city).toBe('Chennai');
+  });
+});

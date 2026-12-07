@@ -369,7 +369,16 @@ export const customerApi = {
   verifyWebsiteLoginOtp: (phone: string, challengeId: string, otp: string) => request<{ user?: Customer; registration_required?: boolean; registration_token?: string; challenge_id?: string; message?: string }>('/website/auth/otp/verify', { method: 'POST', body: JSON.stringify({ phone, challenge_id: challengeId, otp }) }),
   requestWebsitePhoneLinkOtp: (email: string, password: string, phone: string) => request<{ challenge_id: string; message: string }>('/website/auth/phone/link/request', { method: 'POST', body: JSON.stringify({ email, password, phone }) }),
   verifyWebsitePhoneLinkOtp: (phone: string, challengeId: string, otp: string) => request<{ user: Customer }>('/website/auth/phone/link/verify', { method: 'POST', body: JSON.stringify({ phone, challenge_id: challengeId, otp }) }),
-  register: (data: { phone: string; challenge_id: string; registration_token: string; name: string; account_type: 'boy' | 'girl'; notifications_enabled: boolean; adult_consent: boolean }) => request<{ user: Customer }>('/website/auth/register', { method: 'POST', body: JSON.stringify(data) }),
+  register: (data: { phone: string; challenge_id: string; registration_token: string; name: string; account_type: 'boy' | 'girl'; notifications_enabled: boolean; adult_consent: boolean; city?: string }) => request<{ user: Customer }>('/website/auth/register', { method: 'POST', body: JSON.stringify(data) }),
+  /** The nearest city to a position (the server uses it once, stores nothing). Aborts after 5 s; `city` is null when none is close enough. */
+  resolveCity: async (latitude: number, longitude: number): Promise<{ city: string | null }> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const body = await request<{ data?: { city?: string | null } }>('/website/location/city', { method: 'POST', body: JSON.stringify({ latitude, longitude }), signal: controller.signal }, { quiet: true });
+      return { city: typeof body.data?.city === 'string' ? body.data.city : null };
+    } finally { clearTimeout(timer); }
+  },
   me: currentCustomer,
   profileImageReviewStatus: () => request<ProfileImageReviewStatus>('/home/profile/photo/status', { cache: 'no-store' }),
   uploadProfileImage: (file: File) => {

@@ -9,6 +9,7 @@ import type { ContactAction, HostTermsState, Person, Profile, Role } from '../ty
 import { ageFromDateOfBirth } from '../utils/validation';
 import { TextWithLinks, ENGLISH_LOCALE, englishText, formatDate, formatNumber, formatRelative, type MessageKey, type TranslateFn } from '../text';
 import { ACCOUNT_INACTIVE_MESSAGE, ApiRequestError, SESSION_ENDED_EVENT, VERIFICATION_PENDING_EVENT, backendAssetUrl, customerApi, isUploadCancelled, showToast, type ActionToast, type BlockedProfile, type SafetyReportCategory, type BlockScope, type ActiveProfile, type CallPayload, type CallType, type ChatConversation, type ChatMessageRecord, type Customer, type ExploreProfileRecord, type HomeProfile, type ReceivedLikeProfile, type HomeStory, type HomeStoryComment, type HomeStorySettings, type HostEarningsChart, type HostEarningsMetric, type HostPayoutAccount, type HostWithdrawalEligibility, type HostWithdrawalRecord, type InboxNotification, type NotificationTab, type CoinPackage, type CurrentHostPlan, type HostPlan, type SpotlightBooking, type SpotlightSettings, type WalletOrder, type WalletOrderStatus, type WalletInsightsSummary, type WalletTransaction } from '../services/customerApi';
+import { detectPosition } from '../services/geolocation';
 import { PLAY_STORE_URL, androidAppIntentUrl, isAndroid } from '../config/appLinks';
 import { loadRazorpay, checkoutLogo, CHECKOUT_THEME } from '../services/razorpay';
 import { connectRealtime, isRealtimeConnected, useRealtimeRefresh } from '../services/realtime';
@@ -797,6 +798,8 @@ function Landing() {
   </section>;
 }
 
+const DEFAULT_CITY = 'Kochi';
+
 function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const t = englishText;
   const register = mode === 'register';
@@ -808,6 +811,11 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [phoneDigits, setPhoneDigits] = useState(() => initialPhone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').slice(0, 10));
   const [otpDigits, setOtpDigits] = useState('');
   const [fullName, setFullName] = useState('');
+  const [city, setCity] = useState(DEFAULT_CITY);
+  const [cityStatus, setCityStatus] = useState<'detecting' | 'detected' | 'default'>('default');
+  const cityRef = useRef(DEFAULT_CITY);
+  const cityEditedRef = useRef(false);
+  const cityLookupRef = useRef<Promise<void> | null>(null);
   const [adultConsent, setAdultConsent] = useState(false);
   const [accountType, setAccountType] = useState<Role | ''>('girl');
   const [linkEmailValue, setLinkEmailValue] = useState('');
@@ -831,6 +839,26 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   useEffect(() => {
     if (authStatus === 'authenticated') navigate('/home', { replace: true });
   }, [authStatus, navigate]);
+  // Once the phone is verified, suggest the nearest city from the browser position. Coordinates are only passed to
+  // the lookup call: never stored or logged. A city the member typed is never replaced.
+  useEffect(() => {
+    if (!register || !registrationVerified || cityLookupRef.current) return;
+    setCityStatus('detecting');
+    cityLookupRef.current = (async () => {
+      let detected: string | null = null;
+      try {
+        const position = await detectPosition();
+        if (position) detected = (await customerApi.resolveCity(position.latitude, position.longitude)).city?.trim() || null;
+      } catch { /* any failure means no city: keep the current value */ }
+      if (detected && !cityEditedRef.current) {
+        cityRef.current = detected;
+        setCity(detected);
+        setCityStatus('detected');
+      } else {
+        setCityStatus('default');
+      }
+    })();
+  }, [register, registrationVerified]);
   useEffect(() => {
     if (otpStep) otpRefs.current[0]?.focus();
   }, [otpStep]);
@@ -897,7 +925,7 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       // A field error with no input on the current step (for example an expired phone verification while creating
       // the account) is shown as the form message, so a failed request never looks like nothing happened.
       const shownFields = new Set(register && registrationVerified
-        ? ['name', 'account_type', 'adult_consent']
+        ? ['name', 'city', 'account_type', 'adult_consent']
         : [otpStep ? 'otp' : 'phone', ...(accountLink ? ['email', 'password'] : [])]);
       const hiddenMessage = Object.entries(cause.fieldErrors).find(([field, messages]) => !shownFields.has(field) && messages?.length)?.[1]?.[0];
       setFieldErrors(cause.fieldErrors);
@@ -957,11 +985,16 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         destination = '/home';
       } else if (register) {
         const phone = `+91${mobile}`;
+        // Wait for a pending lookup (capped) only while the member has not chosen their own city.
+        if (!cityEditedRef.current && cityLookupRef.current) {
+          await Promise.race([cityLookupRef.current, new Promise((resolve) => setTimeout(resolve, 8000))]);
+        }
         user = (await customerApi.register({
           phone,
           challenge_id: registrationChallengeId,
           registration_token: registrationToken,
           name: fullName.trim(),
+          city: cityRef.current.trim() || DEFAULT_CITY,
           account_type: accountType as Role,
           notifications_enabled: Boolean(form.get('notifications_enabled')),
           adult_consent: adultConsent,
@@ -1020,6 +1053,8 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       {register && registrationVerified && <p className="nc-auth-notice" role="status">{t('registration.form.phone_verified', { phone: phoneDigits })}</p>}
       {register && registrationVerified && <>
         <Field label={"Full name"} required error={getFieldError('name')}><input name="name" autoComplete="name" maxLength={120} required value={fullName} aria-invalid={Boolean(getFieldError('name'))} onChange={(event) => { setFullName(event.currentTarget.value); clearFieldError('name'); }} /></Field>
+        <Field label={"City"} error={getFieldError('city')}><input name="city" autoComplete="address-level2" maxLength={120} value={city} aria-invalid={Boolean(getFieldError('city'))} aria-describedby="city-status" onChange={(event) => { const value = event.currentTarget.value; cityEditedRef.current = true; cityRef.current = value; setCity(value); setCityStatus('default'); clearFieldError('city'); }} /></Field>
+        <p id="city-status" className="nc-field-hint" role="status" aria-live="polite">{cityStatus === 'detecting' ? "Detecting your city…" : cityStatus === 'detected' ? "Detected from your location" : "Default city"}</p>
 
         <fieldset className={`nc-profile-type${getFieldError('account_type') ? ' is-invalid' : ''}`} aria-invalid={Boolean(getFieldError('account_type'))} aria-describedby={getFieldError('account_type') ? 'account-type-error' : undefined}><legend>{"Profile type"} <i>*</i></legend><div className="nc-profile-toggle" role="group" aria-label={"Profile type"}><button type="button" className={accountType === 'boy' ? 'selected' : ''} aria-pressed={accountType === 'boy'} onClick={() => { setAccountType('boy'); clearFieldError('account_type'); }}>{"Boy"}</button><button type="button" className={accountType === 'girl' ? 'selected' : ''} aria-pressed={accountType === 'girl'} onClick={() => { setAccountType('girl'); clearFieldError('account_type'); }}>{"Girl"}</button></div>{getFieldError('account_type') && <small id="account-type-error" className="nc-field-error" role="alert">{getFieldError('account_type')}</small>}</fieldset>
       </>}
