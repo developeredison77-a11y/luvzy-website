@@ -148,6 +148,15 @@ describe('Featured Spotlight page', () => {
     expect(screen.queryByRole('link', { name: 'Get coins' })).not.toBeInTheDocument();
   });
 
+  it('does not crash when a booking arrives without a payment status', async () => {
+    signInWithStubs();
+    stubSpotlight({ bookings: [booking(['2099-12-01'], { payment_status: null as unknown as SpotlightBooking['payment_status'] })] });
+    renderApp('/featured-spotlight');
+
+    expect(await screen.findByText('1 Dec 2099')).toBeInTheDocument();
+    expect(screen.getByText('Scheduled')).toHaveClass('spotlight-status');
+  });
+
   it('formats history dates, status pill and charge', async () => {
     signInWithStubs();
     stubSpotlight({ bookings: [booking(['2099-12-01']), booking(['2026-01-01'], { reference: 'SPT-2', status: 'cancelled', payment_status: 'refunded' })] });
