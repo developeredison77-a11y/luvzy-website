@@ -90,6 +90,8 @@ describe('registration city', () => {
     await user.type(input, 'Pune');
     callbacks[0].success(chennai);
     await waitFor(() => expect(resolveCity).toHaveBeenCalled());
+    // The hint reflects the member's own entry, not the default.
+    await waitFor(() => expect(screen.getByText('Entered by you')).toBeInTheDocument());
     await submit(user);
     expect(await sentCity()).toBe('Pune');
     expect(screen.getByLabelText(/^city/i)).toHaveValue('Pune');

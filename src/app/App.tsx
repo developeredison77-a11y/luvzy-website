@@ -812,7 +812,7 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [otpDigits, setOtpDigits] = useState('');
   const [fullName, setFullName] = useState('');
   const [city, setCity] = useState(DEFAULT_CITY);
-  const [cityStatus, setCityStatus] = useState<'detecting' | 'detected' | 'default'>('default');
+  const [cityStatus, setCityStatus] = useState<'detecting' | 'detected' | 'default' | 'manual'>('default');
   const cityRef = useRef(DEFAULT_CITY);
   const cityEditedRef = useRef(false);
   const cityLookupRef = useRef<Promise<void> | null>(null);
@@ -855,7 +855,7 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         setCity(detected);
         setCityStatus('detected');
       } else {
-        setCityStatus('default');
+        setCityStatus(cityEditedRef.current ? 'manual' : 'default');
       }
     })();
   }, [register, registrationVerified]);
@@ -1053,8 +1053,8 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       {register && registrationVerified && <p className="nc-auth-notice" role="status">{t('registration.form.phone_verified', { phone: phoneDigits })}</p>}
       {register && registrationVerified && <>
         <Field label={"Full name"} required error={getFieldError('name')}><input name="name" autoComplete="name" maxLength={120} required value={fullName} aria-invalid={Boolean(getFieldError('name'))} onChange={(event) => { setFullName(event.currentTarget.value); clearFieldError('name'); }} /></Field>
-        <Field label={"City"} error={getFieldError('city')}><input name="city" autoComplete="address-level2" maxLength={120} value={city} aria-invalid={Boolean(getFieldError('city'))} aria-describedby="city-status" onChange={(event) => { const value = event.currentTarget.value; cityEditedRef.current = true; cityRef.current = value; setCity(value); setCityStatus('default'); clearFieldError('city'); }} /></Field>
-        <p id="city-status" className="nc-field-hint" role="status" aria-live="polite">{cityStatus === 'detecting' ? "Detecting your city…" : cityStatus === 'detected' ? "Detected from your location" : "Default city"}</p>
+        <Field label={"City"} error={getFieldError('city')}><input name="city" autoComplete="address-level2" maxLength={120} value={city} aria-invalid={Boolean(getFieldError('city'))} aria-describedby="city-status" onChange={(event) => { const value = event.currentTarget.value; cityEditedRef.current = true; cityRef.current = value; setCity(value); setCityStatus(value.trim() ? 'manual' : 'default'); clearFieldError('city'); }} /></Field>
+        <p id="city-status" className="nc-field-hint" role="status" aria-live="polite">{cityStatus === 'detecting' ? "Detecting your city…" : cityStatus === 'detected' ? "Detected from your location" : cityStatus === 'manual' ? "Entered by you" : "Default city"}</p>
 
         <fieldset className={`nc-profile-type${getFieldError('account_type') ? ' is-invalid' : ''}`} aria-invalid={Boolean(getFieldError('account_type'))} aria-describedby={getFieldError('account_type') ? 'account-type-error' : undefined}><legend>{"Profile type"} <i>*</i></legend><div className="nc-profile-toggle" role="group" aria-label={"Profile type"}><button type="button" className={accountType === 'boy' ? 'selected' : ''} aria-pressed={accountType === 'boy'} onClick={() => { setAccountType('boy'); clearFieldError('account_type'); }}>{"Boy"}</button><button type="button" className={accountType === 'girl' ? 'selected' : ''} aria-pressed={accountType === 'girl'} onClick={() => { setAccountType('girl'); clearFieldError('account_type'); }}>{"Girl"}</button></div>{getFieldError('account_type') && <small id="account-type-error" className="nc-field-error" role="alert">{getFieldError('account_type')}</small>}</fieldset>
       </>}
