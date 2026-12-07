@@ -18,7 +18,9 @@ function dispatchActionToast(toast: unknown) {
 
 /** `host_terms` as the API returns it for a girl: `required` until she accepts `current_version`. */
 export type HostTermsPayload = { status: 'accepted' | 'required'; current_version: string; accepted_version: string | null; accepted_at: string | null };
-export type Customer = { id: number; name: string; email: string | null; profile_type: 'boy' | 'girl' | null; date_of_birth: string | null; city: string | null; photo?: string | null; notifications_enabled: boolean; /** False when the LUVZY team has hidden the member from Explore. */ explore_visible?: boolean; /** `pending`: a girl waiting for the LUVZY team to verify her profile (older APIs omit it). */ verification_status?: 'verified' | 'pending'; /** Host Terms acceptance: null for boys (and older APIs omit it). */ host_terms?: HostTermsPayload | null; };
+/** How a girl lets boys reach her: video, audio or chat. All true by default. */
+export type CommunicationSettings = { video_call_enabled: boolean; audio_call_enabled: boolean; chat_enabled: boolean };
+export type Customer = { id: number; name: string; email: string | null; profile_type: 'boy' | 'girl' | null; date_of_birth: string | null; city: string | null; photo?: string | null; notifications_enabled: boolean; /** False when the LUVZY team has hidden the member from Explore. */ explore_visible?: boolean; /** `pending`: a girl waiting for the LUVZY team to verify her profile (older APIs omit it). */ verification_status?: 'verified' | 'pending'; /** Host Terms acceptance: null for boys (and older APIs omit it). */ host_terms?: HostTermsPayload | null; /** Girls choose how boys can reach them; null for boys (and older APIs omit it). */ communication?: CommunicationSettings | null; };
 export type ProfileImageReviewStatus = { status: 'approved' | 'pending' | 'rejected'; reason: string | null; submitted_at: string | null; reviewed_at: string | null; photo: string | null };
 export type NotificationCategory = 'matches' | 'chats' | 'calls' | 'system';
 export type NotificationTab = 'all' | NotificationCategory;
@@ -200,6 +202,8 @@ export type ChatAllowance = {
   wallet_balance: number;
   /** Absent on an older API: `blocked` says who stopped messages, `block_scope` is 'chat' for a messages-only block. */
   can_send?: boolean; blocked?: null | 'by_me' | 'by_them'; block_scope?: null | 'chat';
+  /** Set when the girl's chat switch is off: 'by_me' = I turned it off, 'by_them' = she did. Past messages stay readable; nobody can send. */
+  chat_off?: null | 'by_me' | 'by_them';
 };
 /** `delivered_at`: reached the other member's app or site (two grey ticks); `read_at`: they opened the chat (two blue ticks). */
 export type ChatMessageRecord = { id: number; sender_id: number; body: string; mine: boolean; read_at: string | null; delivered_at?: string | null; created_at: string };
@@ -503,6 +507,7 @@ export const customerApi = {
   },
   setHomeInteraction: (targetId: number, type: 'like' | 'interest' | 'follow' | 'block', active: boolean) => request<{ active: boolean }>(`/home/interactions/${targetId}`, { method: 'PUT', body: JSON.stringify({ type, active }) }),
   setPresence: (online: boolean) => request<{ online: boolean }>('/home/presence', { method: 'PATCH', body: JSON.stringify({ online }) }),
+  setCommunication: (settings: CommunicationSettings) => request<{ communication: CommunicationSettings; message: string }>('/home/communication', { method: 'PATCH', body: JSON.stringify(settings) }),
   updateHomeProfile: (data: HomeProfileUpdate) => request<{ message: string }>('/home/profile', { method: 'PATCH', body: JSON.stringify(data) }),
   blockedProfiles: (page = 1, perPage = 20, signal?: AbortSignal) => request<BlockedProfilesPage>(`/safety/blocked?include=chat&page=${page}&per_page=${perPage}`, { signal, cache: 'no-store' }),
   /** `scope: 'chat'` removes a messages-only block; without it the block on LUVZY is removed. */

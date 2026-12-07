@@ -8,7 +8,7 @@ import { useWalletStore } from '../stores/walletStore';
 import type { ContactAction, HostTermsState, Person, Profile, Role } from '../types/models';
 import { ageFromDateOfBirth } from '../utils/validation';
 import { TextWithLinks, ENGLISH_LOCALE, englishText, formatDate, formatNumber, formatRelative, type MessageKey, type TranslateFn } from '../text';
-import { ACCOUNT_INACTIVE_MESSAGE, ApiRequestError, SESSION_ENDED_EVENT, VERIFICATION_PENDING_EVENT, backendAssetUrl, customerApi, isUploadCancelled, showToast, type ActionToast, type BlockedProfile, type SafetyReportCategory, type BlockScope, type ActiveProfile, type CallPayload, type CallType, type ChatConversation, type ChatMessageRecord, type Customer, type ExploreProfileRecord, type HomeProfile, type ReceivedLikeProfile, type HomeStory, type HomeStoryComment, type HomeStorySettings, type HostEarningsChart, type HostEarningsMetric, type HostPayoutAccount, type HostWithdrawalEligibility, type HostWithdrawalRecord, type InboxNotification, type NotificationTab, type CoinPackage, type CurrentHostPlan, type HostPlan, type SpotlightBooking, type SpotlightSettings, type WalletOrder, type WalletOrderStatus, type WalletInsightsSummary, type WalletTransaction } from '../services/customerApi';
+import { ACCOUNT_INACTIVE_MESSAGE, ApiRequestError, SESSION_ENDED_EVENT, VERIFICATION_PENDING_EVENT, backendAssetUrl, customerApi, isUploadCancelled, showToast, type ActionToast, type BlockedProfile, type SafetyReportCategory, type BlockScope, type ActiveProfile, type CallPayload, type CallType, type ChatConversation, type ChatMessageRecord, type Customer, type ExploreProfileRecord, type HomeProfile, type ReceivedLikeProfile, type HomeStory, type HomeStoryComment, type HomeStorySettings, type HostEarningsChart, type HostEarningsMetric, type HostPayoutAccount, type HostWithdrawalEligibility, type HostWithdrawalRecord, type InboxNotification, type NotificationTab, type CoinPackage, type CurrentHostPlan, type HostPlan, type SpotlightBooking, type SpotlightSettings, type WalletOrder, type WalletOrderStatus, type WalletInsightsSummary, type WalletTransaction, type CommunicationSettings } from '../services/customerApi';
 import { detectPosition } from '../services/geolocation';
 import { PLAY_STORE_URL, androidAppIntentUrl, isAndroid } from '../config/appLinks';
 import { loadRazorpay, checkoutLogo, CHECKOUT_THEME } from '../services/razorpay';
@@ -3475,17 +3475,17 @@ function ChatsPage() {
             </div>
           </header>
           {/* Girls message for free with no limit, so they get no allowance line at all. */}
-          {!selected.messaging.unlimited && !selected.messaging.blocked && <div className="nc-chat-allowance" role="status" aria-live="polite">
+          {!selected.messaging.unlimited && !selected.messaging.blocked && !selected.messaging.chat_off && <div className="nc-chat-allowance" role="status" aria-live="polite">
             {selected.messaging.remaining === 0 ? <span className="is-limit">{selected.messaging.extension && selected.messaging.wallet_balance < selected.messaging.extension.coins ? "Not enough coins to message this host." : "Messaging this host is unavailable right now."}</span> : selected.messaging.remaining === 1 ? <span className="is-low">{"Last message remaining."}</span> : selected.messaging.remaining !== null && selected.messaging.remaining <= selected.messaging.warning_threshold ? <span className="is-low">{t('chat.page.only_remaining', { count: selected.messaging.remaining })}</span> : <span className="is-normal">{t('chat.page.remaining', { count: selected.messaging.remaining ?? 0 })}</span>}
             {selected.messaging.package && <span className="nc-chat-allowance-price">{` · ${selected.messaging.package.coins} coins per ${selected.messaging.package.messages} messages`}</span>}
           </div>}
-          {selected.messaging.limit_reached && !selected.messaging.unlimited && !selected.messaging.blocked && <div className="nc-chat-limit-panel">
+          {selected.messaging.limit_reached && !selected.messaging.unlimited && !selected.messaging.blocked && !selected.messaging.chat_off && <div className="nc-chat-limit-panel">
             <strong>{"Continue your conversation"}</strong><p>{selected.messaging.extension ? `Messages to this host cost ${selected.messaging.extension.coins} coins for every ${selected.messaging.extension.messages} messages, paid from your coin balance.` : "You’ve used your available messages with this host."}</p>
             {selected.messaging.extension && selected.messaging.wallet_balance >= selected.messaging.extension.coins ? <button type="button" className="btn primary" onClick={() => { setExtensionError(''); setConfirmExtension(true); }}>{t('chat.page.get_package', { messages: selected.messaging.extension.messages, coins: selected.messaging.extension.coins })}</button> : selected.messaging.extension ? (paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>) : <p>{"This host does not have an active message package available."}</p>}
             {selected.messaging.extension && selected.messaging.wallet_balance < selected.messaging.extension.coins && <small>{paymentsEnabled ? t('chat.page.need_more_coins', { coins: selected.messaging.extension.coins - selected.messaging.wallet_balance }) : "Top-ups are not configured here. No coins were charged."}</small>}
             {extensionError && <small role="alert">{extensionError}</small>}
           </div>}
-          {confirmExtension && selected.messaging.extension && !selected.messaging.blocked && <div className="nc-chat-extension-confirm" role="dialog" aria-modal="true" aria-labelledby="nc-chat-extension-title">
+          {confirmExtension && selected.messaging.extension && !selected.messaging.blocked && !selected.messaging.chat_off && <div className="nc-chat-extension-confirm" role="dialog" aria-modal="true" aria-labelledby="nc-chat-extension-title">
             <div><h2 id="nc-chat-extension-title">{"Confirm message package"}</h2><p>{t('chat.page.confirm_line', { messages: selected.messaging.extension.messages, name: selected.participant.name, coins: selected.messaging.extension.coins })}</p><small>{t('chat.page.balance_after', { coins: selected.messaging.wallet_balance - selected.messaging.extension.coins })}</small></div>
             {extensionError && <p role="alert">{extensionError}</p>}
             <div><button type="button" className="btn outline" disabled={extensionBusy} onClick={() => setConfirmExtension(false)}>{"Cancel"}</button><button type="button" className="btn primary" disabled={extensionBusy} onClick={() => void purchaseExtension()}>{extensionBusy ? "Processing…" : "Confirm purchase"}</button></div>
@@ -3508,7 +3508,7 @@ function ChatsPage() {
           {selected.messaging.blocked === 'by_me' ? <div className="nc-chat-blocked-bar" role="status">
             <span>{`You blocked messages from ${selected.participant.name}.`}</span>
             <button type="button" className="btn outline" disabled={unblocking} onClick={() => void unblockMessages()}>{unblocking ? "Unblocking…" : "Unblock"}</button>
-          </div> : selected.messaging.blocked === 'by_them' ? <div className="nc-chat-blocked-bar" role="status"><span>{"You can't send messages in this chat."}</span></div> : <form className="nc-chat-compose" onSubmit={(event) => void submitMessage(event)}>
+          </div> : selected.messaging.blocked === 'by_them' ? <div className="nc-chat-blocked-bar" role="status"><span>{"You can't send messages in this chat."}</span></div> : selected.messaging.chat_off === 'by_them' ? <div className="nc-chat-blocked-bar" role="status"><span>{"Chat is turned off. You can read past messages."}</span></div> : selected.messaging.chat_off === 'by_me' ? <div className="nc-chat-blocked-bar" role="status"><span>{"You turned chat off. Turn it on in Settings to send messages."}</span><Link to="/settings" className="btn outline">{"Open Settings"}</Link></div> : <form className="nc-chat-compose" onSubmit={(event) => void submitMessage(event)}>
             <input value={draft} onChange={(event) => setDraft(event.currentTarget.value)} maxLength={2000} placeholder={selected.messaging.limit_reached && !selected.messaging.unlimited ? (selected.messaging.extension && selected.messaging.wallet_balance < selected.messaging.extension.coins ? "Not enough coins" : "Messaging unavailable") : "Type a message..."} aria-label={"Type a message"} disabled={sending || (selected.messaging.limit_reached && !selected.messaging.unlimited)} />
             <button type="submit" aria-label={"Send message"} disabled={!draft.trim() || sending || (selected.messaging.limit_reached && !selected.messaging.unlimited)}>{sending ? <Clock3 size={20} /> : <Send size={20} />}</button>
           </form>}
@@ -4658,6 +4658,7 @@ function NotificationActions({ item, viewerRole }: { item: InboxNotification; vi
     // Like Explore cards: boys can call girls; girls message boys.
     const canCall = viewerRole === 'boy' && record.available_actions.includes(callType);
     if (type === 'chat.message' && canChat) actions.push(<Link key="reply" className="nc-notif-action" to={chatPath(record)}><MessageCircle size={16} /> {"Reply"}</Link>);
+    else if (type === 'chat.message') actions.push(<Link key="view-chat" className="nc-notif-action" to={chatPath(record)}><MessageCircle size={16} /> {"View chat"}</Link>);
     else if ((type === MEMBER_ONLINE_NOTIFICATION || type === 'call.missed' || type.startsWith('profile.')) && canChat) actions.push(<Link key="message" className="nc-notif-action" to={chatPath(record)}><MessageCircle size={16} /> {type.startsWith('profile.') ? "Send message" : "Message"}</Link>);
     if ((type === MEMBER_ONLINE_NOTIFICATION || type === 'call.missed') && canCall) actions.push(<span key="call" className={`nc-notif-call ${type === 'call.missed' ? 'is-outline' : ''}`}><CallButton person={person} mode={callType} label={type === 'call.missed' ? "Call back" : "Call"} /></span>);
   } else if (type === 'support.reply') {
@@ -5209,6 +5210,8 @@ function SettingsInfo({ icon: Icon, title, description, paused }: { icon: typeof
   return <div className={`nc-settings-row is-info${paused ? ' is-paused' : ''}`}><span className="nc-settings-row-icon" aria-hidden="true"><Icon size={20} /></span><span className="nc-settings-row-copy"><strong>{title}</strong><small>{description}</small></span>{paused ? <span className="nc-settings-off">{"Off"}</span> : <Check className="nc-settings-check" size={18} aria-label={"On"} />}</div>;
 }
 
+const DEFAULT_COMMUNICATION: CommunicationSettings = { video_call_enabled: true, audio_call_enabled: true, chat_enabled: true };
+
 function SettingsPage() {
   const t = englishText;
   const role = useDemoStore((state) => state.profile.role);
@@ -5220,8 +5223,10 @@ function SettingsPage() {
   const [inAppEnabled, setInAppEnabled] = useState<boolean | null>(null);
   const [exploreVisible, setExploreVisible] = useState(true);
   const [savingInApp, setSavingInApp] = useState(false);
+  const [communication, setCommunication] = useState<CommunicationSettings | null>(null);
+  const [savingCommunication, setSavingCommunication] = useState(false);
   const [blockedCount, setBlockedCount] = useState<number | null>(null);
-  const loadAccount = useCallback(() => { void customerApi.me().then(({ user }) => { setInAppEnabled(user.notifications_enabled); setExploreVisible(user.explore_visible !== false); }).catch(() => undefined); }, []);
+  const loadAccount = useCallback(() => { void customerApi.me().then(({ user }) => { setInAppEnabled(user.notifications_enabled); setExploreVisible(user.explore_visible !== false); setCommunication(user.communication ?? DEFAULT_COMMUNICATION); }).catch(() => undefined); }, []);
   const loadBlocked = useCallback(() => { void customerApi.blockedProfiles(1, 1).then(({ meta }) => setBlockedCount(meta.total)).catch(() => undefined); }, []);
   useRealtimeRefresh(['account', 'profile', 'safety'], () => { loadAccount(); loadBlocked(); });
   useEffect(() => { loadAccount(); loadBlocked(); }, [loadAccount, loadBlocked]);
@@ -5238,6 +5243,19 @@ function SettingsPage() {
     setInAppEnabled(next); setSavingInApp(true);
     try { await customerApi.preference(next); } catch { setInAppEnabled(!next); } finally { setSavingInApp(false); }
   }
+  async function toggleCommunication(key: 'video_call_enabled' | 'audio_call_enabled' | 'chat_enabled') {
+    if (communication === null || savingCommunication) return;
+    const next: CommunicationSettings = key === 'video_call_enabled'
+      ? { ...communication, video_call_enabled: !communication.video_call_enabled }
+      : key === 'audio_call_enabled'
+        ? { ...communication, audio_call_enabled: !communication.audio_call_enabled }
+        : { ...communication, chat_enabled: !communication.chat_enabled };
+    // At least one way to reach her must stay on.
+    if (!next.video_call_enabled && !next.audio_call_enabled && !next.chat_enabled) return;
+    const previous = communication;
+    setCommunication(next); setSavingCommunication(true);
+    try { const saved = await customerApi.setCommunication(next); setCommunication(saved.communication); } catch { setCommunication(previous); } finally { setSavingCommunication(false); }
+  }
   const girl = role === 'girl';
   const chooseSection = (next: SettingsSection) => setSearchParams(next === 'general' ? {} : { section: next }, { replace: true });
   const [, titleKey, , descriptionKey] = SETTINGS_SECTIONS.find(([key]) => key === section)!;
@@ -5249,6 +5267,16 @@ function SettingsPage() {
   const blocked = <SettingsLink key="blocked" icon={Ban} title={"Blocked profiles"} description={blockedCount === null ? "Manage the profiles you have blocked" : t('settings.blocked.hidden_count', { count: blockedCount })} to="/safety" />;
   const privacyPolicy = <SettingsLink key="policy" icon={FileText} title={"Privacy policy"} description={"Read how LUVZY handles personal information."} to="/privacy-policy" />;
   const inApp = <SettingsToggle key="inapp" icon={Bell} title={"In-app notifications"} description={inAppEnabled === false ? "Off: you will not get any notifications." : "Receive messages, matches, calls and updates."} checked={inAppEnabled === true} disabled={inAppEnabled === null || savingInApp} onClick={() => void toggleInApp()} />;
+  const onlyOn = communication !== null && Object.values(communication).filter(Boolean).length === 1;
+  const communicationRow = (key: 'video_call_enabled' | 'audio_call_enabled' | 'chat_enabled') => {
+    const enabled = communication?.[key] ?? true;
+    const verb = key === 'video_call_enabled' ? 'video call' : key === 'audio_call_enabled' ? 'audio call' : 'message';
+    const label = key === 'video_call_enabled' ? 'Video calls' : key === 'audio_call_enabled' ? 'Audio calls' : 'Chat';
+    const Icon = key === 'video_call_enabled' ? Video : key === 'audio_call_enabled' ? Phone : MessageCircle;
+    const isLast = onlyOn && communication?.[key] === true;
+    return <SettingsToggle key={key} icon={Icon} title={label} description={enabled ? `Boys can ${verb} you.` : key === 'chat_enabled' ? "Off: boys cannot message you. Past chats stay readable." : `Off: boys cannot ${verb} you.`} checked={enabled} disabled={communication === null || savingCommunication || isLast} note={isLast ? "Keep at least one way to reach you turned on." : undefined} onClick={() => void toggleCommunication(key)} />;
+  };
+  const callsAndChat = <SettingsGroup icon={Phone} title={"Calls and chat"} description={"Choose how boys can reach you."}>{[communicationRow('video_call_enabled'), communicationRow('audio_call_enabled'), communicationRow('chat_enabled')]}</SettingsGroup>;
   const help = <SettingsLink key="help" icon={CircleHelp} title={"Help center"} description={"FAQs, guides and support."} to="/help" />;
   const buyCoins = girl
     ? <SettingsLink key="coins" icon={Crown} title={"Host plans"} description={"Choose your plan and see what you earn from chats and calls."} to="/host-plans" />
@@ -5259,6 +5287,7 @@ function SettingsPage() {
 
   const groups: React.ReactNode = section === 'general' ? <>
     <SettingsGroup icon={Eye} title={"Privacy and Explore"} description={"Control your visibility and discovery."}>{[visibleInExplore, blocked, privacyPolicy]}</SettingsGroup>
+    {girl && callsAndChat}
     <SettingsGroup icon={UserRound} title={"Account"} description={"Manage your account and app preferences."}>{[inApp, help, buyCoins, myProfile]}</SettingsGroup>
   </> : section === 'notifications' ? <>
     <SettingsGroup icon={Bell} title={"Your inbox"} description={"Turn all notifications on or off."}>{[inApp, <SettingsLink key="open" icon={Bell} title={"Open notifications"} description={"See everything sent to your inbox."} to="/notifications" />]}</SettingsGroup>
@@ -5271,6 +5300,7 @@ function SettingsPage() {
     </SettingsGroup>
   </> : section === 'privacy' ? <>
     <SettingsGroup icon={Eye} title={"Visibility"} description={"Choose how others see you."}>{[visibleInExplore]}</SettingsGroup>
+    {girl && callsAndChat}
     <SettingsGroup icon={Shield} title={"Safety"} description={"Tools and rules that keep you safe."}>{[blocked, safetyCenter, guidelines, privacyPolicy]}</SettingsGroup>
   </> : section === 'account' ? <>
     <SettingsGroup icon={UserRound} title={"Profile"} description={"What others see about you."}>{[myProfile, <SettingsLink key="edit" icon={Pencil} title={"Edit profile"} description={"Update your introduction, city and interests."} to="/edit" />]}</SettingsGroup>
