@@ -1,21 +1,24 @@
 import { Fragment, Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUpDown, BadgeCheck, Ban, Bell, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, CreditCard, CircleHelp, CloudUpload, Crown, Clock3, Compass, Coins, Eye, FileText, Flag, Headphones, Heart, HeartHandshake, ChartNoAxesColumn, Image as ImageIcon, Info, Landmark, Briefcase, Cake, Camera, ChefHat, ChevronLeft, ShieldAlert, Hourglass, LifeBuoy, UserRoundCheck, Coffee, Dumbbell, Film, Flower2, Gamepad2, Mic, Mountain, Music, Palette, PawPrint, PenLine, Plane, Shirt, Trophy, Utensils, Home, Mail, ShieldCheck, SquarePlay, UserRoundX, Layers3, LockKeyhole, LogOut, MapPin, Megaphone, MessageCircle, MoreHorizontal, Pencil, Phone, Play, Plus, RefreshCw, Search, Send, Settings, Shield, SlidersHorizontal, Sparkles, Star, Trash2, Upload, UserRound, UsersRound, Video, Wallet, X, Zap, MessageCircleOff, ShieldOff, CircleX, CircleCheck } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUpDown, BadgeCheck, Ban, Bell, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, CreditCard, CircleHelp, CloudUpload, Crown, Clock3, Compass, Coins, Eye, EyeOff, FileText, Flag, Headphones, Heart, HeartHandshake, ChartNoAxesColumn, Image as ImageIcon, Info, Landmark, Briefcase, Cake, Camera, ChefHat, ChevronLeft, ShieldAlert, Lock, Hourglass, LifeBuoy, UserRoundCheck, Coffee, Dumbbell, Film, Flower2, Gamepad2, Mic, Mountain, Music, Palette, PawPrint, PenLine, Plane, Shirt, Trophy, Utensils, Home, Mail, ShieldCheck, SquarePlay, UserRoundX, Layers3, LockKeyhole, LogOut, MapPin, Megaphone, MessageCircle, MoreHorizontal, Pencil, Phone, Play, Plus, RefreshCw, Search, Send, Settings, Shield, SlidersHorizontal, Sparkles, Star, Trash2, Upload, UserRound, UsersRound, Video, Wallet, X, Zap, MessageCircleOff, ShieldOff, CircleX, CircleCheck } from 'lucide-react';
 import { interests } from '../mocks/fixtures';
 import { useDemoStore } from '../stores/demoStore';
+import { useRegistrationStore } from '../stores/registrationStore';
 import { useWalletStore } from '../stores/walletStore';
-import type { ContactAction, HostTermsState, Person, Profile, Role } from '../types/models';
+import type { AccountLock, ContactAction, HostTermsState, Person, Profile, Role } from '../types/models';
 import { ageFromDateOfBirth } from '../utils/validation';
+import { reveal } from '../utils/reveal';
 import { TextWithLinks, ENGLISH_LOCALE, englishText, formatDate, formatNumber, formatRelative, type MessageKey, type TranslateFn } from '../text';
-import { ACCOUNT_INACTIVE_MESSAGE, ApiRequestError, SESSION_ENDED_EVENT, VERIFICATION_PENDING_EVENT, backendAssetUrl, customerApi, isUploadCancelled, showToast, type ActionToast, type BlockedProfile, type SafetyReportCategory, type BlockScope, type ActiveProfile, type CallPayload, type CallType, type ChatConversation, type ChatMessageRecord, type Customer, type ExploreProfileRecord, type HomeProfile, type ReceivedLikeProfile, type HomeStory, type HomeStoryComment, type HomeStorySettings, type HostEarningsChart, type HostEarningsMetric, type HostPayoutAccount, type HostWithdrawalEligibility, type HostWithdrawalRecord, type InboxNotification, type NotificationTab, type CoinPackage, type CurrentHostPlan, type HostPlan, type SpotlightBooking, type SpotlightSettings, type WalletOrder, type WalletOrderStatus, type WalletInsightsSummary, type WalletTransaction, type CommunicationSettings } from '../services/customerApi';
-import { detectPosition } from '../services/geolocation';
+import { ApiRequestError, SESSION_ENDED_EVENT, holdSessionEnd, isAccountClosing, VERIFICATION_PENDING_EVENT, backendAssetUrl, customerApi, isUploadCancelled, showToast, type ActionToast, type BlockedProfile, type SafetyReportCategory, type BlockScope, type ActiveProfile, type CallPayload, type CallType, type ChatAllowance, type ChatConversation, type ChatMessageRecord, type Customer, type ExploreProfileRecord, type HomeProfile, type ReceivedLikeProfile, type HomeStory, type HomeStoryComment, type HomeStorySettings, type HostEarningsChart, type HostEarningsMetric, type HostPayoutAccount, type HostWithdrawalEligibility, type HostWithdrawalRecord, type InboxNotification, type NotificationTab, type CoinPackage, type CurrentHostPlan, type HostPlan, type SpotlightBooking, type SpotlightSettings, type WalletOrder, type WalletOrderStatus, type WalletInsightsSummary, type WalletTransaction, type CommunicationSettings } from '../services/customerApi';
+import { notificationLinkToPath } from '../utils/notificationLinks';
 import { PLAY_STORE_URL, androidAppIntentUrl, isAndroid } from '../config/appLinks';
 import { loadRazorpay, checkoutLogo, CHECKOUT_THEME } from '../services/razorpay';
 import { connectRealtime, isRealtimeConnected, useRealtimeRefresh } from '../services/realtime';
 import PrivacyPolicyPage from './PrivacyPolicyPage';
 import TermsOfServicePage from './TermsOfServicePage';
 import HelpFAQPage from './HelpFAQPage';
+import { HostRatingsPage } from './HostRatingsPage';
 import ContactUsPage, { CONTACT_REFERENCE, type ContactPrefill } from './ContactUsPage';
 import { ModalPortal } from './dialog';
 import { useDialogAccessibility } from './useDialogAccessibility';
@@ -44,6 +47,19 @@ const profilePhotos = {
   boy: Array.from({ length: 38 }, (_, index) => `/images/users/men/man_${String(index + 1).padStart(3, '0')}.webp`),
   girl: Array.from({ length: 41 }, (_, index) => `/images/users/women/wome_${String(index + 1).padStart(3, '0')}.webp`),
 } satisfies Record<Role, string[]>;
+/** A boy whose next pack cannot start while coin spending is paused: nothing can be sent. */
+function packStartBlocked(messaging: ChatAllowance) {
+  return !messaging.unlimited && messaging.pack_start_blocked === true && messaging.remaining === 0;
+}
+/** Pay-on-completion: 'paused' while coin spending is paused, 'recharge' when the balance does not cover the pack's charging message, else null. */
+function chatChargeState(messaging: ChatAllowance): 'paused' | 'recharge' | null {
+  if (messaging.unlimited) return null;
+  if (packStartBlocked(messaging)) return 'paused';
+  if (messaging.next_charge_coins == null) return null;
+  if (messaging.spending_paused) return 'paused';
+  return messaging.can_afford_next_charge === false ? 'recharge' : null;
+}
+
 function fallbackProfilePhoto(name: string, role: Role) {
   const photos = profilePhotos[role];
   const hash = Array.from(name).reduce((value, character) => (value * 31 + character.charCodeAt(0)) >>> 0, 0);
@@ -81,6 +97,7 @@ function customerProfile(user: Customer) {
     role: user.profile_type ?? 'boy',
     photo: user.photo ?? undefined,
     verificationPending: user.verification_status === 'pending',
+    accountLock: user.account_lock ?? null,
     hostTerms: hostTermsFrom(user.host_terms),
   };
 }
@@ -91,8 +108,12 @@ const sameHostTerms = (a: HostTermsState | null | undefined, b: HostTermsState |
   || (!!a && !!b && a.status === b.status && a.currentVersion === b.currentVersion && a.acceptedVersion === b.acceptedVersion && a.acceptedAt === b.acceptedAt);
 /** A girl who has to accept the (updated) Host Terms before she can use the member pages. */
 const hostTermsRequired = (profile: Profile) => profile.role === 'girl' && profile.hostTerms?.status === 'required';
-/** Members who only see /verification-pending: a girl waiting for verification, or one who must accept the Host Terms. */
-const accountGated = (profile: Profile) => profile.verificationPending === true || hostTermsRequired(profile);
+/** A locked account (deactivated, or verification removed by the team): the member only sees the matching lock page and support. */
+const accountLocked = (profile: Profile) => profile.accountLock === 'deactivated' || profile.accountLock === 'unverified';
+/** The page a gated member belongs on: a lock page when the account is locked, else the waiting page. */
+const gatePath = (profile: Profile) => profile.accountLock === 'deactivated' ? '/account-deactivated' : profile.accountLock === 'unverified' ? '/account-unverified' : '/verification-pending';
+/** Members who only see one gate page: a locked account, a girl waiting for verification, or one who must accept the Host Terms. */
+const accountGated = (profile: Profile) => accountLocked(profile) || profile.verificationPending === true || hostTermsRequired(profile);
 
 
 /** Sign-in and registration show their messages inline on the form, so they never show toasts. */
@@ -203,8 +224,6 @@ function useSignOut() {
   return { signingOut, signOutNow: run };
 }
 
-/** The API's 401 for a suspended or closed account: its `code`, or (until every API sends one) its old English message. */
-const isAccountInactive = (code: string | undefined, message: string | undefined) => code === 'account_inactive' || message === ACCOUNT_INACTIVE_MESSAGE;
 /** The API's 403 for a member under 18 on Stories: its `code`, or (until every API sends one) its old English message. */
 const isStoriesAgeRestricted = (error: unknown) => error instanceof ApiRequestError && error.status === 403 && (error.code === 'stories_age_restricted' || error.message.includes('18 or over'));
 
@@ -215,6 +234,10 @@ function App() {
   const verificationPending = signedIn && accountGated(profile);
   const memberActive = signedIn && !verificationPending;
   const location = useLocation();
+  const navigate = useNavigate();
+  // A verified-phone registration token lives only while the member is on /register: any other page abandons it.
+  const clearRegistration = useRegistrationStore((state) => state.clear);
+  useEffect(() => { if (location.pathname !== '/register') clearRegistration(); }, [location.pathname, clearRegistration]);
   const [unreadChats, setUnreadChats] = useState<number | null>(null);
   const chatUnreadRequest = useRef<AbortController | null>(null);
   const [realtimeConnected, setRealtimeConnected] = useState(isRealtimeConnected);
@@ -316,13 +339,16 @@ function App() {
           if (state.authStatus !== 'authenticated' || state.profile.id !== user.id) return;
           const pending = user.verification_status === 'pending';
           const hostTerms = hostTermsFrom(user.host_terms);
+          const accountLock = user.account_lock ?? null;
           const pendingChanged = pending !== (state.profile.verificationPending === true);
-          if (!pendingChanged && sameHostTerms(state.profile.hostTerms, hostTerms)) return;
-          state.updateProfile({ ...state.profile, verificationPending: pending, hostTerms });
-          // Host Terms changes need no toast: the page they land on explains it.
-          if (pendingChanged) showToast(pending
-            ? { type: 'warning', title: "Verification needed", message: "Your profile is waiting for verification by the LUVZY team." }
-            : { type: 'success', title: "You’re verified!", message: "Welcome to LUVZY. Explore, chat and connect." });
+          const lockChanged = accountLock !== (state.profile.accountLock ?? null);
+          // An approved profile picture arrives as a new versioned URL; every avatar reads it from the profile, so it updates without a reload.
+          const photo = user.photo ?? undefined;
+          const photoChanged = photo !== state.profile.photo;
+          if (!pendingChanged && !lockChanged && !photoChanged && sameHostTerms(state.profile.hostTerms, hostTerms)) return;
+          state.updateProfile({ ...state.profile, verificationPending: pending, accountLock, hostTerms, photo });
+          // No toast: verification, Host Terms and the account lock change only through an admin, and admin changes never toast the member.
+          // The page she lands on (a lock page, the waiting page, or Home) shows the new state.
         })
         .catch(() => undefined)
         .finally(() => {
@@ -357,16 +383,20 @@ function App() {
   }, []);
   useEffect(() => {
     // A 401 after sign-in means the session is gone or the account was suspended/closed: drop local state once.
-    const sessionEnded = (event: Event) => {
+    const sessionEnded = () => {
       if (useDemoStore.getState().authStatus !== 'authenticated') return;
-      const detail = (event as CustomEvent<{ message?: string; code?: string }>).detail;
+      // This device is closing its own account: the delete page signs out and shows its confirmation itself. The end is
+      // held, so a closure that fails (an admin may have suspended the account meanwhile) still signs out.
+      if (isAccountClosing()) { holdSessionEnd(); return; }
       signOut();
       useWalletStore.getState().reset();
-      showToast({ type: 'warning', title: "Signed out", message: isAccountInactive(detail?.code, detail?.message) ? detail?.message || "Your account is not active." : "Your session has ended. Please sign in again." });
+      // No toast: a forced sign-out comes from an admin action (suspension, removed verification, ended sessions) or the
+      // server, and admin changes never toast the member.
+      navigate('/', { replace: true });
     };
     window.addEventListener(SESSION_ENDED_EVENT, sessionEnded);
     return () => window.removeEventListener(SESSION_ENDED_EVENT, sessionEnded);
-  }, [signOut]);
+  }, [signOut, navigate]);
   useEffect(() => {
     if (location.hash) {
       document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView({ behavior: 'instant' });
@@ -380,7 +410,7 @@ function App() {
     const isDeleteAccount = location.pathname === '/delete-account';
     const slug = location.pathname.split('/').filter(Boolean).at(-1);
     const pageName = slug === undefined ? "Meet, Talk, Connect" : Object.hasOwn(PAGE_NAME_KEYS, slug) ? t(PAGE_NAME_KEYS[slug]) : slug.replace(/-/g, ' ');
-    document.title = isDeleteAccount ? "Delete Account · LUVZY" : isCommunityGuidelines ? "Community Guidelines · LUVZY" : isHelp ? "Help & FAQ · LUVZY" : isPrivacyPolicy ? "Privacy Policy · LUVZY" : isTermsOfService ? "Terms of Service · LUVZY" : /^\/chats\//.test(location.pathname) ? "Chats · LUVZY" : /^\/contact-us(\/|$)/.test(location.pathname) ? "Contact us · LUVZY" : location.pathname === '/verification-pending' ? "Verification pending · LUVZY" : /^\/(u|home\/profile|profile)\/[^/]+/.test(location.pathname) ? "Profile · LUVZY" : t('common.title.page', { page: pageName });
+    document.title = isDeleteAccount ? "Delete Account · LUVZY" : isCommunityGuidelines ? "Community Guidelines · LUVZY" : isHelp ? "Help & FAQ · LUVZY" : isPrivacyPolicy ? "Privacy Policy · LUVZY" : isTermsOfService ? "Terms of Service · LUVZY" : /^\/chats\//.test(location.pathname) ? "Chats · LUVZY" : /^\/contact-us(\/|$)/.test(location.pathname) ? "Contact us · LUVZY" : location.pathname === '/verification-pending' ? "Verification pending · LUVZY" : location.pathname === '/account-deactivated' ? "Account deactivated · LUVZY" : location.pathname === '/account-unverified' ? "Account unverified · LUVZY" : /^\/(u|home\/profile|profile)\/[^/]+/.test(location.pathname) ? "Profile · LUVZY" : t('common.title.page', { page: pageName });
     const description = document.querySelector<HTMLMetaElement>('meta[name="description"]');
     if (description) description.content = isDeleteAccount ? "Learn about account deletion and review the available steps for your LUVZY account." : isCommunityGuidelines ? "Read LUVZY’s community standards for respectful, authentic and safer connections." : isHelp ? "Find answers about your LUVZY account, connections, Coins, safety and more." : isPrivacyPolicy ? "Review LUVZY’s draft Privacy Policy and how the service handles personal information." : isTermsOfService ? "Read LUVZY’s Terms of Service, including account, safety, privacy and purchase terms." : "LUVZY — meet, talk, connect.";
   }, [isPrivacyPolicy, isTermsOfService, location.pathname, t]);
@@ -412,6 +442,7 @@ function App() {
         <Route path="/chats/:id" element={<Protected><ChatsPage /></Protected>} />
         <Route path="/calls" element={<Protected><CallsPage /></Protected>} />
         <Route path="/earnings" element={<Protected allowHostTermsLock><HostOnlyEarningsRoute /></Protected>} />
+        <Route path="/ratings" element={<Protected><HostOnlyRoute><HostRatingsPage /></HostOnlyRoute></Protected>} />
         <Route path="/wallet" element={<Protected><WalletPage /></Protected>} />
         <Route path="/coin-packages" element={<Navigate to="/wallet" replace />} />
         <Route path="/host-plans" element={<Protected><HostPlansPage /></Protected>} />
@@ -423,6 +454,8 @@ function App() {
         <Route path="/safety" element={<Protected><SafetyPage /></Protected>} />
         <Route path="/contact-us/:reference?" element={<ContactUsPage />} />
         <Route path="/verification-pending" element={<VerificationPendingRoute />} />
+        <Route path="/account-deactivated" element={<AccountLockRoute lock="deactivated" />} />
+        <Route path="/account-unverified" element={<AccountLockRoute lock="unverified" />} />
         <Route path="*" element={<Navigate to={signedIn ? '/home' : '/'} replace />} />
       </Routes>
     </main>}
@@ -556,8 +589,8 @@ function Header({ unreadChats }: { unreadChats: number | null }) {
   const letter = profile.name.trim().charAt(0).toUpperCase() || 'L';
   const landingHref = (section: string) => location.pathname === '/' ? `#${section}` : `/#${section}`;
   if (waitingForVerification) return <header className="top nc-verify-header" id="header">
-    <Link to="/verification-pending" className="logo luvzy-header-brand" aria-label={"LUVZY home"}><img className="luvzy-header-logo" src="/images/luvzy_logo.png" alt={"LUVZY · Meet, Talk, Connect"} /></Link>
-    <div className="top-right"><span className="nc-verify-header-pill"><Hourglass size={15} aria-hidden="true" /> {profile.verificationPending ? "Verification pending" : "Host Terms required"}</span><button type="button" className="nc-verify-header-signout" disabled={signingOut} onClick={() => void signOutNow()}><LogOut size={16} aria-hidden="true" />{signingOut ? "Signing out…" : "Sign out"}</button></div>
+    <Link to={gatePath(profile)} className="logo luvzy-header-brand" aria-label={"LUVZY home"}><img className="luvzy-header-logo" src="/images/luvzy_logo.png" alt={"LUVZY · Meet, Talk, Connect"} /></Link>
+    <div className="top-right"><span className="nc-verify-header-pill">{profile.accountLock === 'deactivated' ? <Lock size={15} aria-hidden="true" /> : profile.accountLock === 'unverified' ? <ShieldAlert size={15} aria-hidden="true" /> : <Hourglass size={15} aria-hidden="true" />} {profile.accountLock === 'deactivated' ? "Account deactivated" : profile.accountLock === 'unverified' ? "Account unverified" : profile.verificationPending ? "Verification pending" : "Host Terms required"}</span><button type="button" className="nc-verify-header-signout" disabled={signingOut} onClick={() => void signOutNow()}><LogOut size={16} aria-hidden="true" />{signingOut ? "Signing out…" : "Sign out"}</button></div>
   </header>;
   return <header className="top" id="header">
     <Link to={signedIn ? '/home' : '/'} className="logo luvzy-header-brand" aria-label={"LUVZY home"}>
@@ -599,9 +632,9 @@ function Footer() {
   const { pathname } = useLocation();
   const landingHref = (section: string) => pathname === '/' ? `#${section}` : `/#${section}`;
   if (signedIn || ['/login', '/register'].includes(pathname)) {
-    return <footer className="auth-footer"><div className="auth-footer-inner"><Link to="/" className="auth-footer-logo" aria-label={"LUVZY home"}><img src="/images/luvzy_logo.png" alt="LUVZY" /></Link><p>{"© 2026 LUVZY. All rights reserved."}</p></div></footer>;
+    return <footer className="auth-footer"><div className="auth-footer-inner"><Link to="/" className="auth-footer-logo" aria-label={"LUVZY home"}><img src="/images/luvzy_logo.png" alt="LUVZY" /></Link><p>{`© ${new Date().getFullYear()} LUVZY. All rights reserved.`}</p></div></footer>;
   }
-  return <footer className="landing-footer"><div className="landing-footer-inner"><div className="landing-footer-brand"><Link to="/" className="footer-wordmark"><img src="/images/luvzy_logo.png" alt="LUVZY" /></Link><p>{"More meaningful conversations, more personal connections, and more room to be yourself."}</p><span className="landing-adult-note"><Shield size={13} /> {"For adults 18 and above"}</span></div><div className="landing-footer-column"><strong>{"Explore"}</strong><a href={landingHref('how-it-works')}>{"How it works"}</a><a href={landingHref('why-luvzy')}>{"Features"}</a><a href={landingHref('your-safety')}>{"Safety"}</a></div><div className="landing-footer-column"><strong>{"Connect"}</strong><Link to="/register">{"Create account"}</Link><Link to="/login">{"Sign in"}</Link><Link to="/help">{"Help & FAQ"}</Link><Link to="/delete-account">{"Delete account"}</Link></div><div className="landing-footer-column"><strong>{"Information"}</strong><Link to="/privacy-policy">{"Privacy policy"}</Link><Link to="/terms">{"Terms of service"}</Link><Link to="/community-guidelines">{"Community Guidelines"}</Link></div><div className="landing-footer-bottom"><span>{"© 2026 LUVZY. All rights reserved."}</span><span>{"Some features, including calls and coin purchases, are available only when enabled."}</span></div></div></footer>;
+  return <footer className="landing-footer"><div className="landing-footer-inner"><div className="landing-footer-brand"><Link to="/" className="footer-wordmark"><img src="/images/luvzy_logo.png" alt="LUVZY" /></Link><p>{"More meaningful conversations, more personal connections, and more room to be yourself."}</p><span className="landing-adult-note"><Shield size={13} /> {"For adults 18 and above"}</span></div><div className="landing-footer-column"><strong>{"Explore"}</strong><a href={landingHref('how-it-works')}>{"How it works"}</a><a href={landingHref('why-luvzy')}>{"Features"}</a><a href={landingHref('your-safety')}>{"Safety"}</a></div><div className="landing-footer-column"><strong>{"Connect"}</strong><Link to="/register">{"Create account"}</Link><Link to="/login">{"Sign in"}</Link><Link to="/help">{"Help & FAQ"}</Link><Link to="/delete-account">{"Delete account"}</Link></div><div className="landing-footer-column"><strong>{"Information"}</strong><Link to="/privacy-policy">{"Privacy policy"}</Link><Link to="/terms">{"Terms of service"}</Link><Link to="/community-guidelines">{"Community Guidelines"}</Link></div><div className="landing-footer-bottom"><span>{`© ${new Date().getFullYear()} LUVZY. All rights reserved.`}</span><span>{"Some features, including calls and coin purchases, are available only when enabled."}</span></div></div></footer>;
 }
 
 function BottomNav({ unreadChats }: { unreadChats: number | null }) {
@@ -620,8 +653,9 @@ function Protected({ children, allowHostTermsLock = false }: { children: React.R
   if (authStatus === 'checking') return <p className="nc-auth-notice" role="status">{"Checking your session…"}</p>;
   if (!signedIn) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   // A girl waiting for the team's verification, or who must accept the Host Terms, cannot use member pages yet.
-  const gated = accountGated(profile) && !(allowHostTermsLock && profile.verificationPending !== true);
-  return gated ? <Navigate to="/verification-pending" replace /> : <>{children}</>;
+  // A locked account never gets the Host Terms exception: it only has its lock page.
+  const gated = accountGated(profile) && !(allowHostTermsLock && profile.verificationPending !== true && !accountLocked(profile));
+  return gated ? <Navigate to={gatePath(profile)} replace /> : <>{children}</>;
 }
 
 /** Only a signed-in girl who waits for verification or must accept the Host Terms sees this page; everyone else goes where they belong. */
@@ -629,7 +663,17 @@ function VerificationPendingRoute() {
   const { signedIn, authStatus, profile } = useDemoStore();
   if (authStatus === 'checking') return <p className="nc-auth-notice" role="status">{"Checking your session…"}</p>;
   if (!signedIn) return <Navigate to="/login" replace />;
+  if (accountLocked(profile)) return <Navigate to={gatePath(profile)} replace />;
   return accountGated(profile) ? <VerificationPendingPage /> : <Navigate to="/home" replace />;
+}
+
+/** Only a signed-in member with the matching account lock sees a lock page; a locked member with the other lock goes to hers, everyone else where they belong. */
+function AccountLockRoute({ lock }: { lock: AccountLock }) {
+  const { signedIn, authStatus, profile } = useDemoStore();
+  if (authStatus === 'checking') return <p className="nc-auth-notice" role="status">{"Checking your session…"}</p>;
+  if (!signedIn) return <Navigate to="/login" replace />;
+  if (profile.accountLock !== lock) return <Navigate to={accountGated(profile) ? gatePath(profile) : '/home'} replace />;
+  return lock === 'deactivated' ? <DeactivatedAccountPage /> : <UnverifiedAccountPage />;
 }
 
 /** A clock time such as "09:05 am" in the current language (Latin digits). */
@@ -652,11 +696,6 @@ function VerificationPendingPage() {
   // Host Terms: a girl who has not accepted the current version accepts them here (pending: with her submission; verified: to continue).
   const termsRequired = hostTermsRequired(profile);
   const reAccepting = termsRequired && profile.verificationPending !== true;
-  const [termsAccepted, setTermsAccepted] = useState(false);
-  const [termsSubmitting, setTermsSubmitting] = useState(false);
-  const [termsError, setTermsError] = useState('');
-  const termsSubmittingRef = useRef(false);
-  const termsSubmitRef = useRef<HTMLButtonElement>(null);
   const firstName = profile.name.trim().split(/\s+/)[0] || "there";
   const initial = profile.name.trim().charAt(0).toUpperCase() || 'L';
   const check = useCallback(() => {
@@ -684,6 +723,54 @@ function VerificationPendingPage() {
     document.addEventListener('visibilitychange', onVisible);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
   }, [check]);
+  const signOutButton = <button type="button" className="nc-verify-secondary" disabled={signingOut} onClick={() => void signOutNow()}><LogOut size={18} />{signingOut ? "Signing out…" : "Sign out"}</button>;
+  const steps = [
+    { key: 'created', icon: <Check size={18} />, title: "Account created", text: "Your mobile number is verified and your account is ready.", state: 'done' },
+    termsRequired
+      ? { key: 'terms', icon: <FileText size={18} />, title: "Accept Host Terms", text: reAccepting ? "Read and accept the updated Host Terms to continue." : "Read and accept the Host Terms, then our team reviews your profile.", state: 'current' }
+      : { key: 'review', icon: <Hourglass size={18} />, title: "Profile review", text: "Our team is checking your profile to keep LUVZY safe and genuine.", state: 'current' },
+    { key: 'connect', icon: <Heart size={18} />, title: "Start connecting", text: reAccepting ? "Explore profiles, chat and take calls as soon as you accept." : "Explore profiles, chat and take calls as soon as you are verified.", state: 'next' },
+  ] as const;
+  return <section className="page nc-verify-page" aria-labelledby="nc-verify-title">
+    <div className="nc-verify-hero">
+      <div className="nc-verify-art" aria-hidden="true">
+        <span className="nc-verify-ring" /><span className="nc-verify-ring is-outer" />
+        <span className="nc-verify-avatar">{profile.photo ? <PhotoOrFallback src={profile.photo} fallback={<b>{initial}</b>} /> : <b>{initial}</b>}</span>
+        <span className="nc-verify-badge"><Hourglass size={20} /></span>
+      </div>
+      <div className="nc-verify-copy">
+        <span className="nc-verify-eyebrow">{reAccepting ? "HOST TERMS" : "PROFILE REVIEW"}</span>
+        <h1 id="nc-verify-title">{reAccepting ? "Our Host Terms have been updated" : "Your profile is being verified"}</h1>
+        <p>{reAccepting
+          ? t('host_verification.pending.intro_terms', { name: firstName })
+          : t('host_verification.pending.intro_review', { name: firstName })}</p>
+        {termsRequired
+          ? <HostTermsConsentForm profile={profile} submitLabel={reAccepting ? "Accept and continue" : "Submit for verification"} signOutButton={signOutButton} showEarningsLink={reAccepting} />
+          : <>
+            <div className="nc-verify-status" role="status" aria-live="polite"><i aria-hidden="true" /><span><strong>{"Waiting for verification"}</strong><small>{connected ? "This page updates live." : "We check again every 15 seconds."}{lastChecked ? ` ${t('host_verification.pending.last_checked', { time: clockTime(lastChecked) })}` : ''}</small></span></div>
+            <div className="nc-verify-actions"><button type="button" className="nc-verify-primary" disabled={checking} onClick={check}><RefreshCw size={18} className={checking ? 'is-spinning' : undefined} />{checking ? "Checking…" : "Check now"}</button>{signOutButton}</div>
+          </>}
+      </div>
+    </div>
+    <ol className="nc-verify-steps" aria-label={"Verification progress"}>{steps.map((step, index) => <li key={step.key} className={`is-${step.state}`} aria-current={step.state === 'current' ? 'step' : undefined}><span className="nc-verify-step-icon">{step.icon}</span><span><small>{step.state === 'done' ? t('host_verification.pending.step_done', { number: index + 1 }) : step.state === 'current' ? t('host_verification.pending.step_current', { number: index + 1 }) : t('host_verification.pending.step_next', { number: index + 1 })}</small><strong>{step.title}</strong><em>{step.text}</em></span></li>)}</ol>
+    <section className="nc-verify-wait" aria-labelledby="nc-verify-wait-title">
+      <h2 id="nc-verify-wait-title">{"While you wait"}</h2>
+      <div className="nc-verify-links">
+        <Link to="/contact-us"><span><LifeBuoy size={22} /></span><strong>{"Contact support"}</strong><small>{"Questions about your verification? Message our team."}</small><ChevronRight size={18} /></Link>
+        <Link to="/community-guidelines"><span><UserRoundCheck size={22} /></span><strong>{"Community Guidelines"}</strong><small>{"How we keep LUVZY respectful and safe."}</small><ChevronRight size={18} /></Link>
+        <Link to="/help"><span><CircleHelp size={22} /></span><strong>{"Help & FAQ"}</strong><small>{"Answers about calls, coins, earnings and more."}</small><ChevronRight size={18} /></Link>
+      </div>
+    </section>
+  </section>;
+}
+
+/** The Host Terms consent form (checkbox, note, submit): its own state, identical markup on the waiting page and the Unverified page. */
+function HostTermsConsentForm({ profile, submitLabel, signOutButton, showEarningsLink }: { profile: Profile; submitLabel: string; signOutButton: React.ReactNode; showEarningsLink: boolean }) {
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [termsSubmitting, setTermsSubmitting] = useState(false);
+  const [termsError, setTermsError] = useState('');
+  const termsSubmittingRef = useRef(false);
+  const termsSubmitRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     // After a failed submit the button is enabled again; keep her on it so keyboard focus is not lost with the disabled state.
     if (termsError) termsSubmitRef.current?.focus();
@@ -711,53 +798,105 @@ function VerificationPendingPage() {
       setTermsSubmitting(false);
     }
   };
-  const signOutButton = <button type="button" className="nc-verify-secondary" disabled={signingOut} onClick={() => void signOutNow()}><LogOut size={18} />{signingOut ? "Signing out…" : "Sign out"}</button>;
+  return <form className="nc-verify-consent" onSubmit={(event) => void submitTerms(event)} noValidate>
+    <div className="nc-consent-field">
+      <label className="check-line nc-consent"><input type="checkbox" name="host_terms_accepted" required checked={termsAccepted} aria-describedby={`nc-verify-terms-notice${termsError ? ' nc-verify-terms-error' : ''}`} onChange={(event) => { setTermsAccepted(event.currentTarget.checked); setTermsError(''); }} /><span><TextWithLinks k="host_verification.pending.consent" params={{ terms: <Link to="/terms#host-terms" target="_blank" rel="noopener noreferrer">{"Host Terms & Conditions"}</Link> }} /></span></label>
+      <p id="nc-verify-terms-notice" className="nc-verify-consent-note"><TextWithLinks k="host_verification.pending.consent_note" params={{ privacy: <Link to="/privacy-policy" target="_blank" rel="noopener noreferrer">{"Privacy Policy"}</Link> }} /></p>
+      {termsError && <p id="nc-verify-terms-error" className="nc-field-error nc-consent-error" role="alert">{termsError}</p>}
+    </div>
+    <div className="nc-verify-actions"><button ref={termsSubmitRef} type="submit" className="nc-verify-primary" disabled={!termsAccepted || termsSubmitting} aria-busy={termsSubmitting}>{termsSubmitting ? "Submitting…" : submitLabel}</button>{signOutButton}</div>
+    {showEarningsLink && <p className="nc-verify-earnings-link"><Link to="/earnings">{"View or withdraw your earnings"}</Link></p>}
+  </form>;
+}
+
+/** The lock pages re-check the account the way the waiting page does: live with realtime, every 15 s without it, and when the tab is shown again. */
+function useAccountLockWatch() {
+  const [connected, setConnected] = useState(isRealtimeConnected);
+  const [lastChecked, setLastChecked] = useState<Date | null>(null);
+  const check = useCallback(() => {
+    window.dispatchEvent(new Event('luvzy:account-check'));
+    // The account check runs in the app shell; this only shows that a check happened.
+    window.setTimeout(() => setLastChecked(new Date()), 600);
+  }, []);
+  useEffect(() => {
+    const onStatus = (event: Event) => setConnected(Boolean((event as CustomEvent<{ connected?: boolean }>).detail?.connected));
+    window.addEventListener('luvzy:realtime-status', onStatus);
+    return () => window.removeEventListener('luvzy:realtime-status', onStatus);
+  }, []);
+  useEffect(() => {
+    let lastAuto = Date.now();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      if (isRealtimeConnected() && Date.now() - lastAuto < LIVE_SAFETY_CHECK_MS) return;
+      lastAuto = Date.now();
+      check();
+    }, VERIFICATION_POLL_MS);
+    const onVisible = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
+  }, [check]);
+  return { connected, lastChecked };
+}
+
+/** Shared layout of the Deactivated and Unverified pages: the waiting page's markup and classes, with Contact us as the main action. */
+function AccountLockPage({ lock }: { lock: AccountLock }) {
+  const t = englishText;
+  const profile = useDemoStore((state) => state.profile);
+  const { signingOut, signOutNow } = useSignOut();
+  const { connected, lastChecked } = useAccountLockWatch();
+  const deactivated = lock === 'deactivated';
+  const initial = profile.name.trim().charAt(0).toUpperCase() || 'L';
+  const contactState: { contact: ContactPrefill } = { contact: { topic: deactivated ? 'account-deactivated' : 'account-unverified' } };
+  const BadgeIcon = deactivated ? Lock : ShieldAlert;
   const steps = [
-    { key: 'created', icon: <Check size={18} />, title: "Account created", text: "Your mobile number is verified and your account is ready.", state: 'done' },
-    termsRequired
-      ? { key: 'terms', icon: <FileText size={18} />, title: "Accept Host Terms", text: reAccepting ? "Read and accept the updated Host Terms to continue." : "Read and accept the Host Terms, then our team reviews your profile.", state: 'current' }
-      : { key: 'review', icon: <Hourglass size={18} />, title: "Profile review", text: "Our team is checking your profile to keep LUVZY safe and genuine.", state: 'current' },
-    { key: 'connect', icon: <Heart size={18} />, title: "Start connecting", text: reAccepting ? "Explore profiles, chat and take calls as soon as you accept." : "Explore profiles, chat and take calls as soon as you are verified.", state: 'next' },
+    { key: 'contact', icon: <MessageCircle size={18} />, title: "Contact our team", text: deactivated ? "Tell us why you would like your account back." : "Ask why the verification was removed and what to do next.", state: 'current' },
+    { key: 'review', icon: <Hourglass size={18} />, title: "We review your account", text: "Our team looks at your request and replies in your support chat.", state: 'next' },
+    { key: 'back', icon: <Heart size={18} />, title: "Back to LUVZY", text: "Home opens automatically as soon as your account is active again.", state: 'next' },
   ] as const;
+  const signOutButton = <button type="button" className="nc-verify-secondary" disabled={signingOut} onClick={() => void signOutNow()}><LogOut size={18} />{signingOut ? "Signing out…" : "Sign out"}</button>;
   return <section className="page nc-verify-page" aria-labelledby="nc-verify-title">
     <div className="nc-verify-hero">
       <div className="nc-verify-art" aria-hidden="true">
         <span className="nc-verify-ring" /><span className="nc-verify-ring is-outer" />
         <span className="nc-verify-avatar">{profile.photo ? <PhotoOrFallback src={profile.photo} fallback={<b>{initial}</b>} /> : <b>{initial}</b>}</span>
-        <span className="nc-verify-badge"><Hourglass size={20} /></span>
+        <span className="nc-verify-badge"><BadgeIcon size={20} /></span>
       </div>
       <div className="nc-verify-copy">
-        <span className="nc-verify-eyebrow">{reAccepting ? "HOST TERMS" : "PROFILE REVIEW"}</span>
-        <h1 id="nc-verify-title">{reAccepting ? "Our Host Terms have been updated" : "Your profile is being verified"}</h1>
-        <p>{reAccepting
-          ? t('host_verification.pending.intro_terms', { name: firstName })
-          : t('host_verification.pending.intro_review', { name: firstName })}</p>
-        {termsRequired
-          ? <form className="nc-verify-consent" onSubmit={(event) => void submitTerms(event)} noValidate>
-            <div className="nc-consent-field">
-              <label className="check-line nc-consent"><input type="checkbox" name="host_terms_accepted" required checked={termsAccepted} aria-describedby={`nc-verify-terms-notice${termsError ? ' nc-verify-terms-error' : ''}`} onChange={(event) => { setTermsAccepted(event.currentTarget.checked); setTermsError(''); }} /><span><TextWithLinks k="host_verification.pending.consent" params={{ terms: <Link to="/terms#host-terms" target="_blank" rel="noopener noreferrer">{"Host Terms & Conditions"}</Link> }} /></span></label>
-              <p id="nc-verify-terms-notice" className="nc-verify-consent-note"><TextWithLinks k="host_verification.pending.consent_note" params={{ privacy: <Link to="/privacy-policy" target="_blank" rel="noopener noreferrer">{"Privacy Policy"}</Link> }} /></p>
-              {termsError && <p id="nc-verify-terms-error" className="nc-field-error nc-consent-error" role="alert">{termsError}</p>}
-            </div>
-            <div className="nc-verify-actions"><button ref={termsSubmitRef} type="submit" className="nc-verify-primary" disabled={!termsAccepted || termsSubmitting} aria-busy={termsSubmitting}>{termsSubmitting ? "Submitting…" : reAccepting ? "Accept and continue" : "Submit for verification"}</button>{signOutButton}</div>
-            {reAccepting && <p className="nc-verify-earnings-link"><Link to="/earnings">{"View or withdraw your earnings"}</Link></p>}
-          </form>
-          : <>
-            <div className="nc-verify-status" role="status" aria-live="polite"><i aria-hidden="true" /><span><strong>{"Waiting for verification"}</strong><small>{connected ? "This page updates live." : "We check again every 15 seconds."}{lastChecked ? ` ${t('host_verification.pending.last_checked', { time: clockTime(lastChecked) })}` : ''}</small></span></div>
-            <div className="nc-verify-actions"><button type="button" className="nc-verify-primary" disabled={checking} onClick={check}><RefreshCw size={18} className={checking ? 'is-spinning' : undefined} />{checking ? "Checking…" : "Check now"}</button>{signOutButton}</div>
-          </>}
+        <span className="nc-verify-eyebrow">{deactivated ? "ACCOUNT DEACTIVATED" : "VERIFICATION REMOVED"}</span>
+        <h1 id="nc-verify-title">{deactivated ? "Your account has been deactivated" : "Your account is no longer verified"}</h1>
+        <p>{deactivated
+          ? "Your LUVZY account is deactivated, so Home, Explore, chats and calls are paused. If you think this is a mistake, or you closed your account and want it back, contact our team."
+          : "The LUVZY team removed the verification from your account, so member features are paused. Contact our team to find out why and what to do next."}</p>
+        <div className="nc-verify-status" role="status" aria-live="polite"><i aria-hidden="true" /><span><strong>{deactivated ? "Account deactivated" : "Account not verified"}</strong><small>{connected ? "This page updates live." : "We check again every 15 seconds."}{lastChecked ? ` ${t('host_verification.pending.last_checked', { time: clockTime(lastChecked) })}` : ''}</small></span></div>
+        <div className="nc-verify-actions"><Link to="/contact-us" state={contactState} className="nc-verify-primary"><LifeBuoy size={18} />{"Contact us"}</Link>{signOutButton}</div>
+        {!deactivated && hostTermsRequired(profile) && <HostTermsConsentForm profile={profile} submitLabel="Accept Host Terms" signOutButton={null} showEarningsLink={false} />}
       </div>
     </div>
-    <ol className="nc-verify-steps" aria-label={"Verification progress"}>{steps.map((step, index) => <li key={step.key} className={`is-${step.state}`} aria-current={step.state === 'current' ? 'step' : undefined}><span className="nc-verify-step-icon">{step.icon}</span><span><small>{step.state === 'done' ? t('host_verification.pending.step_done', { number: index + 1 }) : step.state === 'current' ? t('host_verification.pending.step_current', { number: index + 1 }) : t('host_verification.pending.step_next', { number: index + 1 })}</small><strong>{step.title}</strong><em>{step.text}</em></span></li>)}</ol>
+    <ol className="nc-verify-steps" aria-label={"Account status progress"}>{steps.map((step, index) => <li key={step.key} className={`is-${step.state}`} aria-current={step.state === 'current' ? 'step' : undefined}><span className="nc-verify-step-icon">{step.icon}</span><span><small>{step.state === 'current' ? t('host_verification.pending.step_current', { number: index + 1 }) : t('host_verification.pending.step_next', { number: index + 1 })}</small><strong>{step.title}</strong><em>{step.text}</em></span></li>)}</ol>
     <section className="nc-verify-wait" aria-labelledby="nc-verify-wait-title">
-      <h2 id="nc-verify-wait-title">{"While you wait"}</h2>
+      <h2 id="nc-verify-wait-title">{"Need help?"}</h2>
       <div className="nc-verify-links">
-        <Link to="/contact-us"><span><LifeBuoy size={22} /></span><strong>{"Contact support"}</strong><small>{"Questions about your verification? Message our team."}</small><ChevronRight size={18} /></Link>
+        <Link to="/contact-us" state={contactState}><span><LifeBuoy size={22} /></span><strong>{"Contact support"}</strong><small>{deactivated ? "Ask our team to look at your account." : "Questions about your verification? Message our team."}</small><ChevronRight size={18} /></Link>
         <Link to="/community-guidelines"><span><UserRoundCheck size={22} /></span><strong>{"Community Guidelines"}</strong><small>{"How we keep LUVZY respectful and safe."}</small><ChevronRight size={18} /></Link>
         <Link to="/help"><span><CircleHelp size={22} /></span><strong>{"Help & FAQ"}</strong><small>{"Answers about calls, coins, earnings and more."}</small><ChevronRight size={18} /></Link>
       </div>
     </section>
   </section>;
+}
+
+/** Sign-in lands here for a closed or suspended account: only Contact us (support chat) and Sign out work. */
+function DeactivatedAccountPage() {
+  return <AccountLockPage lock="deactivated" />;
+}
+
+/** Sign-in lands here when the LUVZY team removed the account's verification. */
+function UnverifiedAccountPage() {
+  return <AccountLockPage lock="unverified" />;
+}
+
+function HostOnlyRoute({ children }: { children: React.ReactNode }) {
+  const role = useDemoStore((state) => state.profile.role);
+  return role === 'girl' ? <>{children}</> : <Navigate to="/home" replace />;
 }
 
 function HostOnlyEarningsRoute() {
@@ -771,20 +910,9 @@ function SectionTitle({ eyebrow, title, description, action }: { eyebrow: string
 
 function Landing() {
   const { signedIn } = useDemoStore();
-  const videoRef = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const syncPlayback = () => {
-      if (motionPreference.matches) videoRef.current?.pause();
-      else void videoRef.current?.play().catch(() => undefined);
-    };
-    syncPlayback();
-    motionPreference.addEventListener('change', syncPlayback);
-    return () => motionPreference.removeEventListener('change', syncPlayback);
-  }, []);
   if (signedIn) return <Navigate to="/home" replace />;
   return <section className="page landing-layout">
-    <div className="landing-section landing-hero-section"><div className="landing-inner"><div className="hero-landing"><div className="landing-copy"><span className="landing-eyebrow-pill"><Sparkles size={13} /> {"A MORE PERSONAL WAY TO MEET"}</span><h1><TextWithLinks k="auth.landing.hero_title" params={{ accent: <span><TextWithLinks k="auth.landing.hero_accent" params={{ br: <br className="desktop-break" /> }} /></span> }} /></h1><p>{"Meet people who match your vibe. Start with a conversation, explore a real connection, and take the next step when it feels right."}</p><div className="landing-actions"><Link className="btn primary" to="/register">{"Start connecting"} <ArrowRight size={16} /></Link><a className="btn outline" href="#how-it-works">{"See how it works"}</a></div><div className="landing-proof"><span><Shield size={13} /> {"For adults 18+"}</span><span><Heart size={13} /> {"Connect at your pace"}</span></div></div><div className="landing-photo"><video ref={videoRef} className="landing-hero-video" muted playsInline loop preload="metadata" poster="/images/welcome_poster.jpg" aria-label={"A couple sharing a quiet moment together"}><source src="/videos/intro-video.mp4" type="video/mp4" /></video><span className="landing-image-badge"><Sparkles size={12} /> {"Made for meaningful moments"}</span><span className="landing-photo-caption"><span className="eyebrow">{"✦ CONNECTIONS WORTH MAKING"}</span><strong>{"Meet people your way."}</strong><small>{"Explore · Connect · Message · Video intro"}</small></span><span className="landing-photo-heart" aria-hidden="true"><Heart size={17} /></span></div></div><div className="landing-value-strip"><span><Compass size={15} /> {"Explore people who feel like your kind"}</span><span><MessageCircle size={15} /> {"Make the first hello meaningful"}</span><span><Video size={15} /> {"Get closer with video introductions"}</span></div></div></div>
+    <div className="landing-section landing-hero-section"><div className="landing-inner"><div className="hero-landing"><div className="landing-copy"><span className="landing-eyebrow-pill"><Sparkles size={13} /> {"A MORE PERSONAL WAY TO MEET"}</span><h1><TextWithLinks k="auth.landing.hero_title" params={{ accent: <span><TextWithLinks k="auth.landing.hero_accent" params={{ br: <br className="desktop-break" /> }} /></span> }} /></h1><p>{"Meet people who match your vibe. Start with a conversation, explore a real connection, and take the next step when it feels right."}</p><div className="landing-actions"><Link className="btn primary" to="/register">{"Start connecting"} <ArrowRight size={16} /></Link><a className="btn outline" href="#how-it-works">{"See how it works"}</a></div><div className="landing-proof"><span><Shield size={13} /> {"For adults 18+"}</span><span><Heart size={13} /> {"Connect at your pace"}</span></div></div><div className="landing-photo"><img className="landing-hero-image" src="/images/main-model.webp" width={1024} height={1536} alt={"A smiling woman chatting on her phone, surrounded by message, call and heart icons"} loading="eager" fetchPriority="high" decoding="async" /><span className="landing-image-badge"><Sparkles size={12} /> {"Made for meaningful moments"}</span><span className="landing-photo-caption"><span className="eyebrow">{"✦ CONNECTIONS WORTH MAKING"}</span><strong>{"Meet people your way."}</strong><small>{"Explore · Connect · Message · Video intro"}</small></span><span className="landing-photo-heart" aria-hidden="true"><Heart size={17} /></span></div></div><div className="landing-value-strip"><span><Compass size={15} /> {"Explore people who feel like your kind"}</span><span><MessageCircle size={15} /> {"Make the first hello meaningful"}</span><span><Video size={15} /> {"Get closer with video introductions"}</span></div></div></div>
 
     <div className="landing-section landing-how-section" id="how-it-works"><div className="landing-inner"><div className="landing-section-heading centered"><span className="landing-overline">{"SIMPLE BY DESIGN"}</span><h2><TextWithLinks k="auth.landing.how_title" params={{ br: <br className="desktop-break" />, accent: <em>{"something special."}</em> }} /></h2><p>{"Real connections take more than a swipe. Explore, start talking, and see where your story goes."}</p></div><div className="landing-step-grid"><article className="landing-step"><span className="landing-icon"><Compass size={17} /></span><span className="landing-step-number">{"01 / EXPLORE"}</span><h3>{"Find your vibe"}</h3><p>{"Explore profiles, find interesting people, and notice the little things that catch your eye."}</p></article><article className="landing-step"><span className="landing-icon"><MessageCircle size={17} /></span><span className="landing-step-number">{"02 / CONNECT"}</span><h3>{"Start with a hello"}</h3><p>{"Show interest, open a conversation, and get to know someone without rushing the moment."}</p></article><article className="landing-step"><span className="landing-icon"><Video size={17} /></span><span className="landing-step-number">{"03 / GET CLOSER"}</span><h3>{"Make it more personal"}</h3><p>{"When you’re ready, take the conversation further with an in-app video introduction."}</p></article></div></div></div>
 
@@ -806,16 +934,15 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const location = useLocation();
   const navigate = useNavigate();
   const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
-  const routeState = location.state as { phone?: string; registrationChallengeId?: string; registrationToken?: string; registrationIntent?: boolean } | null;
-  const initialPhone = routeState?.phone ?? '';
+  const routeState = location.state as { phone?: string; registrationIntent?: boolean } | null;
+  const pendingRegistration = useRegistrationStore((state) => state.pending);
+  const beginRegistration = useRegistrationStore((state) => state.begin);
+  const clearRegistration = useRegistrationStore((state) => state.clear);
+  const initialPhone = routeState?.phone ?? (register ? pendingRegistration?.phone : undefined) ?? '';
   const [phoneDigits, setPhoneDigits] = useState(() => initialPhone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').slice(0, 10));
   const [otpDigits, setOtpDigits] = useState('');
   const [fullName, setFullName] = useState('');
   const [city, setCity] = useState(DEFAULT_CITY);
-  const [cityStatus, setCityStatus] = useState<'detecting' | 'detected' | 'default' | 'manual'>('default');
-  const cityRef = useRef(DEFAULT_CITY);
-  const cityEditedRef = useRef(false);
-  const cityLookupRef = useRef<Promise<void> | null>(null);
   const [adultConsent, setAdultConsent] = useState(false);
   const [accountType, setAccountType] = useState<Role | ''>('girl');
   const [linkEmailValue, setLinkEmailValue] = useState('');
@@ -828,8 +955,8 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [linkOtpRequested, setLinkOtpRequested] = useState(false);
   const [accountLink, setAccountLink] = useState(false);
   const [challengeId, setChallengeId] = useState('');
-  const registrationChallengeId = routeState?.registrationChallengeId ?? '';
-  const registrationToken = routeState?.registrationToken ?? '';
+  const registrationChallengeId = register ? pendingRegistration?.challengeId ?? '' : '';
+  const registrationToken = register ? pendingRegistration?.token ?? '' : '';
   const registrationIntent = routeState?.registrationIntent === true;
   const registrationVerified = Boolean(registrationChallengeId && registrationToken && phoneDigits.length === 10);
   const registrationReady = Boolean(fullName.trim().length >= 2 && accountType && adultConsent);
@@ -839,26 +966,6 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   useEffect(() => {
     if (authStatus === 'authenticated') navigate('/home', { replace: true });
   }, [authStatus, navigate]);
-  // Once the phone is verified, suggest the nearest city from the browser position. Coordinates are only passed to
-  // the lookup call: never stored or logged. A city the member typed is never replaced.
-  useEffect(() => {
-    if (!register || !registrationVerified || cityLookupRef.current) return;
-    setCityStatus('detecting');
-    cityLookupRef.current = (async () => {
-      let detected: string | null = null;
-      try {
-        const position = await detectPosition();
-        if (position) detected = (await customerApi.resolveCity(position.latitude, position.longitude)).city?.trim() || null;
-      } catch { /* any failure means no city: keep the current value */ }
-      if (detected && !cityEditedRef.current) {
-        cityRef.current = detected;
-        setCity(detected);
-        setCityStatus('detected');
-      } else {
-        setCityStatus(cityEditedRef.current ? 'manual' : 'default');
-      }
-    })();
-  }, [register, registrationVerified]);
   useEffect(() => {
     if (otpStep) otpRefs.current[0]?.focus();
   }, [otpStep]);
@@ -977,7 +1084,8 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         const result = await customerApi.verifyWebsiteLoginOtp(phone, challengeId, otpDigits);
         if (result.registration_required) {
           if (!result.challenge_id || !result.registration_token) throw new Error("Phone verification could not be completed. Request a new code and try again.");
-          navigate('/register', { replace: true, state: { phone, registrationChallengeId: result.challenge_id, registrationToken: result.registration_token } });
+          beginRegistration({ phone, challengeId: result.challenge_id, token: result.registration_token });
+          navigate('/register', { replace: true });
           return;
         }
         if (!result.user) throw new Error("The server did not return an account. Please try signing in again.");
@@ -985,16 +1093,12 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         destination = '/home';
       } else if (register) {
         const phone = `+91${mobile}`;
-        // Wait for a pending lookup (capped) only while the member has not chosen their own city.
-        if (!cityEditedRef.current && cityLookupRef.current) {
-          await Promise.race([cityLookupRef.current, new Promise((resolve) => setTimeout(resolve, 8000))]);
-        }
         user = (await customerApi.register({
           phone,
           challenge_id: registrationChallengeId,
           registration_token: registrationToken,
           name: fullName.trim(),
-          city: cityRef.current.trim() || DEFAULT_CITY,
+          city: city.trim() || DEFAULT_CITY,
           account_type: accountType as Role,
           notifications_enabled: Boolean(form.get('notifications_enabled')),
           adult_consent: adultConsent,
@@ -1024,7 +1128,8 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         const result = await customerApi.verifyWebsiteLoginOtp(phone, challengeId, otpDigits);
         if (result.registration_required) {
           if (!result.challenge_id || !result.registration_token) throw new Error("Phone verification could not be completed. Request a new code and try again.");
-          navigate('/register', { replace: true, state: { phone, registrationChallengeId: result.challenge_id, registrationToken: result.registration_token } });
+          beginRegistration({ phone, challengeId: result.challenge_id, token: result.registration_token });
+          navigate('/register', { replace: true });
           return;
         }
         if (!result.user) throw new Error("The server did not return an account. Please try signing in again.");
@@ -1042,19 +1147,19 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         setOtpRequested(false);
         setChallengeId('');
         setOtpDigits('');
+        clearRegistration();
         navigate('/register', { replace: true, state: { phone: `+91${phoneDigits}` } });
       }
     } finally { setBusy(false); }
   }
-  return <section className="auth-wrap page nc-auth-screen"><aside className="auth-art"><div><span className="pill"><Heart size={14} /> LUVZY</span><h2>{"Connection starts with a hello."}</h2><p>{"A warm, modern space to explore profiles, chat, and introduce yourself."}</p></div><video className="auth-art-video" src="/videos/intro-video.mp4" autoPlay muted loop playsInline aria-hidden="true" /></aside><div className="auth-card nc-auth-card"><Link className="link nc-back" to="/"><ArrowLeft size={16} /> {"Back"}</Link><div className="nc-auth-intro"><span className="eyebrow">{register ? "JOIN THE COMMUNITY" : registrationIntent ? "SECURE REGISTRATION" : "WELCOME BACK"}</span><h1>{register ? (registrationVerified ? "Create your account" : "Verify your mobile number") : accountLink ? "Link your mobile number" : registrationIntent ? "Verify your mobile number" : "Sign in to LUVZY"}</h1><p>{register ? (registrationVerified ? "Your mobile number is verified. Complete your profile to continue." : "Enter your number and verify it first. Then complete your profile to join.") : accountLink ? "Verify your existing account once to link a mobile number for future sign-ins." : registrationIntent ? "Enter your number and verify it first. New numbers will continue to account setup." : "Continue securely with your mobile number."}</p></div>
+  return <section className="auth-wrap page nc-auth-screen"><aside className="auth-art"><span className="pill auth-art-badge"><Heart size={14} /> LUVZY</span><div className="auth-art-caption"><h2>{"Connection starts with a hello."}</h2><p>{"A warm, modern space to explore profiles, chat, and introduce yourself."}</p></div><img className="auth-art-image" src="/images/main-model.webp" width={1024} height={1536} alt="" aria-hidden="true" loading="lazy" decoding="async" /></aside><div className="auth-card nc-auth-card"><Link className="link nc-back" to="/"><ArrowLeft size={16} /> {"Back"}</Link><div className="nc-auth-intro"><span className="eyebrow">{register ? "JOIN THE COMMUNITY" : registrationIntent ? "SECURE REGISTRATION" : "WELCOME BACK"}</span><h1>{register ? (registrationVerified ? "Create your account" : "Verify your mobile number") : accountLink ? "Link your mobile number" : registrationIntent ? "Verify your mobile number" : "Sign in to LUVZY"}</h1><p>{register ? (registrationVerified ? "Your mobile number is verified. Complete your profile to continue." : "Enter your number and verify it first. Then complete your profile to join.") : accountLink ? "Verify your existing account once to link a mobile number for future sign-ins." : registrationIntent ? "Enter your number and verify it first. New numbers will continue to account setup." : "Continue securely with your mobile number."}</p></div>
     <form onSubmit={submit} noValidate><div className="form-stack">
       {otpStep && notice && <p className="nc-auth-notice" role="status">{notice}</p>}
       {!register && accountLink && !otpStep && <Field label={"Email address"} required error={fieldErrors.email?.[0]}><input name="email" type="email" autoComplete="email" placeholder="you@example.com" value={linkEmailValue} aria-invalid={Boolean(fieldErrors.email)} onChange={(event) => { setLinkEmailValue(event.currentTarget.value); clearFieldError('email'); }} /></Field>}
       {register && registrationVerified && <p className="nc-auth-notice" role="status">{t('registration.form.phone_verified', { phone: phoneDigits })}</p>}
       {register && registrationVerified && <>
         <Field label={"Full name"} required error={getFieldError('name')}><input name="name" autoComplete="name" maxLength={120} required value={fullName} aria-invalid={Boolean(getFieldError('name'))} onChange={(event) => { setFullName(event.currentTarget.value); clearFieldError('name'); }} /></Field>
-        <Field label={"City"} error={getFieldError('city')}><input name="city" autoComplete="address-level2" maxLength={120} value={city} aria-invalid={Boolean(getFieldError('city'))} aria-describedby="city-status" onChange={(event) => { const value = event.currentTarget.value; cityEditedRef.current = true; cityRef.current = value; setCity(value); setCityStatus(value.trim() ? 'manual' : 'default'); clearFieldError('city'); }} /></Field>
-        <p id="city-status" className="nc-field-hint" role="status" aria-live="polite">{cityStatus === 'detecting' ? "Detecting your city…" : cityStatus === 'detected' ? "Detected from your location" : cityStatus === 'manual' ? "Entered by you" : "Default city"}</p>
+        <Field label={"City"} error={getFieldError('city')}><input name="city" autoComplete="address-level2" maxLength={120} value={city} aria-invalid={Boolean(getFieldError('city'))} onChange={(event) => { setCity(event.currentTarget.value); clearFieldError('city'); }} /></Field>
 
         <fieldset className={`nc-profile-type${getFieldError('account_type') ? ' is-invalid' : ''}`} aria-invalid={Boolean(getFieldError('account_type'))} aria-describedby={getFieldError('account_type') ? 'account-type-error' : undefined}><legend>{"Profile type"} <i>*</i></legend><div className="nc-profile-toggle" role="group" aria-label={"Profile type"}><button type="button" className={accountType === 'boy' ? 'selected' : ''} aria-pressed={accountType === 'boy'} onClick={() => { setAccountType('boy'); clearFieldError('account_type'); }}>{"Boy"}</button><button type="button" className={accountType === 'girl' ? 'selected' : ''} aria-pressed={accountType === 'girl'} onClick={() => { setAccountType('girl'); clearFieldError('account_type'); }}>{"Girl"}</button></div>{getFieldError('account_type') && <small id="account-type-error" className="nc-field-error" role="alert">{getFieldError('account_type')}</small>}</fieldset>
       </>}
@@ -1318,7 +1423,7 @@ function HomeActiveProfilesSection({ targetType, onFavoriteChange, onSummary, on
     {loading ? <HomeActiveProfilesSkeleton targetType={targetType} /> : error ? <div className="nc-home-empty" role="alert"><p>{"Active profiles could not be loaded."}</p><button className="btn outline" type="button" onClick={() => void loadActiveProfiles()}>{"Try again"}</button></div> : activeProfiles.length ? <div className="nc-active-carousel"><div id="active-profiles-track" className="nc-dashboard-people nc-active-track" ref={trackRef} role="region" aria-label={targetType === 'boy' ? "Online boys profiles" : "Online girls profiles"} tabIndex={0}>{activeProfiles.map((person, index) => {
       const contactOptions = [
         { mode: 'video' as const, enabled: person.video_call_enabled, rate: person.is_paid_host ? person.coins_per_minute_video ?? 0 : 0, label: "Video Call", Icon: Video },
-        { mode: 'audio' as const, enabled: person.audio_call_enabled, rate: person.is_paid_host ? person.coins_per_minute_audio ?? 0 : 0, label: '', Icon: Phone },
+        { mode: 'audio' as const, enabled: person.audio_call_enabled, rate: person.is_paid_host ? person.coins_per_minute_audio ?? 0 : 0, label: "Audio Call", Icon: Phone },
         { mode: 'chat' as const, enabled: person.chat_enabled, rate: person.chat_coins_per_package ?? 0, label: '', Icon: MessageCircle },
       ].filter((option) => option.enabled && (targetType !== 'boy' || option.mode === 'chat'));
       const callPerson: Person = {
@@ -1332,15 +1437,15 @@ function HomeActiveProfilesSection({ targetType, onFavoriteChange, onSummary, on
       const photo = person.handle || person.id
         ? <button type="button" className="nc-dashboard-photo nc-explore-person-open" onClick={() => navigate(memberPath(person), { state: { from: '/home' } })} aria-label={t('home.active.view_aria', { name: accessibleName })}>{photoContent}</button>
         : <div className="nc-dashboard-photo" aria-label={accessibleName}>{photoContent}</div>;
-      return <article className={`nc-dashboard-person${contactOptions.length ? '' : ' nc-dashboard-person-no-actions'}`} key={person.profile_key}>
+      return <article className={`nc-dashboard-person${contactOptions.length ? '' : ' nc-dashboard-person-no-actions'}`} key={person.profile_key} ref={reveal}>
         {photo}
         {targetType !== 'boy' && <button className="nc-dashboard-like" type="button" aria-label={t(person.liked ? 'home.active.unlike_aria' : 'home.active.like_aria', { name: person.name })} aria-pressed={person.liked} disabled={pendingLikes.includes(person.profile_key)} onClick={() => void toggleLike(person)}><Heart size={18} fill={person.liked ? 'currentColor' : 'none'} /></button>}
         <div className="nc-dashboard-person-info"><strong>{accessibleName} {person.verified && <span aria-label={"Verified"}>✓</span>}</strong></div>
-        {(contactOptions.length > 0 || targetType === 'boy') && <div className={`nc-dashboard-person-actions nc-active-actions nc-active-actions-${contactOptions.length + (targetType === 'boy' ? 1 : 0)}`} role="group" aria-label={t('home.active.contact_options_aria', { name: person.name })}>
+        {(contactOptions.length > 0 || targetType === 'boy') && <div className={`nc-dashboard-person-actions nc-active-actions nc-active-actions-${contactOptions.length + (targetType === 'boy' ? 1 : 0)}${contactOptions.length + (targetType === 'boy' ? 1 : 0) === 3 ? '' : ' nc-actions-equal'}`} role="group" aria-label={t('home.active.contact_options_aria', { name: person.name })}>
           {targetType === 'boy' && <button type="button" className={`nc-active-interest-action${person.liked ? ' is-interested' : ''}`} aria-pressed={person.liked} aria-label={t(person.liked ? 'home.active.interest_withdraw_aria' : 'home.active.interest_show_aria', { name: person.name })} disabled={pendingLikes.includes(person.profile_key)} onClick={() => void toggleLike(person)}><Heart size={17} fill={person.liked ? 'currentColor' : 'none'} /><span>{person.liked ? "Interested" : "Interest"}</span></button>}
           {contactOptions.map(({ mode, rate, label, Icon }) => mode === 'chat'
-            ? <div key={mode} className={`nc-dashboard-action-icon nc-dashboard-action-${mode}`} role="img" title={person.is_paid_host ? t('home.active.chat_paid_title', { rate, limit: person.chat_message_limit ?? 20 }) : "Standard interaction · no paid rate"} aria-label={person.is_paid_host ? t('home.active.chat_paid_aria', { rate, limit: person.chat_message_limit ?? 20 }) : "Chat available as a standard interaction with no paid rate"}><Icon size={21} aria-hidden="true" /></div>
-            : <CallButton key={mode} person={{ ...callPerson, coinsPerMinute: rate }} mode={mode} compact activeOption dashboardAction label={mode === 'video' ? label : ''} />)}
+            ? <div key={mode} className={`nc-dashboard-action-icon nc-dashboard-action-${mode}`} role="img" title={person.is_paid_host ? t('home.active.chat_paid_title', { rate, limit: person.chat_message_limit ?? 20 }) : "Standard interaction · no paid rate"} aria-label={person.is_paid_host ? t('home.active.chat_paid_aria', { rate, limit: person.chat_message_limit ?? 20 }) : "Chat available as a standard interaction with no paid rate"}><Icon size={21} aria-hidden="true" /><span className="nc-active-action-label" aria-hidden="true">{"Chat"}</span></div>
+            : <CallButton key={mode} person={{ ...callPerson, coinsPerMinute: rate }} mode={mode} compact activeOption dashboardAction label={label} />)}
         </div>}
       </article>;
     })}</div></div> : <div className="nc-active-empty" aria-live="polite">
@@ -1392,6 +1497,9 @@ function HomeSpotlightProfile({ person, canCall, timezone, invite }: { person: H
   const [interested, setInterested] = useState(false);
   const [interestSaving, setInterestSaving] = useState(false);
   const interestState = useRef({ liked: false, interestSent: false });
+  // A like or interest changed elsewhere (a listing, the profile page, another device): read it again.
+  const [interestVersion, setInterestVersion] = useState(0);
+  useRealtimeRefresh(['profiles', 'likes', 'favorites'], () => setInterestVersion((version) => version + 1));
   useEffect(() => {
     if (canCall) return undefined;
     let cancelled = false;
@@ -1404,7 +1512,7 @@ function HomeSpotlightProfile({ person, canCall, timezone, invite }: { person: H
       } catch { /* The button starts as not sent. */ }
     })();
     return () => { cancelled = true; };
-  }, [canCall, person.id]);
+  }, [canCall, person.id, interestVersion]);
   const toggleInterest = async () => {
     if (interestSaving) return;
     const next = !interested;
@@ -1489,7 +1597,7 @@ function HomeLikedYou({ people, total, loading, error, onRetry }: { people: Rece
       </svg>
       <p>{"When someone likes you or shows interest in you, they’ll appear here."}</p>
     </div> : <div className="nc-interested-grid">
-      {featuredPeople.map((person, index) => <Link className={`nc-interest-card${index === 0 ? ' is-featured' : ''}`} key={person.id} to={memberPath(person)} state={{ from: '/home' }} aria-label={t('home.liked_you.card_aria', { name: person.name, reason: likedYouReason(person).replace(/^[♥✦]\s*/u, ''), time: storyRelativeTime(person.received_at) })}>
+      {featuredPeople.map((person, index) => <Link ref={reveal} className={`nc-interest-card${index === 0 ? ' is-featured' : ''}`} key={person.id} to={memberPath(person)} state={{ from: '/home' }} aria-label={t('home.liked_you.card_aria', { name: person.name, reason: likedYouReason(person).replace(/^[♥✦]\s*/u, ''), time: storyRelativeTime(person.received_at) })}>
         <img src={person.photo ?? fallbackProfilePhoto(person.name, person.role)} alt={person.photo ? t('common.profile.portrait_alt', { name: person.name }) : t('common.profile.photo_alt_sample', { name: person.name })} loading="lazy" />
         {person.online && <span className="nc-interest-online"><i /> {"Online"}</span>}
         <span className="nc-interest-like" aria-hidden="true">{person.liked_you ? <Heart size={18} fill="currentColor" /> : <Sparkles size={18} />}</span>
@@ -1762,8 +1870,11 @@ function HomeStories() {
       if (uploadAbort.current !== controller) return;
       const published: HomeStory = { ...result.data, is_mine: true };
       // Show the new story right away; the background refresh below reconciles with the server.
-      setStories((current) => current.some((story) => story.id === published.id) ? current : [...current, published]);
+      // A story waiting for admin approval never joins the rail; it shows in "Your story submissions" instead.
+      const awaitingReview = (result.moderation_status ?? result.data.status) === 'pending';
+      if (!awaitingReview) setStories((current) => current.some((story) => story.id === published.id) ? current : [...current, published]);
       setMyStories((current) => [published, ...current.filter((story) => story.id !== published.id)]);
+      if (awaitingReview) showToast({ type: 'success', title: "Submitted for review", message: "It goes live once approved." });
       setCreateOpen(false);
       resetCreateForm();
       void loadStories(filter, true);
@@ -1794,7 +1905,7 @@ function HomeStories() {
   return <section className={`nc-home-stories${emptyStoryState ? ' nc-home-stories--empty' : ''}`} aria-labelledby="home-stories-title">
     <div className="nc-home-stories-top">
       <div className="nc-home-stories-heading"><span className="nc-home-stories-icon"><Video size={22} /></span><div><span className="nc-home-stories-eyebrow">{emptyStoryState ? "YOUR DAILY MOMENTS" : "YOUR DAILY MOMENT"}</span><h2 id="home-stories-title">{"Stories"} <span aria-hidden="true">{emptyStoryState ? <Play size={17} fill="currentColor" /> : '▶'}</span></h2><p>{"Real moments, daily updates, and stories from people on Luvzy."}</p></div></div>
-      <div className="nc-home-stories-filters" role="group" aria-label={"Filter stories"}><button type="button" className={filter === 'all' ? 'selected' : ''} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>{emptyStoryState && <Layers3 size={19} />}{"All Stories"}</button><button type="button" className={filter === 'following' ? 'selected' : ''} aria-pressed={filter === 'following'} onClick={() => setFilter('following')}>{emptyStoryState && <UsersRound size={19} />}{"Following"}</button></div>
+      <div className="nc-home-stories-filters" role="group" aria-label={"Filter stories"}><button type="button" className={filter === 'all' ? 'selected' : ''} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>{emptyStoryState && <Layers3 size={19} />}{"All Stories"}</button><button type="button" className={filter === 'following' ? 'selected' : ''} aria-pressed={filter === 'following'} onClick={() => setFilter('following')}>{emptyStoryState && <UsersRound size={19} />}{"Favourites"}</button></div>
     </div>
     {emptyStoryState ? <div className="nc-home-stories-empty-state">
       <svg className="nc-home-stories-empty-art" viewBox="0 0 360 250" aria-hidden="true">
@@ -1808,7 +1919,7 @@ function HomeStories() {
         <path d="M168 224c0-7 9-11 12-5 4-6 13-2 13 5 0 8-13 15-13 15s-12-7-12-15Z" fill="#eb34b6" />
         <path d="M0 244h360" stroke="#e92db8" strokeOpacity=".35" strokeWidth="2" />
       </svg>
-      <h3>{notEligible ? "Stories aren’t available" : error ? "Stories are taking a moment" : filter === 'following' ? "No Stories from Following Yet" : "No Stories Yet"}</h3><p role={error ? 'alert' : undefined}>{notEligible ? "Stories are only available to members aged 18 or over." : error ? "We couldn’t load stories right now. Try again in a moment." : filter === 'following' ? "Stories from people you follow will appear here." : "Stories from people on Luvzy will appear here."}</p>
+      <h3>{notEligible ? "Stories aren’t available" : error ? "Stories are taking a moment" : filter === 'following' ? "No Stories from Favourites Yet" : "No Stories Yet"}</h3><p role={error ? 'alert' : undefined}>{notEligible ? "Stories are only available to members aged 18 or over." : error ? "We couldn’t load stories right now. Try again in a moment." : filter === 'following' ? "Stories from people in your favourites will appear here." : "Stories from people on Luvzy will appear here."}</p>
       {notEligible ? null : <button className="nc-home-stories-create-empty" type="button" onClick={() => setCreateOpen(true)}><Plus size={22} />{"Create Your Story"}</button>}
       {error && !notEligible && <button className="nc-home-stories-retry" type="button" onClick={() => void loadStories(filter)}><RefreshCw size={15} />{"Try again"}</button>}
     </div> : <div className="nc-home-stories-row" aria-label={"Stories from Luvzy members"} aria-busy={loading}>
@@ -1823,7 +1934,7 @@ function HomeStories() {
         : <button className="nc-home-story-person nc-home-story-create" type="button" onClick={() => setCreateOpen(true)} aria-label={"Create a story"}>
           <span className="nc-home-story-ring"><span className="nc-home-story-own-avatar">{profile.photo ? <img src={profile.photo} alt="" /> : profile.name.slice(0, 1).toUpperCase()}</span><i className="nc-home-story-add">+</i></span><strong>{"Your story"}</strong>{pendingCount > 0 && <small className="nc-home-story-pending">{t('stories.row.pending', { number: pendingCount })}</small>}
         </button>}
-      {!error && otherGroups.map((group) => <button className="nc-home-story-person" type="button" onClick={() => openGroup(group.user.id)} key={group.user.id} aria-label={t('stories.row.watch_aria', { name: group.user.name })}>
+      {!error && otherGroups.map((group) => <button ref={reveal} className="nc-home-story-person" type="button" onClick={() => openGroup(group.user.id)} key={group.user.id} aria-label={t('stories.row.watch_aria', { name: group.user.name })}>
         <span className={`nc-home-story-ring${group.stories.every((story) => story.viewed) ? ' seen' : ''}`}>{(() => {
           const avatar = group.user.photo ? <PhotoOrFallback key={group.user.photo} src={group.user.photo} loading="lazy" fallback={<span className="nc-home-story-own-avatar">{group.user.name.slice(0, 1).toUpperCase()}</span>} /> : <span className="nc-home-story-own-avatar">{group.user.name.slice(0, 1).toUpperCase()}</span>;
           const latest = group.stories.at(-1);
@@ -1839,9 +1950,9 @@ function HomeStories() {
       </div>) : <p className="nc-home-stories-empty">{"Follow members to see their stories here."}</p>)}
       {!loading && nextCursor && <button type="button" className="nc-home-story-load-more" disabled={loadingMore} onClick={() => void loadMoreStories()}>{loadingMore ? "Loading stories…" : "Load more stories"}</button>}
     </div>}
-    {myStories.some((story) => story.status !== 'approved' || (story.expires_at && Date.parse(story.expires_at) <= Date.now())) && <aside className="nc-home-story-submissions" aria-label={"Your story submissions"}><strong>{"Your story submissions"}</strong>{myStories.filter((story) => story.status !== 'approved' || (story.expires_at && Date.parse(story.expires_at) <= Date.now())).slice(0, 4).map((story) => <div key={story.id}><span>{story.caption || (story.media_type === 'video' ? "Video story" : "Image story")}<small>{story.status === 'approved' ? "Expired" : story.status === 'rejected' ? "Rejected" : story.status === 'removed' ? "Removed" : story.status === 'hidden' ? "Hidden" : story.status === 'expired' ? "Expired" : "Pending review"}</small>{story.status === 'hidden' && <small className="nc-home-story-submission-note">{"This story is hidden from other members."}</small>}</span>{story.status !== 'removed' && <button type="button" onClick={async () => { if (window.confirm("Delete this story?")) { await customerApi.deleteHomeStory(story.id); await loadStories(filter); } }}>{"Delete"}</button>}</div>)}</aside>}
+    {myStories.some((story) => story.status !== 'approved' || (story.expires_at && Date.parse(story.expires_at) <= Date.now())) && <aside className="nc-home-story-submissions" aria-label={"Your story submissions"}><strong>{"Your story submissions"}</strong>{myStories.filter((story) => story.status !== 'approved' || (story.expires_at && Date.parse(story.expires_at) <= Date.now())).slice(0, 4).map((story) => <div key={story.id}><span>{story.caption || (story.media_type === 'video' ? "Video story" : "Image story")}<small>{story.status === 'approved' ? "Expired" : story.status === 'rejected' ? "Rejected" : story.status === 'removed' ? "Removed" : story.status === 'hidden' ? "Hidden" : story.status === 'expired' ? "Expired" : "Pending review"}</small>{story.status === 'hidden' && <small className="nc-home-story-submission-note">{"This story is hidden from other members."}</small>}{story.status === 'rejected' && story.rejection_reason && <small className="nc-home-story-submission-note">{`Reason: ${story.rejection_reason}`}</small>}</span>{story.status !== 'removed' && <button type="button" onClick={async () => { if (window.confirm("Delete this story?")) { await customerApi.deleteHomeStory(story.id); await loadStories(filter); } }}>{"Delete"}</button>}</div>)}</aside>}
     {viewingUserId !== null && <HomeStoryViewer groups={groups} initialUserId={viewingUserId} settings={settings} viewedIds={viewedStoryIds.current} onClose={closeViewer} onRefresh={() => void loadStories(filter)} />}
-    {createOpen && createPortal(<div className="nc-story-create-backdrop" role="presentation" onClick={() => { if (!submitting) closeCreate(); }}><section className="nc-story-create-dialog" role="dialog" aria-modal="true" aria-labelledby="nc-story-create-title" tabIndex={-1} onClick={(event) => event.stopPropagation()}><button className="nc-story-create-close" type="button" aria-label={"Close"} disabled={processing} title={processing ? processingNote : undefined} aria-describedby={processing ? 'nc-story-processing-note' : undefined} onClick={closeCreate}><X size={20} /></button><span className="nc-home-stories-eyebrow">{"YOUR MOMENT"}</span><h2 id="nc-story-create-title">{"Create a story"}</h2><p>{"Share one image or video. Your story goes live as soon as it uploads."}</p><button type="button" className={`nc-story-upload-preview${submitting ? ' is-disabled' : ''}`} disabled={submitting} onClick={() => fileInput.current?.click()}>{previewUrl ? file && storyFileKind(file) === 'video' ? <video src={previewUrl} muted playsInline /> : <img src={previewUrl} alt={"Story preview"} /> : <><Plus size={30} /><span>{checkingFile ? "Checking video…" : "Choose one image or video"}</span></>}</button><input ref={fileInput} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" aria-label={"Story image or video"} disabled={submitting} onChange={(event) => { const chosen = event.target.files?.[0] ?? null; void chooseFile(chosen); event.target.value = ''; }} />{settings && Boolean(settings.max_image_bytes || settings.max_video_bytes) && <p className="nc-story-upload-limits">{storyLimitsText(settings, t)}</p>}{file && <p className="nc-story-upload-filename">{t('stories.create.file_info', { name: file.name, size: (file.size / 1024 / 1024).toFixed(1) })}</p>}<label className="nc-story-upload-caption">{"Caption"} <textarea maxLength={240} rows={3} value={caption} onChange={(event) => setCaption(event.target.value)} placeholder={"Add a caption (optional)"} /></label>{uploadProgress !== null && <div className="nc-story-upload-progress" role="progressbar" aria-label={"Upload progress"} aria-valuenow={uploadProgress} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${uploadProgress}%` }} /></div>}{processing && <p id="nc-story-processing-note" className="nc-story-upload-processing" role="status">{processingNote}</p>}{uploadError && <p className="form-error nc-story-upload-error" role="alert">{uploadError}</p>}<footer><button type="button" className="nc-story-create-cancel" disabled={processing} title={processing ? processingNote : undefined} aria-describedby={processing ? 'nc-story-processing-note' : undefined} onClick={closeCreate}>{"Cancel"}</button><button type="button" className="nc-story-create-submit" disabled={!file || submitting || checkingFile || settings?.enabled === false} onClick={(event) => { const form = (event.currentTarget as HTMLButtonElement).closest('.nc-story-create-dialog')?.querySelector('form'); form?.requestSubmit(); }}>{processing ? "Processing…" : submitting ? "Uploading…" : "Publish story"}</button></footer><form className="sr-only" onSubmit={submitStory}><button type="submit" tabIndex={-1} aria-hidden="true">Submit</button></form></section></div>, document.body)}
+    {createOpen && createPortal(<div className="nc-story-create-backdrop" role="presentation" onClick={() => { if (!submitting) closeCreate(); }}><section className="nc-story-create-dialog" role="dialog" aria-modal="true" aria-labelledby="nc-story-create-title" tabIndex={-1} onClick={(event) => event.stopPropagation()}><button className="nc-story-create-close" type="button" aria-label={"Close"} disabled={processing} title={processing ? processingNote : undefined} aria-describedby={processing ? 'nc-story-processing-note' : undefined} onClick={closeCreate}><X size={20} /></button><span className="nc-home-stories-eyebrow">{"YOUR MOMENT"}</span><h2 id="nc-story-create-title">{"Create a story"}</h2><p>{"Share one image or video. Your story goes live after our team approves it."}</p><button type="button" className={`nc-story-upload-preview${submitting ? ' is-disabled' : ''}`} disabled={submitting} onClick={() => fileInput.current?.click()}>{previewUrl ? file && storyFileKind(file) === 'video' ? <video src={previewUrl} muted playsInline /> : <img src={previewUrl} alt={"Story preview"} /> : <><Plus size={30} /><span>{checkingFile ? "Checking video…" : "Choose one image or video"}</span></>}</button><input ref={fileInput} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" aria-label={"Story image or video"} disabled={submitting} onChange={(event) => { const chosen = event.target.files?.[0] ?? null; void chooseFile(chosen); event.target.value = ''; }} />{settings && Boolean(settings.max_image_bytes || settings.max_video_bytes) && <p className="nc-story-upload-limits">{storyLimitsText(settings, t)}</p>}{file && <p className="nc-story-upload-filename">{t('stories.create.file_info', { name: file.name, size: (file.size / 1024 / 1024).toFixed(1) })}</p>}<label className="nc-story-upload-caption">{"Caption"} <textarea maxLength={240} rows={3} value={caption} onChange={(event) => setCaption(event.target.value)} placeholder={"Add a caption (optional)"} /></label>{uploadProgress !== null && <div className="nc-story-upload-progress" role="progressbar" aria-label={"Upload progress"} aria-valuenow={uploadProgress} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${uploadProgress}%` }} /></div>}{processing && <p id="nc-story-processing-note" className="nc-story-upload-processing" role="status">{processingNote}</p>}{uploadError && <p className="form-error nc-story-upload-error" role="alert">{uploadError}</p>}<footer><button type="button" className="nc-story-create-cancel" disabled={processing} title={processing ? processingNote : undefined} aria-describedby={processing ? 'nc-story-processing-note' : undefined} onClick={closeCreate}>{"Cancel"}</button><button type="button" className="nc-story-create-submit" disabled={!file || submitting || checkingFile || settings?.enabled === false} onClick={(event) => { const form = (event.currentTarget as HTMLButtonElement).closest('.nc-story-create-dialog')?.querySelector('form'); form?.requestSubmit(); }}>{processing ? "Processing…" : submitting ? "Uploading…" : "Submit story"}</button></footer><form noValidate className="sr-only" onSubmit={submitStory}><button type="submit" tabIndex={-1} aria-hidden="true">Submit</button></form></section></div>, document.body)}
   </section>;
 }
 
@@ -2303,9 +2414,9 @@ function HomeStoryViewer({ groups, initialUserId, settings, viewedIds, onClose, 
     {commentsOpen && commentsAllowed && <section className="nc-story-comments" aria-label={"Story comments"} onClick={(event) => event.stopPropagation()}>{pendingDelete && <ModalPortal onClick={() => { if (!deletingComment) closeDeleteConfirm(); }}><section className="dialog-card nc-story-delete-confirm" role="alertdialog" aria-modal="true" aria-labelledby="nc-story-delete-title" aria-describedby="nc-story-delete-text" onClick={(event) => event.stopPropagation()}><h2 id="nc-story-delete-title">{pendingDelete.parent_id ? "Delete this reply?" : "Delete this comment?"}</h2><p id="nc-story-delete-text">{pendingDelete.parent_id ? "Your reply will be removed. This cannot be undone." : pendingDelete.reply_count > 0 ? `Your comment and its ${pendingDelete.reply_count} ${pendingDelete.reply_count === 1 ? 'reply' : 'replies'} will be removed. This cannot be undone.` : "Your comment will be removed. This cannot be undone."}</p><div className="nc-story-delete-actions"><button type="button" className="btn outline" autoFocus disabled={deletingComment} onClick={closeDeleteConfirm}>{"Cancel"}</button><button type="button" className="btn primary nc-story-delete-yes" disabled={deletingComment} onClick={() => void confirmDeleteComment()}>{deletingComment ? "Deleting…" : "Delete"}</button></div></section></ModalPortal>}<span className="nc-story-sheet-handle" /><header className="nc-story-comments-header"><span className="nc-story-comments-title"><strong>{"Comments"}</strong><small>{t('stories.viewer.comments_on', { number: commentCount, name: currentGroup.user.name })}</small></span><button className="nc-story-comments-close" type="button" aria-label={"Close comments"} onClick={() => { setCommentsOpen(false); setReplyTo(null); setPaused(false); if (story.media_type === 'video') void videoRef.current?.play(); }}>×</button></header>
       <div className="nc-story-comments-list" aria-live="polite">{loadingComments && !comments.length ? <p className="nc-story-comment-empty">{"Loading comments…"}</p> : comments.length ? comments.map((comment) => commentTree(comment)) : <p className="nc-story-comment-empty">{"No comments yet. Start the conversation."}</p>}{commentError && <p className="nc-story-feedback-error" role="alert">{commentError}</p>}{hasMoreComments && <button className="nc-story-load-more" type="button" disabled={loadingComments} onClick={() => void loadComments(commentPage + 1)}>{"Load more comments"}</button>}</div>
       {replyTo && <div className="nc-story-reply-indicator">{t('stories.viewer.replying_to', { name: replyTo.author.name })}<button type="button" onClick={() => setReplyTo(null)}>{"Cancel"}</button></div>}
-      <form className="nc-story-comment-form" onSubmit={(event) => void submitComment(event)}><input autoFocus aria-label={replyTo ? "Write a reply" : "Write a comment"} placeholder={replyTo ? "Write a reply…" : "Write a comment…"} maxLength={240} value={commentText} onChange={(event) => setCommentText(event.target.value)} /><button type="submit" disabled={!commentText.trim() || commentSending}>{commentSending ? "Sending…" : replyTo ? "Reply" : "Send"}</button></form>
+      <form noValidate className="nc-story-comment-form" onSubmit={(event) => void submitComment(event)}><input autoFocus aria-label={replyTo ? "Write a reply" : "Write a comment"} placeholder={replyTo ? "Write a reply…" : "Write a comment…"} maxLength={240} value={commentText} onChange={(event) => setCommentText(event.target.value)} /><button type="submit" disabled={!commentText.trim() || commentSending}>{commentSending ? "Sending…" : replyTo ? "Reply" : "Send"}</button></form>
     </section>}
-    {reportOpen && <div className="nc-story-report-backdrop" onClick={() => setReportOpen(false)}><form className="nc-story-report-dialog" role="dialog" aria-modal="true" aria-labelledby="nc-story-report-title" onSubmit={(event) => void report(event)} onClick={(event) => event.stopPropagation()}><h3 id="nc-story-report-title">{"Report this story"}</h3><label>{"Reason"}<select value={reportCategory} onChange={(event) => setReportCategory(event.target.value)}><option value="inappropriate_media">{"Inappropriate media"}</option><option value="nudity">{"Nudity or sexual content"}</option><option value="harassment">{"Harassment"}</option><option value="spam">{"Spam"}</option><option value="fake_or_misleading">{"Fake or misleading"}</option><option value="other">{"Other"}</option></select></label><textarea maxLength={1000} value={reportDescription} onChange={(event) => setReportDescription(event.target.value)} placeholder={"Add details (optional)"} /><footer><button type="button" onClick={() => setReportOpen(false)}>{"Cancel"}</button><button type="submit" disabled={reportSending}>{reportSending ? "Submitting…" : "Submit report"}</button></footer></form></div>}
+    {reportOpen && <div className="nc-story-report-backdrop" onClick={() => setReportOpen(false)}><form noValidate className="nc-story-report-dialog" role="dialog" aria-modal="true" aria-labelledby="nc-story-report-title" onSubmit={(event) => void report(event)} onClick={(event) => event.stopPropagation()}><h3 id="nc-story-report-title">{"Report this story"}</h3><label>{"Reason"}<select value={reportCategory} onChange={(event) => setReportCategory(event.target.value)}><option value="inappropriate_media">{"Inappropriate media"}</option><option value="nudity">{"Nudity or sexual content"}</option><option value="harassment">{"Harassment"}</option><option value="spam">{"Spam"}</option><option value="fake_or_misleading">{"Fake or misleading"}</option><option value="other">{"Other"}</option></select></label><textarea maxLength={1000} value={reportDescription} onChange={(event) => setReportDescription(event.target.value)} placeholder={"Add details (optional)"} /><footer><button type="button" onClick={() => setReportOpen(false)}>{"Cancel"}</button><button type="submit" disabled={reportSending}>{reportSending ? "Submitting…" : "Submit report"}</button></footer></form></div>}
   </section></div>, document.body);
 }
 
@@ -2360,6 +2471,8 @@ function directoryHeading(mode: 'explore' | 'matches' | 'online', matchesTab: Ma
 
 function ProfileDirectoryPage({ mode }: { mode: 'explore' | 'matches' | 'online' }) {
   const t = englishText;
+  // A girl browsing boys gets no age or "Available for" filters.
+  const showMoreFilters = useDemoStore((state) => state.profile.role) !== 'girl';
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   // Matches: "Matches" = people who like you back; "You liked" = everyone you liked or showed interest in.
@@ -2516,9 +2629,9 @@ function ProfileDirectoryPage({ mode }: { mode: 'explore' | 'matches' | 'online'
     </div>}
     <div className="nc-explore-filters">
       <label className="nc-explore-search"><Search size={20} /><input ref={searchInput} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape' && query) { event.preventDefault(); clearSearch(); } }} placeholder={mode === 'matches' ? "Search your matches..." : "Search people..."} aria-label={mode === 'matches' ? "Search matches by name, city, or interests" : "Search people"} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="search" />{searching && <span className="nc-explore-search-spinner" aria-hidden="true" />}{query && <button className="nc-explore-search-clear" type="button" aria-label={"Clear search"} onClick={clearSearch}><X size={16} /></button>}</label>
-      {mode !== 'matches' && <button className={`nc-explore-more${moreFiltersOpen ? ' is-open' : ''}`} type="button" aria-expanded={moreFiltersOpen} aria-controls="nc-explore-more-panel" onClick={() => setMoreFiltersOpen((open) => !open)}><SlidersHorizontal size={19} />{"More Filters"}<span className="nc-explore-filter-dot" aria-hidden="true" /></button>}
+      {mode !== 'matches' && showMoreFilters && <button className={`nc-explore-more${moreFiltersOpen ? ' is-open' : ''}`} type="button" aria-expanded={moreFiltersOpen} aria-controls="nc-explore-more-panel" onClick={() => setMoreFiltersOpen((open) => !open)}><SlidersHorizontal size={19} />{"More Filters"}<span className="nc-explore-filter-dot" aria-hidden="true" /></button>}
     </div>
-    {mode !== 'matches' && moreFiltersOpen && <section id="nc-explore-more-panel" className="nc-explore-more-panel" aria-label={"More profile filters"}><div><strong>{"Available for"}</strong><div className="nc-explore-filter-options">{(['video', 'audio', 'chat'] as ContactAction[]).map((action) => <button key={action} type="button" className={actionFilters.includes(action) ? 'selected' : ''} aria-pressed={actionFilters.includes(action)} onClick={() => setActionFilters((current) => current.includes(action) ? current.filter((item) => item !== action) : [...current, action])}>{action === 'video' ? <Video size={16} /> : action === 'audio' ? <Phone size={16} /> : <MessageCircle size={16} />}{action === 'video' ? "Video call" : action === 'audio' ? "Audio call" : "Chat"}</button>)}</div></div><label><strong>{"Age range"}</strong><select value={ageRange} onChange={(event) => setAgeRange(event.target.value)}><option value="any">{"Any age"}</option><option value="18-24">18–24</option><option value="25-29">25–29</option><option value="30+">30+</option></select></label><button className="nc-explore-clear" type="button" onClick={() => { setActionFilters([]); setAgeRange('any'); setQuery(''); }}>{"Clear filters"}</button></section>}
+    {mode !== 'matches' && showMoreFilters && moreFiltersOpen && <section id="nc-explore-more-panel" className="nc-explore-more-panel" aria-label={"More profile filters"}><div><strong>{"Available for"}</strong><div className="nc-explore-filter-options">{(['video', 'audio', 'chat'] as ContactAction[]).map((action) => <button key={action} type="button" className={actionFilters.includes(action) ? 'selected' : ''} aria-pressed={actionFilters.includes(action)} onClick={() => setActionFilters((current) => current.includes(action) ? current.filter((item) => item !== action) : [...current, action])}>{action === 'video' ? <Video size={16} /> : action === 'audio' ? <Phone size={16} /> : <MessageCircle size={16} />}{action === 'video' ? "Video call" : action === 'audio' ? "Audio call" : "Chat"}</button>)}</div></div><label><strong>{"Age range"}</strong><select value={ageRange} onChange={(event) => setAgeRange(event.target.value)}><option value="any">{"Any age"}</option><option value="18-24">18–24</option><option value="25-29">25–29</option><option value="30+">30+</option></select></label><button className="nc-explore-clear" type="button" onClick={() => { setActionFilters([]); setAgeRange('any'); setQuery(''); }}>{"Clear filters"}</button></section>}
     <span className="sr-only" role="status">{searching ? "Searching…" : loadedKey !== null && !requestError ? t(mode === 'matches' ? 'discovery.directory.found_matches' : 'discovery.directory.found_profiles', { count: totalResults }) : ''}</span>
     {searching ? <div className={`nc-explore-grid${mode === 'matches' ? ' nc-matches-grid' : ''}`} aria-busy="true" aria-label={t(mode === 'matches' ? 'discovery.directory.searching_matches_aria' : 'discovery.directory.searching_profiles_aria')}><ExploreCardsSkeleton count={8} /></div> : requestError ? <Empty title={"Profiles could not be loaded"} text={requestError} action={<button className="nc-explore-clear" type="button" onClick={() => setRetryToken((value) => value + 1)}>{"Try again"}</button>} /> : visibleResults.length ? <div className={`nc-explore-grid${mode === 'matches' ? ' nc-matches-grid' : ''}`} aria-busy={loadingMore}>{visibleResults.map((person) => <ExploreProfileCard key={person.id} person={person} pending={pendingToggles.includes(person.id)} onToggle={(item) => void toggleInterest(item)} onOpen={() => navigate(memberPath(person), { state: { from: `/${mode}` } })} />)}{loadingMore && <ExploreCardsSkeleton count={EXPLORE_PAGE_SIZE} />}</div> : mode === 'matches' && !query.trim() ? <Empty title={matchesTab === 'mutual' ? "No matches yet" : "You haven’t liked anyone yet"} text={matchesTab === 'mutual' ? "When someone you like likes you back, they appear here. Like someone who already liked you to match straight away." : "Explore profiles and like someone to see them here."} action={matchesTab === 'mutual' ? <Link className="btn primary" to="/likes">{"See who liked you"}</Link> : <Link className="btn primary" to="/explore">{"Explore profiles"}</Link>} /> : mode === 'online' && !query.trim() && !actionFilters.length && ageRange === 'any' ? <Empty title={"Nobody is online right now"} text={"Members appear here as soon as they come online. Check back soon, or explore every profile."} action={<Link className="btn primary" to="/explore">{"Explore profiles"}</Link>} /> : <Empty title={mode === 'matches' ? "No matches found" : "No profiles found"} text={query.trim() ? t('discovery.directory.no_results_for', { query: query.trim() }) : "Try another search or clear a filter."} action={query ? <button className="nc-explore-clear" type="button" onClick={clearSearch}>{"Clear search"}</button> : undefined} />}
     {!searching && hasMoreResults && <section ref={loadMoreSentinel} className="nc-explore-load-more" aria-label={"More profiles"}>
@@ -2562,15 +2675,15 @@ function ExploreProfileCard({ person, onOpen, onToggle, pending }: { person: Per
   const interested = Boolean(person.liked || person.interestSent);
   const slots = contact.length + (person.role === 'boy' ? 1 : 0);
   const fallbackPhoto = fallbackProfilePhoto(person.name, person.role);
-  return <article className={`nc-dashboard-person nc-explore-person${slots ? '' : ' nc-dashboard-person-no-actions'}`}>
+  return <article ref={reveal} className={`nc-dashboard-person nc-explore-person${slots ? '' : ' nc-dashboard-person-no-actions'}`}>
     <button type="button" className="nc-dashboard-photo nc-explore-person-open" onClick={onOpen} aria-label={t('discovery.card.view_aria', { name: accessibleName })}><img src={person.photo} alt={t('common.profile.photo_alt', { name: person.name })} loading="lazy" onError={(event) => { if (event.currentTarget.src !== new URL(fallbackPhoto, window.location.href).href) event.currentTarget.src = fallbackPhoto; }} /><span className={`nc-dashboard-online${person.online === false ? ' is-offline' : ''}`}>{person.online === false ? "Offline" : "Online"}</span></button>
     {person.role === 'girl' && <button className="nc-dashboard-like" type="button" aria-label={t(interested ? 'discovery.card.unlike_aria' : 'discovery.card.like_aria', { name: person.name })} aria-pressed={interested} disabled={pending} onClick={() => onToggle(person)}><Heart size={18} fill={interested ? 'currentColor' : 'none'} /></button>}
     <div className="nc-dashboard-person-info"><strong>{accessibleName} {person.verified !== false && <span aria-label={"Verified"}>✓</span>}</strong></div>
-    {slots > 0 && <div className={`nc-dashboard-person-actions nc-active-actions nc-active-actions-${slots}`} role="group" aria-label={t('discovery.card.contact_options_aria', { name: person.name })}>
+    {slots > 0 && <div className={`nc-dashboard-person-actions nc-active-actions nc-active-actions-${slots}${slots === 3 ? '' : ' nc-actions-equal'}`} role="group" aria-label={t('discovery.card.contact_options_aria', { name: person.name })}>
       {person.role === 'boy' && <button type="button" className={`nc-active-interest-action${interested ? ' is-interested' : ''}`} aria-pressed={interested} aria-label={t(interested ? 'discovery.card.withdraw_interest_aria' : 'discovery.card.show_interest_aria', { name: person.name })} disabled={pending} onClick={() => onToggle(person)}><Heart size={17} fill={interested ? 'currentColor' : 'none'} /><span>{interested ? "Interested" : "Interest"}</span></button>}
       {contact.map((mode) => mode === 'chat'
-        ? <Link key={mode} className="nc-dashboard-action-icon nc-dashboard-action-chat" to={chatPath(person)} aria-label={t('chat.action.chat_with', { name: person.name })} title={t('chat.action.chat_with', { name: person.name })}><MessageCircle size={21} aria-hidden="true" /></Link>
-        : <CallButton key={mode} person={{ ...person, coinsPerMinute: mode === 'audio' ? person.audioCoinsPerMinute ?? person.coinsPerMinute : person.coinsPerMinute }} mode={mode} compact activeOption dashboardAction label={mode === 'video' ? "Video Call" : ''} />)}
+        ? <Link key={mode} className="nc-dashboard-action-icon nc-dashboard-action-chat" to={chatPath(person)} aria-label={t('chat.action.chat_with', { name: person.name })} title={t('chat.action.chat_with', { name: person.name })}><MessageCircle size={21} aria-hidden="true" /><span className="nc-active-action-label" aria-hidden="true">{"Chat"}</span></Link>
+        : <CallButton key={mode} person={{ ...person, coinsPerMinute: mode === 'audio' ? person.audioCoinsPerMinute ?? person.coinsPerMinute : person.coinsPerMinute }} mode={mode} compact activeOption dashboardAction label={mode === 'video' ? "Video Call" : "Audio Call"} />)}
     </div>}
   </article>;
 }
@@ -2763,7 +2876,7 @@ function HomeMemberProfilePage() {
         <section className="nc-member-profile-section" aria-labelledby="member-profile-about"><h2 id="member-profile-about"><UserRound size={22} /> {t('discovery.member.about', { name: person.name })}</h2><p>{person.bio || "No introduction added yet."}</p></section>
         <section className="nc-member-profile-section" aria-labelledby="member-profile-interests"><h2 id="member-profile-interests"><Heart size={22} /> {"Interests"}</h2>{person.interests.length ? <ul className="nc-member-profile-interests">{person.interests.map((item) => { const Icon = interestIcon(item); return <li key={item}><Icon size={17} aria-hidden="true" />{item}</li>; })}</ul> : <p className="nc-member-profile-muted">{"No interests added yet."}</p>}</section>
         <div className={`nc-member-profile-actions has-${1 + (canMessage ? 1 : 0) + callModes.length}`}>
-          <button type="button" className={`nc-member-profile-interest${interested ? ' is-interested' : ''}`} disabled={saving} aria-pressed={interested} aria-label={interested ? t('discovery.member.interested_aria', { name: person.name }) : t('discovery.member.send_interest_aria', { name: person.name })} title={interested ? "Tap to withdraw interest" : undefined} onClick={() => void toggleInterest()}><Heart size={20} fill={interested ? 'currentColor' : 'none'} />{interested ? "Interested" : "Send interest"}</button>
+          <button type="button" className={`nc-member-profile-interest${interested ? ' is-interested' : ''}`} disabled={saving} aria-pressed={interested} aria-label={person.role === 'girl' ? t(interested ? 'discovery.card.unlike_aria' : 'discovery.card.like_aria', { name: person.name }) : interested ? t('discovery.member.interested_aria', { name: person.name }) : t('discovery.member.send_interest_aria', { name: person.name })} title={interested ? (person.role === 'girl' ? "Tap to unlike" : "Tap to withdraw interest") : undefined} onClick={() => void toggleInterest()}><Heart size={20} fill={interested ? 'currentColor' : 'none'} />{person.role === 'girl' ? (interested ? "Liked" : "Like") : (interested ? "Undo interest" : "Send interest")}</button>
           {canMessage && <Link className="nc-member-profile-outline" to={chatPath(person)}><MessageCircle size={20} /> {"Message"}</Link>}
           {callModes.map((mode) => <CallButton key={mode} person={{ ...callPerson, coinsPerMinute: mode === 'audio' ? person.audio_coins_per_minute ?? 0 : person.video_coins_per_minute ?? 0 }} mode={mode} triggerClassName="nc-member-profile-outline" label={callModes.length > 1 ? (mode === 'video' ? "Video call" : "Audio call") : "Call"} />)}
         </div>
@@ -2790,7 +2903,9 @@ function ReportMemberDialog({ member, context, onClose }: { member: { id: number
   useDialogAccessibility(true, onClose);
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!category || sending) return;
+    if (sending) return;
+    // UX check only; the server also requires a valid category.
+    if (!category) { setErrors({ category: ["Choose a reason for your report."] }); return; }
     setSending(true);
     setErrors({});
     setFailure('');
@@ -2806,7 +2921,7 @@ function ReportMemberDialog({ member, context, onClose }: { member: { id: number
       setSending(false);
     }
   };
-  return <ModalPortal onClick={onClose}><section className="dialog-card" role="dialog" aria-modal="true" aria-labelledby="report-title" onClick={(event) => event.stopPropagation()}><button className="modal-close" aria-label={"Close report"} onClick={onClose}><X /></button><h2 id="report-title">{t('safety.report.dialog_title', { name: member.name })}</h2>{context && <p className="report-context">{context}</p>}<p>{"Reports are sent to our moderation team for review."}</p><form className="form-stack" onSubmit={(event) => void submit(event)}><Field label={"Reason"} error={errors.category?.[0] ?? errors.user_id?.[0]}><select name="reason" required value={category} onChange={(event) => setCategory(event.target.value as SafetyReportCategory)}><option value="" disabled>{"Choose a reason"}</option>{reportCategories.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></Field><Field label={"Additional details"} error={errors.details?.[0]}><textarea name="details" maxLength={500} value={details} onChange={(event) => setDetails(event.target.value)} placeholder={"Add optional details"} /></Field>{failure && <p className="form-error" role="alert">{failure}</p>}<button className="btn primary" type="submit" disabled={sending}>{sending ? "Sending…" : "Submit report"}</button></form></section></ModalPortal>;
+  return <ModalPortal onClick={onClose}><section className="dialog-card" role="dialog" aria-modal="true" aria-labelledby="report-title" onClick={(event) => event.stopPropagation()}><button className="modal-close" aria-label={"Close report"} onClick={onClose}><X /></button><h2 id="report-title">{t('safety.report.dialog_title', { name: member.name })}</h2>{context && <p className="report-context">{context}</p>}<p>{"Reports are sent to our moderation team for review."}</p><form noValidate className="form-stack" onSubmit={(event) => void submit(event)}><Field label={"Reason"} error={errors.category?.[0] ?? errors.user_id?.[0]}><select name="reason" required value={category} onChange={(event) => { setCategory(event.target.value as SafetyReportCategory); setErrors(({ category: _category, user_id: _userId, ...rest }) => rest); }}><option value="" disabled>{"Choose a reason"}</option>{reportCategories.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></Field><Field label={"Additional details"} error={errors.details?.[0]}><textarea name="details" maxLength={500} value={details} onChange={(event) => { setDetails(event.target.value); setErrors(({ details: _details, ...rest }) => rest); }} placeholder={"Add optional details"} /></Field>{failure && <p className="form-error" role="alert">{failure}</p>}<button className="btn primary" type="submit" disabled={sending}>{sending ? "Sending…" : "Submit report"}</button></form></section></ModalPortal>;
 }
 
 function MemberProfileRedirect() {
@@ -2892,7 +3007,7 @@ function LikedYouCard({ person, onClick }: { person: ReceivedLikeProfile; onClic
   const t = englishText;
   const reason = likedYouReason(person);
   const when = storyRelativeTime(person.received_at);
-  return <button type="button" className="profile-tile profile-card nc-liked-you-card" onClick={onClick} aria-label={t('discovery.liked_you.card_aria', { name: `${person.name}${person.age ? `, ${person.age}` : ''}`, reason: reason.replace(/^[♥✦]\s*/u, ''), time: when })}><span className="pic-wrap"><img src={person.photo ?? fallbackProfilePhoto(person.name, person.role)} alt="" loading="lazy" /></span><span className="gradient" /><span className={`topbadge nc-liked-you-reason${person.liked_back ? ' is-mutual' : ''}`}>{reason}</span><span className="info"><span><h3>{person.name}{person.age ? `, ${person.age}` : ''}</h3><p>{person.city || "India"} · {when}</p></span></span></button>;
+  return <button ref={reveal} type="button" className="profile-tile profile-card nc-liked-you-card" onClick={onClick} aria-label={t('discovery.liked_you.card_aria', { name: `${person.name}${person.age ? `, ${person.age}` : ''}`, reason: reason.replace(/^[♥✦]\s*/u, ''), time: when })}><span className="pic-wrap"><img src={person.photo ?? fallbackProfilePhoto(person.name, person.role)} alt="" loading="lazy" /></span><span className="gradient" /><span className={`topbadge nc-liked-you-reason${person.liked_back ? ' is-mutual' : ''}`}>{reason}</span><span className="info"><span><h3>{person.name}{person.age ? `, ${person.age}` : ''}</h3><p>{person.city || "India"} · {when}</p></span></span></button>;
 }
 
 /** /likes: everyone who liked me or showed interest in me, newest first. */
@@ -3351,7 +3466,7 @@ function ChatsPage() {
 
   const submitMessage = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!selected || !draft.trim() || sending || (selected.messaging.limit_reached && !selected.messaging.unlimited)) return;
+    if (!selected || !draft.trim() || sending || (selected.messaging.limit_reached && !selected.messaging.unlimited) || packStartBlocked(selected.messaging)) return;
     const body = draft.trim();
     if (!pendingSendRef.current || pendingSendRef.current.body !== body) pendingSendRef.current = { body, key: crypto.randomUUID() };
     setSending(true);
@@ -3453,7 +3568,7 @@ function ChatsPage() {
           {loadingList && !conversations.length && <div className="nc-chat-list-loading" role="status">{"Loading conversations…"}</div>}
           {listError && <div className="nc-chat-list-error" role="alert">{listError}<button type="button" onClick={() => void loadConversations()}>{"Try again"}</button></div>}
           {!loadingList && !listError && !filtered.length && <div className="nc-chat-empty-list">{query ? "No matching conversations." : filter === 'Unread' ? "You have no unread messages." : "Your conversations will appear here."}</div>}
-          {filtered.map((conversation) => <button type="button" key={conversation.id} className={`nc-chat-row${selectedId === conversation.id ? ' selected' : ''}`} onClick={() => chooseConversation(conversation)}>
+          {filtered.map((conversation) => <button ref={reveal} type="button" key={conversation.id} className={`nc-chat-row${selectedId === conversation.id ? ' selected' : ''}`} onClick={() => chooseConversation(conversation)}>
             <span className="nc-chat-avatar">{conversation.participant.photo ? <img src={conversation.participant.photo} alt="" /> : <b>{conversation.participant.name.slice(0, 1).toUpperCase()}</b>}</span>
             <span className="nc-chat-row-copy"><strong>{conversation.participant.name}</strong><span>{conversation.latest_message?.mine && <MessageTicks message={conversation.latest_message} />}{conversation.latest_message ? (conversation.latest_message.mine ? t('chat.list.latest_mine', { message: conversation.latest_message.body }) : conversation.latest_message.body) : "Start a conversation"}</span></span>
             <span className="nc-chat-row-side"><time>{conversation.latest_message ? chatTimestamp(conversation.latest_message.created_at) : ''}</time>{conversation.unread_count > 0 && <b>{conversation.unread_count > 99 ? '99+' : conversation.unread_count}</b>}</span>
@@ -3476,12 +3591,19 @@ function ChatsPage() {
           </header>
           {/* Girls message for free with no limit, so they get no allowance line at all. */}
           {!selected.messaging.unlimited && !selected.messaging.blocked && !selected.messaging.chat_off && <div className="nc-chat-allowance" role="status" aria-live="polite">
-            {selected.messaging.remaining === 0 ? <span className="is-limit">{selected.messaging.extension && selected.messaging.wallet_balance < selected.messaging.extension.coins ? "Not enough coins to message this host." : "Messaging this host is unavailable right now."}</span> : selected.messaging.remaining === 1 ? <span className="is-low">{"Last message remaining."}</span> : selected.messaging.remaining !== null && selected.messaging.remaining <= selected.messaging.warning_threshold ? <span className="is-low">{t('chat.page.only_remaining', { count: selected.messaging.remaining })}</span> : <span className="is-normal">{t('chat.page.remaining', { count: selected.messaging.remaining ?? 0 })}</span>}
-            {selected.messaging.package && <span className="nc-chat-allowance-price">{` · ${selected.messaging.package.coins} coins per ${selected.messaging.package.messages} messages`}</span>}
+            {selected.messaging.remaining === 0 ? <span className="is-limit">{chatChargeState(selected.messaging) === 'paused' ? "Coin spending is paused on your account." : chatChargeState(selected.messaging) === 'recharge' ? "Not enough coins to send your next message." : selected.messaging.extension && selected.messaging.wallet_balance < selected.messaging.extension.coins ? "Not enough coins to message this host." : "Messaging this host is unavailable right now."}</span> : selected.messaging.remaining === 1 ? <span className="is-low">{"Last message remaining."}</span> : selected.messaging.remaining !== null && selected.messaging.remaining <= selected.messaging.warning_threshold ? <span className="is-low">{t('chat.page.only_remaining', { count: selected.messaging.remaining })}</span> : <span className="is-normal">{t('chat.page.remaining', { count: selected.messaging.remaining ?? 0 })}</span>}
+            {selected.messaging.package && <span className="nc-chat-allowance-price">{` · ${selected.messaging.package.coins} coins per ${selected.messaging.package.messages} messages, charged when the last one is sent`}</span>}
           </div>}
-          {selected.messaging.limit_reached && !selected.messaging.unlimited && !selected.messaging.blocked && !selected.messaging.chat_off && <div className="nc-chat-limit-panel">
-            <strong>{"Continue your conversation"}</strong><p>{selected.messaging.extension ? `Messages to this host cost ${selected.messaging.extension.coins} coins for every ${selected.messaging.extension.messages} messages, paid from your coin balance.` : "You’ve used your available messages with this host."}</p>
-            {selected.messaging.extension && selected.messaging.wallet_balance >= selected.messaging.extension.coins ? <button type="button" className="btn primary" onClick={() => { setExtensionError(''); setConfirmExtension(true); }}>{t('chat.page.get_package', { messages: selected.messaging.extension.messages, coins: selected.messaging.extension.coins })}</button> : selected.messaging.extension ? (paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>) : <p>{"This host does not have an active message package available."}</p>}
+          {(!selected.messaging.limit_reached || packStartBlocked(selected.messaging)) && chatChargeState(selected.messaging) !== null && !selected.messaging.blocked && !selected.messaging.chat_off && <div className="nc-chat-limit-panel" data-testid="chat-charge-note">
+            {chatChargeState(selected.messaging) === 'paused' ? <><strong>{"Coin spending is paused"}</strong><p>{"Coin spending is paused on your account while a payment is reviewed, so a message pack cannot be completed right now. Please contact support."}</p></> : <>
+              <strong>{"Add coins to keep chatting"}</strong>
+              <p>{`You can send ${selected.messaging.messages_until_charge ?? 0} more messages. Your pack is charged ${selected.messaging.next_charge_coins} coins when its last message is sent, and you have ${selected.messaging.wallet_balance}.`}</p>
+              {paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>}
+            </>}
+          </div>}
+          {selected.messaging.limit_reached && !selected.messaging.unlimited && !packStartBlocked(selected.messaging) && !selected.messaging.blocked && !selected.messaging.chat_off && <div className="nc-chat-limit-panel">
+            <strong>{"Continue your conversation"}</strong><p>{selected.messaging.extension ? `Messages to this host cost ${selected.messaging.extension.coins} coins for every ${selected.messaging.extension.messages} messages, paid from your coin balance.` : chatChargeState(selected.messaging) === 'paused' ? "Coin spending is paused on your account while a payment is reviewed, so a message pack cannot be completed right now. Please contact support." : chatChargeState(selected.messaging) === 'recharge' ? `Your next message completes your pack and charges ${selected.messaging.next_charge_coins} coins. You have ${selected.messaging.wallet_balance}. Add coins to send it.` : "You’ve used your available messages with this host."}</p>
+            {selected.messaging.extension && selected.messaging.wallet_balance >= selected.messaging.extension.coins ? <button type="button" className="btn primary" onClick={() => { setExtensionError(''); setConfirmExtension(true); }}>{t('chat.page.get_package', { messages: selected.messaging.extension.messages, coins: selected.messaging.extension.coins })}</button> : selected.messaging.extension ? (paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>) : chatChargeState(selected.messaging) === 'recharge' ? (paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>) : chatChargeState(selected.messaging) === 'paused' ? null : <p>{"This host does not have an active message package available."}</p>}
             {selected.messaging.extension && selected.messaging.wallet_balance < selected.messaging.extension.coins && <small>{paymentsEnabled ? t('chat.page.need_more_coins', { coins: selected.messaging.extension.coins - selected.messaging.wallet_balance }) : "Top-ups are not configured here. No coins were charged."}</small>}
             {extensionError && <small role="alert">{extensionError}</small>}
           </div>}
@@ -3508,9 +3630,9 @@ function ChatsPage() {
           {selected.messaging.blocked === 'by_me' ? <div className="nc-chat-blocked-bar" role="status">
             <span>{`You blocked messages from ${selected.participant.name}.`}</span>
             <button type="button" className="btn outline" disabled={unblocking} onClick={() => void unblockMessages()}>{unblocking ? "Unblocking…" : "Unblock"}</button>
-          </div> : selected.messaging.blocked === 'by_them' ? <div className="nc-chat-blocked-bar" role="status"><span>{"You can't send messages in this chat."}</span></div> : selected.messaging.chat_off === 'by_them' ? <div className="nc-chat-blocked-bar" role="status"><span>{"Chat is turned off. You can read past messages."}</span></div> : selected.messaging.chat_off === 'by_me' ? <div className="nc-chat-blocked-bar" role="status"><span>{"You turned chat off. Turn it on in Settings to send messages."}</span><Link to="/settings" className="btn outline">{"Open Settings"}</Link></div> : <form className="nc-chat-compose" onSubmit={(event) => void submitMessage(event)}>
-            <input value={draft} onChange={(event) => setDraft(event.currentTarget.value)} maxLength={2000} placeholder={selected.messaging.limit_reached && !selected.messaging.unlimited ? (selected.messaging.extension && selected.messaging.wallet_balance < selected.messaging.extension.coins ? "Not enough coins" : "Messaging unavailable") : "Type a message..."} aria-label={"Type a message"} disabled={sending || (selected.messaging.limit_reached && !selected.messaging.unlimited)} />
-            <button type="submit" aria-label={"Send message"} disabled={!draft.trim() || sending || (selected.messaging.limit_reached && !selected.messaging.unlimited)}>{sending ? <Clock3 size={20} /> : <Send size={20} />}</button>
+          </div> : selected.messaging.blocked === 'by_them' ? <div className="nc-chat-blocked-bar" role="status"><span>{"You can't send messages in this chat."}</span></div> : selected.messaging.chat_off === 'by_them' ? <div className="nc-chat-blocked-bar" role="status"><span>{"Chat is turned off. You can read past messages."}</span></div> : selected.messaging.chat_off === 'by_me' ? <div className="nc-chat-blocked-bar" role="status"><span>{"You turned chat off. Turn it on in Settings to send messages."}</span><Link to="/settings" className="btn outline">{"Open Settings"}</Link></div> : <form noValidate className="nc-chat-compose" onSubmit={(event) => void submitMessage(event)}>
+            <input value={draft} onChange={(event) => setDraft(event.currentTarget.value)} maxLength={2000} placeholder={packStartBlocked(selected.messaging) ? "Coin spending is paused" : selected.messaging.limit_reached && !selected.messaging.unlimited ? (chatChargeState(selected.messaging) === 'recharge' || (selected.messaging.extension && selected.messaging.wallet_balance < selected.messaging.extension.coins) ? "Not enough coins" : "Messaging unavailable") : "Type a message..."} aria-label={"Type a message"} disabled={sending || (selected.messaging.limit_reached && !selected.messaging.unlimited) || packStartBlocked(selected.messaging)} />
+            <button type="submit" aria-label={"Send message"} disabled={!draft.trim() || sending || (selected.messaging.limit_reached && !selected.messaging.unlimited) || packStartBlocked(selected.messaging)}>{sending ? <Clock3 size={20} /> : <Send size={20} />}</button>
           </form>}
           {contactFor === selected.id && <ChatContactPanel conversation={selected} messages={messages} onClose={() => setContactFor(null)} onUpdated={updateConversation} onBlockedEverywhere={blockedEverywhere} />}
         </> : loadingThread ? <div className="nc-chat-welcome"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><h2>{"Opening conversation…"}</h2></div> : threadError ? <div className="nc-chat-welcome" role="alert"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><h2>{"Chat unavailable"}</h2><p>{threadError}</p><Link to="/explore" className="btn outline">{"Back to Explore"}</Link></div> : <div className="nc-chat-welcome"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><span className="eyebrow">{"A LITTLE HELLO GOES A LONG WAY"}</span><h2>{"Your next conversation starts with a connection."}</h2><p>{"Explore people, find someone you’d like to know, and start a conversation when you’re ready."}</p><Link to="/explore" className="btn primary"><Search size={16} /> {"Explore people"}</Link><small className="nc-chat-welcome-note">{"Your messages are private to this conversation."}</small></div>}
@@ -3722,7 +3844,7 @@ function ChatReportDialog({ conversation, messages, onClose, onUpdated, onBlocke
     <button type="button" className="modal-close" aria-label={"Close report"} onClick={onClose}><X /></button>
     <h2 id="nc-chat-report-title">{`Report ${member.name}`}</h2>
     <p>{"Reports are sent to our moderation team for review."}</p>
-    <form className="nc-chat-report-form" onSubmit={(event) => void submit(event)}>
+    <form noValidate className="nc-chat-report-form" onSubmit={(event) => void submit(event)}>
       <div className="nc-chat-report-body">
       <fieldset className="nc-chat-choices nc-chat-report-reasons"><legend>{"Reason"}</legend>
         {reportCategories.map(([value, label]) => <label key={value} className={`nc-chat-choice${category === value ? ' is-selected' : ''}`}><input type="radio" name="report-reason" value={value} checked={category === value} onChange={() => setCategory(value)} /><span><strong>{t(label)}</strong></span></label>)}
@@ -3802,6 +3924,7 @@ const CALL_END_REASON_KEYS: Partial<Record<NonNullable<CallPayload['end_reason']
   cancelled: 'calls.page.end_cancelled',
   blocked: 'calls.page.end_blocked',
   ineligible: 'calls.page.end_ineligible',
+  admin_ended: 'calls.page.end_admin_ended',
 };
 /** The sentence for why a call ended, or undefined for a reason without one. */
 function callEndReasonText(reason: CallPayload['end_reason'], t: TranslateFn = englishText): string | undefined {
@@ -3909,7 +4032,7 @@ function CallsPage() {
       const mode = call.type;
       const ModeIcon = mode === 'video' ? Video : Phone;
       const status = callStatusView(call);
-      return <article className="nc-call-activity-row" key={call.id}>
+      return <article ref={reveal} className="nc-call-activity-row" key={call.id}>
         <button type="button" className="nc-call-activity-person" onClick={() => setSelected(call)} aria-label={t(mode === 'video' ? 'calls.page.view_video' : 'calls.page.view_audio', { name: personName })}><span className="nc-call-activity-avatar"><img src={personPhoto} alt="" /><i aria-hidden="true" /></span><span className="nc-call-activity-person-copy"><strong>{personName}</strong><time>{formatCallTimestamp(call.created_at, t)}</time></span></button>
         <span className="nc-call-activity-divider" aria-hidden="true" />
         <div className="nc-call-activity-type"><ModeIcon size={25} /><div><strong>{mode === 'video' ? "Video Call" : "Audio Call"}</strong><span>{t('calls.page.duration_min', { minutes: Math.floor(call.duration_seconds / 60) })} <i>·</i> {callCostText(call, t)}</span></div></div>
@@ -3945,8 +4068,12 @@ function EarningsPage() {
   const [notice, setNotice] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [formMode, setFormMode] = useState<'withdrawal' | 'payout'>('withdrawal');
+  const [showAccountNumber, setShowAccountNumber] = useState(false);
   const [formError, setFormError] = useState('');
-  const [range, setRange] = useState<'7d' | '30d' | 'month'>('7d');
+  // Field messages from the server (422 errors), shown under each field.
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
+  // The overview shows the last 7 days only (no period tabs).
+  const range = '7d' as const;
   const [showAllWithdrawals, setShowAllWithdrawals] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const withdrawalIdempotencyKey = useRef('');
@@ -3991,7 +4118,7 @@ function EarningsPage() {
       .catch((reason: unknown) => { if (!controller.signal.aborted) setChartError(reason instanceof Error && reason.message ? reason.message : "Chart data could not be loaded."); })
       .finally(() => { if (!controller.signal.aborted) setChartLoading(false); });
     return () => controller.abort();
-  }, [range, refreshVersion, hostOnlyBlocked]);
+  }, [refreshVersion, hostOnlyBlocked]);
 
   const currency = overview?.currency ?? eligibility?.currency ?? 'INR';
   const formatRupees = (value: string | null | undefined) => {
@@ -4009,8 +4136,29 @@ function EarningsPage() {
   const canWithdraw = eligibility?.is_eligible === true && payoutAccount?.verification_status === 'verified';
   const pendingWithdrawalStatuses = ['pending', 'under_review', 'approved', 'processing'];
   const recent = showAllWithdrawals ? withdrawals : withdrawals.slice(0, 3);
-  const toggleWithdrawalForm = () => { setFormMode('withdrawal'); setFormError(''); setFormOpen((open) => !open || formMode !== 'withdrawal'); };
-  const openPayoutForm = () => { setFormMode('payout'); setFormError(''); setFormOpen(true); };
+  const toggleWithdrawalForm = () => { setFormMode('withdrawal'); setFormError(''); setFieldErrors({}); setFormOpen((open) => !open || formMode !== 'withdrawal'); };
+  const openPayoutForm = () => { setFormMode('payout'); setFormError(''); setFieldErrors({}); setFormOpen(true); };
+  const fieldError = (name: string) => fieldErrors[name]?.[0];
+  const clearFieldError = (name: string) => setFieldErrors((current) => {
+    if (!current[name]) return current;
+    const next = { ...current };
+    delete next[name];
+    return next;
+  });
+  // Messages for the form's own fields go under those fields; anything else (eligibility, idempotency) is a form message.
+  const showFormErrors = (reason: unknown, fields: string[]) => {
+    if (reason instanceof ApiRequestError && Object.keys(reason.fieldErrors).length) {
+      const own = Object.fromEntries(Object.entries(reason.fieldErrors).filter(([name]) => fields.includes(name)));
+      const other = Object.entries(reason.fieldErrors).filter(([name]) => !fields.includes(name)).flatMap(([, messages]) => messages)[0];
+      setFieldErrors(own);
+      setFormError(other ?? (Object.keys(own).length ? '' : errorText(reason)));
+      return;
+    }
+    setFieldErrors({});
+    setFormError(errorText(reason));
+  };
+  const earningsField = (name: string, label: string, control: React.ReactNode) => <div className={`earnings-field${fieldError(name) ? ' is-invalid' : ''}`}><label htmlFor={`earnings-${name}`}>{label}</label>{control}{fieldError(name) && <small id={`earnings-${name}-error`} className="nc-field-error" role="alert">{fieldError(name)}</small>}</div>;
+  const fieldProps = (name: string) => ({ id: `earnings-${name}`, name, 'aria-invalid': fieldError(name) ? true : undefined, 'aria-describedby': fieldError(name) ? `earnings-${name}-error` : undefined, onInput: () => clearFieldError(name) });
   const errorText = (reason: unknown) => {
     if (reason instanceof ApiRequestError) {
       const firstFieldError = Object.values(reason.fieldErrors).flat()[0];
@@ -4037,7 +4185,7 @@ function EarningsPage() {
       setFormOpen(false);
       setRefreshVersion((value) => value + 1);
     } catch (reason) {
-      setFormError(errorText(reason));
+      showFormErrors(reason, ['account_holder_name', 'bank_name', 'account_number', 'ifsc_code']);
     } finally {
       setBusy(false);
     }
@@ -4045,9 +4193,12 @@ function EarningsPage() {
   const submitWithdrawal = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!canWithdraw || !payoutAccount) return;
-    setBusy(true);
-    setFormError('');
     const values = new FormData(event.currentTarget);
+    setFormError('');
+    // The confirmation is a UX step only; amount, balance and account rules are checked by the server.
+    if (!values.get('confirm')) { setFieldErrors({ confirm: ["Confirm this withdrawal is for your verified payout account."] }); return; }
+    setFieldErrors({});
+    setBusy(true);
     withdrawalIdempotencyKey.current ||= `host-withdrawal:${crypto.randomUUID()}`;
     try {
       const response = await customerApi.createHostWithdrawal({
@@ -4061,7 +4212,7 @@ function EarningsPage() {
       setShowAllWithdrawals(false);
       setRefreshVersion((value) => value + 1);
     } catch (reason) {
-      setFormError(errorText(reason));
+      showFormErrors(reason, ['amount', 'payout_account_id']);
     } finally {
       setBusy(false);
     }
@@ -4087,21 +4238,21 @@ function EarningsPage() {
   };
 
   return <section className="page nc-earnings-page">
-    <header className="earnings-heading"><div><span className="nc-kicker">{"YOUR REWARDS"}</span><h1>{"Earnings"}</h1><p>{"Track your eligible balance, withdrawal requests, and earnings data."}</p></div><div className="earnings-hero-art" aria-hidden="true"><span className="earnings-coin coin-one">★</span><span className="earnings-coin coin-two">★</span><span className="earnings-moneybag">★</span></div></header>
+    <header className="earnings-heading"><div><span className="nc-kicker">{"YOUR REWARDS"}</span><h1>{"Earnings"}</h1><p>{"Track your eligible balance, withdrawal requests, and earnings data."}</p><Link className="btn outline earnings-ratings-link" to="/ratings"><Star size={16} aria-hidden="true" /> {"Your ratings"}</Link></div><div className="earnings-hero-art" aria-hidden="true"><span className="earnings-coin coin-one">★</span><span className="earnings-coin coin-two">★</span><span className="earnings-moneybag">★</span></div></header>
     {pageError && <p className="form-error" role="alert">{pageError}</p>}
     {notice && <p role="status">{notice}</p>}
     <div className="earnings-dashboard">
       <div className="earnings-main-column">
         <div className="earnings-summary-grid">
-          <section className="earnings-balance-card"><div className="earnings-card-title"><Wallet size={23} /><h2>{"Withdrawal Balance"}</h2></div><strong className="earnings-balance">{loading ? "Loading…" : formatRupees(overview?.withdrawable_balance)}</strong><div className="earnings-coin-balance">{overview?.reserved_withdrawals != null ? t('earnings.balance.reserved', { amount: formatRupees(overview.reserved_withdrawals) }) : overview?.earnings_data_available ? "Finalized earnings data available" : "Interaction earnings data unavailable"}</div><div className="earnings-balance-actions"><button className="earnings-primary-action" disabled={!canWithdraw || busy} onClick={toggleWithdrawalForm}><ArrowRight size={17} /> {"Request Withdrawal"}</button><button className="earnings-secondary-action" type="button" disabled={loading || !!pageError} onClick={openPayoutForm}><Landmark size={17} /> {"Payout Account"}</button></div></section>
+          <section className="earnings-balance-card"><div className="earnings-card-title"><Wallet size={23} /><h2>{"Withdrawal Balance"}</h2></div><strong className="earnings-balance">{loading ? "Loading…" : formatRupees(overview?.withdrawable_balance)}</strong>{overview?.pending_earnings != null && Number(overview.pending_earnings) > 0 && <div className="earnings-coin-balance earnings-pending-balance" data-testid="earnings-pending">{`Pending: ${formatRupees(overview.pending_earnings)}`}{overview.pending_next_release_at && ` · next release ${formatDate(overview.pending_next_release_at)}`}{overview.earnings_hold_days ? ` · earnings are held ${overview.earnings_hold_days} ${overview.earnings_hold_days === 1 ? 'day' : 'days'} before they can be withdrawn` : ''}</div>}<div className="earnings-coin-balance">{overview?.reserved_withdrawals != null ? t('earnings.balance.reserved', { amount: formatRupees(overview.reserved_withdrawals) }) : overview?.earnings_data_available ? "Finalized earnings data available" : "Interaction earnings data unavailable"}</div><div className="earnings-balance-actions"><button className="earnings-primary-action" disabled={!canWithdraw || busy} onClick={toggleWithdrawalForm}><ArrowRight size={17} /> {"Request Withdrawal"}</button><button className="earnings-secondary-action" type="button" disabled={loading || !!pageError} onClick={openPayoutForm}><Landmark size={17} /> {"Payout Account"}</button></div></section>
           <div className="earnings-stat-stack">{metricCards.map(({ label, metric }) => <article className="earnings-stat-card" key={label}><span className="earnings-stat-icon"><CalendarDays size={18} /></span><div><small>{label}</small><strong>{loading ? "Loading…" : formatRupees(metric?.amount)}</strong></div><b>{metric?.growth_percentage == null ? '—' : `${metric.growth_percentage > 0 ? '↑ ' : ''}${metric.growth_percentage}%`}</b></article>)}</div>
         </div>
-        <section className="earnings-chart-card"><div className="earnings-section-heading"><h2><ChartNoAxesColumn size={22} /> {"Earnings Overview"}</h2><div className="earnings-periods" role="group" aria-label={"Chart period"}>{([['7d', "Last 7 Days"], ['30d', "Last 30 Days"], ['month', "This Month"]] as const).map(([key, label]) => <button type="button" key={key} className={range === key ? 'active' : ''} onClick={() => setRange(key)}>{label}</button>)}</div></div><div className="earnings-chart" role="img" aria-label={chart?.earnings_data_available ? t(CHART_ARIA_KEYS[range]) : "Earnings chart data unavailable"}><div className="earnings-y-axis">{[6, 5, 4, 3, 2, 1, 0].map((line) => <span key={line}>{chartMaximum > 0 ? formatCompactRupees(chartMaximum * line / 6) : line === 0 ? formatCompactRupees(0) : '—'}</span>)}</div><div className="earnings-plot">{[6, 5, 4, 3, 2, 1, 0].map((line) => <i key={line} style={{ bottom: `${(line / 6) * 100}%` }} />)}<div className="earnings-bars">{(chart?.points ?? []).map((point) => { const value = point.earnings_amount == null ? null : Number(point.earnings_amount); return <div className={`earnings-bar-column${value != null && chartMaximum > 0 && value === chartMaximum ? ' highlighted' : ''}`} key={point.date}><span className="earnings-bar" style={{ height: `${value != null && chartMaximum > 0 ? Math.max(0, value / chartMaximum * 100) : 0}%` }} /><small>{point.label}</small></div>; })}</div></div></div><p className="earnings-chart-caption">{chartError || (chartLoading ? "Loading earnings chart…" : chart?.earnings_data_available ? t('earnings.chart.caption', { currency, total: formatRupees(chart.total_earnings) }) : "Finalized interaction earnings are not available yet. No sample values are shown.")}</p></section>
+        <section className="earnings-chart-card"><div className="earnings-section-heading"><h2><ChartNoAxesColumn size={22} /> {"Earnings Overview"}</h2><span className="earnings-period-label">{"Last 7 Days"}</span></div><div className="earnings-chart" role="img" aria-label={chart?.earnings_data_available ? t(CHART_ARIA_KEYS[range]) : "Earnings chart data unavailable"}><div className="earnings-y-axis">{[6, 5, 4, 3, 2, 1, 0].map((line) => <span key={line}>{chartMaximum > 0 ? formatCompactRupees(chartMaximum * line / 6) : line === 0 ? formatCompactRupees(0) : '—'}</span>)}</div><div className="earnings-plot">{[6, 5, 4, 3, 2, 1, 0].map((line) => <i key={line} style={{ bottom: `${(line / 6) * 100}%` }} />)}<div className="earnings-bars">{(chart?.points ?? []).map((point) => { const value = point.earnings_amount == null ? null : Number(point.earnings_amount); return <div className={`earnings-bar-column${value != null && chartMaximum > 0 && value === chartMaximum ? ' highlighted' : ''}`} key={point.date}><span className="earnings-bar" style={{ height: `${value != null && chartMaximum > 0 ? Math.max(0, value / chartMaximum * 100) : 0}%` }} /><small>{point.label}</small></div>; })}</div></div></div><p className="earnings-chart-caption">{chartError || (chartLoading ? "Loading earnings chart…" : chart?.earnings_data_available ? t('earnings.chart.caption', { currency, total: formatRupees(chart.total_earnings) }) : "Finalized interaction earnings are not available yet. No sample values are shown.")}</p></section>
       </div>
       <aside className="earnings-side-column">
-        <section className="earnings-quick-card"><div className="earnings-card-title"><Wallet size={23} /><h2>{"Quick Withdraw"}</h2></div><p>{payoutAccount ? `${payoutAccount.bank_name} · ${payoutAccount.masked_account_number} · ${displayStatus(payoutAccount.verification_status)}` : "Add a payout account to request a withdrawal."}</p><button className="earnings-quick-button" disabled={loading || !!pageError || busy} onClick={canWithdraw ? toggleWithdrawalForm : openPayoutForm}>{canWithdraw ? "Request Withdrawal" : payoutAccount ? "Manage Payout Account" : "Add Payout Account"} <ArrowRight size={18} /></button>{formOpen && <div className="earnings-inline-form">{formMode === 'payout' ? <><h3>{payoutAccount ? "Update payout account" : "Add payout account"}</h3><p>{"Account details are encrypted and shown masked. Any changed details need manual verification."}</p><form onSubmit={(event) => void savePayoutAccount(event)}><label>{"Account holder name"}<input type="text" name="account_holder_name" autoComplete="name" maxLength={120} required /></label><label>{"Bank name"}<input type="text" name="bank_name" autoComplete="organization" maxLength={120} required /></label><label>{"Account number"}<input type="text" name="account_number" inputMode="numeric" autoComplete="off" minLength={9} maxLength={18} pattern="[0-9]{9,18}" required /></label><label>{"IFSC code"}<input type="text" name="ifsc_code" autoComplete="off" minLength={11} maxLength={11} pattern="[A-Za-z]{4}0[A-Za-z0-9]{6}" required /></label>{formError && <p className="form-error" role="alert">{formError}</p>}<button type="submit" disabled={busy}>{busy ? "Saving…" : "Save Payout Account"}</button></form></> : <><h3>{"Request a withdrawal"}</h3><p>{"Requests are reviewed manually. Funds are reserved after submission; approval does not initiate a bank transfer."}</p><form onSubmit={(event) => void submitWithdrawal(event)}><label>{"Amount in rupees"}<input name="amount" type="number" min={eligibility?.minimum_withdrawal ?? undefined} max={eligibility?.maximum_withdrawal ?? undefined} step="0.01" required disabled={!canWithdraw} /></label><label>{"Verified payout account"}<input type="text" value={payoutAccount ? `${payoutAccount.bank_name} · ${payoutAccount.masked_account_number}` : "No payout account"} readOnly /></label><label className="earnings-consent"><input type="checkbox" required disabled={!canWithdraw} /> {"I confirm this withdrawal request is for my verified payout account."}</label>{formError && <p className="form-error" role="alert">{formError}</p>}<button type="button" className="earnings-secondary-action" onClick={openPayoutForm}>{"Manage Payout Account"}</button><button type="submit" disabled={!canWithdraw || busy}>{busy ? "Submitting…" : "Submit Withdrawal Request"}</button></form></>}</div>}</section>
-        <section className="earnings-eligibility-card"><div className="earnings-section-heading"><h2><Shield size={20} /> {"Withdrawal Eligibility"}</h2><CircleHelp size={17} /></div>{loading ? <p>{"Loading eligibility…"}</p> : <ul>{eligibility?.checks.map((check) => <li key={check.key}>{check.passed ? <Check size={17} /> : <AlertTriangle size={17} />} {check.label} <b className={check.passed ? 'met' : 'unmet'}>{check.passed ? "Met" : "Not met"}</b></li>)}</ul>}</section>
-        <section className="earnings-recent-card" id="recent-withdrawals"><div className="earnings-section-heading"><h2><Clock3 size={20} /> {"Recent Withdrawals"}</h2><a href="#recent-withdrawals" onClick={(event) => { event.preventDefault(); setShowAllWithdrawals((show) => !show); }}>{showAllWithdrawals ? "Show Recent" : "View All"}</a></div>{recent.length ? <><div className="earnings-recent-list">{recent.map((item) => { const date = item.requested_at ? new Date(item.requested_at) : null; const pending = pendingWithdrawalStatuses.includes(item.status); return <article key={item.id}><span className="earnings-bank-icon"><Landmark size={18} /></span><span><strong>{formatRupees(item.amount)}</strong><small>{date && !Number.isNaN(date.getTime()) ? localizedDateFormat(DATE_TIME_2DIGIT).format(date) : "Date unavailable"}</small></span><b className={pending ? 'pending' : 'completed'}>{displayStatus(item.status)}</b></article>; })}</div>{showAllWithdrawals && withdrawalPage.current_page < withdrawalPage.last_page && <button className="earnings-secondary-action" type="button" disabled={busy} onClick={() => void loadMoreWithdrawals()}>{busy ? "Loading…" : "Load More Withdrawals"}</button>}</> : <div className="earnings-no-withdrawals"><span><Clock3 size={18} /></span><strong>{loading ? "Loading withdrawals…" : "No withdrawals yet"}</strong><small>{loading ? "Fetching your request history." : "Your withdrawal requests will appear here."}</small></div>}</section>
+        <section className="earnings-quick-card"><div className="earnings-card-title"><Wallet size={23} /><h2>{"Quick Withdraw"}</h2></div><p>{payoutAccount ? `${payoutAccount.bank_name} · ${payoutAccount.masked_account_number} · ${displayStatus(payoutAccount.verification_status)}` : "Add a payout account to request a withdrawal."}</p><button className="earnings-quick-button" disabled={loading || !!pageError || busy} onClick={canWithdraw ? toggleWithdrawalForm : openPayoutForm}>{canWithdraw ? "Request Withdrawal" : payoutAccount ? "Manage Payout Account" : "Add Payout Account"} <ArrowRight size={18} /></button>{formOpen && <div className="earnings-inline-form">{formMode === 'payout' ? <><h3>{payoutAccount ? "Update payout account" : "Add payout account"}</h3><p>{"Account details are encrypted and shown masked. Any changed details need manual verification."}</p><form noValidate onSubmit={(event) => void savePayoutAccount(event)}>{earningsField('account_holder_name', "Account holder name", <input type="text" {...fieldProps('account_holder_name')} autoComplete="name" maxLength={120} required />)}{earningsField('bank_name', "Bank name", <input type="text" {...fieldProps('bank_name')} autoComplete="organization" maxLength={120} required />)}{earningsField('account_number', "Account number", <span className="earnings-secret-field"><input type={showAccountNumber ? 'text' : 'password'} {...fieldProps('account_number')} inputMode="numeric" autoComplete="off" maxLength={18} required /><button type="button" className="earnings-secret-toggle" aria-label={showAccountNumber ? "Hide account number" : "Show account number"} title={showAccountNumber ? "Hide account number" : "Show account number"} aria-pressed={showAccountNumber} onClick={() => setShowAccountNumber((shown) => !shown)}>{showAccountNumber ? <EyeOff size={17} /> : <Eye size={17} />}</button></span>)}{earningsField('ifsc_code', "IFSC code", <input type="text" {...fieldProps('ifsc_code')} autoComplete="off" maxLength={11} required />)}{formError && <p className="form-error" role="alert">{formError}</p>}<button type="submit" disabled={busy}>{busy ? "Saving…" : "Save Payout Account"}</button></form></> : <><h3>{"Request a withdrawal"}</h3><p>{"Requests are reviewed manually. Funds are reserved after submission; approval does not initiate a bank transfer."}</p><form noValidate onSubmit={(event) => void submitWithdrawal(event)}>{earningsField('amount', "Amount in rupees", <input type="number" {...fieldProps('amount')} min={eligibility?.minimum_withdrawal ?? undefined} max={eligibility?.maximum_withdrawal ?? undefined} step="0.01" required disabled={!canWithdraw} />)}<label>{"Verified payout account"}<input type="text" value={payoutAccount ? `${payoutAccount.bank_name} · ${payoutAccount.masked_account_number}` : "No payout account"} readOnly /></label><label className={`earnings-consent${fieldError('confirm') ? ' is-invalid' : ''}`}><input type="checkbox" name="confirm" required disabled={!canWithdraw} aria-invalid={fieldError('confirm') ? true : undefined} aria-describedby={fieldError('confirm') ? 'earnings-confirm-error' : undefined} onChange={() => clearFieldError('confirm')} /> {"I confirm this withdrawal request is for my verified payout account."}</label>{fieldError('confirm') && <small id="earnings-confirm-error" className="nc-field-error" role="alert">{fieldError('confirm')}</small>}{formError && <p className="form-error" role="alert">{formError}</p>}<button type="button" className="earnings-secondary-action" onClick={openPayoutForm}>{"Manage Payout Account"}</button><button type="submit" disabled={!canWithdraw || busy}>{busy ? "Submitting…" : "Submit Withdrawal Request"}</button></form></>}</div>}</section>
+        <section className="earnings-eligibility-card"><div className="earnings-section-heading"><h2><Shield size={20} /> {"Withdrawal Eligibility"}</h2><CircleHelp size={17} /></div>{eligibility?.pending_balance != null && Number(eligibility.pending_balance) > 0 && <p className="earnings-pending-note" data-testid="eligibility-pending">{`${formatRupees(eligibility.pending_balance)} is still pending and cannot be withdrawn yet`}{eligibility.pending_next_release_at ? ` (next release ${formatDate(eligibility.pending_next_release_at)})` : ''}.</p>}{loading ? <p>{"Loading eligibility…"}</p> : <ul>{eligibility?.checks.map((check) => <li key={check.key}>{check.passed ? <Check size={17} /> : <AlertTriangle size={17} />} {check.label} <b className={check.passed ? 'met' : 'unmet'}>{check.passed ? "Met" : "Not met"}</b></li>)}</ul>}</section>
+        <section className="earnings-recent-card" id="recent-withdrawals"><div className="earnings-section-heading"><h2><Clock3 size={20} /> {"Recent Withdrawals"}</h2><a href="#recent-withdrawals" onClick={(event) => { event.preventDefault(); setShowAllWithdrawals((show) => !show); }}>{showAllWithdrawals ? "Show Recent" : "View All"}</a></div>{recent.length ? <><div className="earnings-recent-list">{recent.map((item) => { const date = item.requested_at ? new Date(item.requested_at) : null; const pending = pendingWithdrawalStatuses.includes(item.status); return <article ref={reveal} key={item.id}><span className="earnings-bank-icon"><Landmark size={18} /></span><span><strong>{formatRupees(item.amount)}</strong><small>{date && !Number.isNaN(date.getTime()) ? localizedDateFormat(DATE_TIME_2DIGIT).format(date) : "Date unavailable"}</small></span><b className={pending ? 'pending' : item.status === 'failed' ? 'failed' : 'completed'}>{item.status === 'failed' ? "Payout failed — funds returned" : displayStatus(item.status)}</b>{item.status === 'completed' && item.settlement_reference && <small className="earnings-settlement">{`Ref ${item.settlement_reference}`}{item.completed_at && ` · ${formatDate(item.completed_at)}`}</small>}</article>; })}</div>{showAllWithdrawals && withdrawalPage.current_page < withdrawalPage.last_page && <button className="earnings-secondary-action" type="button" disabled={busy} onClick={() => void loadMoreWithdrawals()}>{busy ? "Loading…" : "Load More Withdrawals"}</button>}</> : <div className="earnings-no-withdrawals"><span><Clock3 size={18} /></span><strong>{loading ? "Loading withdrawals…" : "No withdrawals yet"}</strong><small>{loading ? "Fetching your request history." : "Your withdrawal requests will appear here."}</small></div>}</section>
       </aside>
     </div>
     {formError && !formOpen && <p className="form-error" role="alert">{formError}</p>}
@@ -4255,7 +4406,7 @@ function HostPlansPage() {
     {plans !== null && plans.length > 0 && <div className="nc-wallet-grid">{plans.map((plan) => {
       const isCurrent = plan.id === currentId;
       const earn = plan.earnings_paise;
-      return <article className={`nc-wallet-pack nc-host-plan${isCurrent ? ' popular is-current' : ''}`} key={plan.id} aria-label={isCurrent ? t('host_plans.card.aria_current', { name: plan.name }) : t('host_plans.card.aria', { name: plan.name })}>
+      return <article ref={reveal} className={`nc-wallet-pack nc-host-plan${isCurrent ? ' popular is-current' : ''}`} key={plan.id} aria-label={isCurrent ? t('host_plans.card.aria_current', { name: plan.name }) : t('host_plans.card.aria', { name: plan.name })}>
         {isCurrent && <span className="nc-pack-ribbon" aria-hidden="true"><Check size={16} /></span>}
         <span className="nc-host-plan-badge">{isCurrent ? "Your plan" : plan.is_default ? "Default" : "Plan"}</span>
         <h2><span className="nc-coin-icon" aria-hidden="true"><Crown size={15} strokeWidth={2.4} /></span>{plan.name}</h2>
@@ -4576,7 +4727,7 @@ function CoinPackagesPage() {
     {packs !== null && !packs.length && <p className="muted-line" role="status">{"No coin packs are available right now."}</p>}
     {packs !== null && packs.length > 0 && <div className="nc-wallet-grid">{packs.map((pack) => {
       const popular = Boolean(pack.label?.toLowerCase().includes('popular'));
-      return <article className={`nc-wallet-pack${popular ? ' popular' : ''}`} key={pack.id}>
+      return <article ref={reveal} className={`nc-wallet-pack${popular ? ' popular' : ''}`} key={pack.id}>
         {popular && <span className="nc-pack-ribbon" aria-hidden="true"><Crown size={16} /></span>}
         {packBadge(pack)}
         <h2><span className="nc-coin-icon" aria-hidden="true"><Heart size={15} strokeWidth={2.4} /></span>{t('wallet.pack.total_coins', { coins: formatNumber(pack.total_coins) })}</h2>
@@ -4597,7 +4748,7 @@ function CoinPackagesPage() {
 
     <section className="nc-wallet-history" aria-labelledby="wallet-history-title">
       <div className="nc-wallet-history-head"><h2 id="wallet-history-title"><Clock3 size={22} aria-hidden="true" /> {"Transaction History"}</h2>{canViewAll && <button type="button" className="nc-wallet-view-all" disabled={transactionsLoadingMore} onClick={() => void viewAll()}>{"View all"} <ArrowRight size={16} aria-hidden="true" /></button>}{historyExpanded && transactions.length > WALLET_HISTORY_PREVIEW && <button type="button" className="nc-wallet-view-all" onClick={() => setHistoryExpanded(false)}>{"Show less"}</button>}</div>
-      {transactions.length ? <><div className="nc-wallet-history-list">{shownTransactions.map((item) => <article key={item.id}><span className="nc-wallet-insight-icon"><Coins size={18} aria-hidden="true" /></span><span className="nc-wallet-history-copy"><strong>{item.description}</strong><small>{formatTransactionDate(item.created_at)}{item.balance_after !== null ? <> <span aria-hidden="true">·</span> {t('wallet.history.balance', { balance: formatNumber(item.balance_after) })}</> : ''}</small></span><b className={item.direction === 'credit' ? 'is-credit' : 'is-debit'}>{item.direction === 'credit' ? '+' : '−'}{t('wallet.pack.total_coins', { coins: formatNumber(item.coins) })}</b></article>)}</div>{historyExpanded && hasMoreHistory && <button className="nc-wallet-load-more" type="button" disabled={transactionsLoadingMore} onClick={() => void loadMoreTransactions()}>{transactionsLoadingMore ? "Loading…" : "Load more"}</button>}</>
+      {transactions.length ? <><div className="nc-wallet-history-list">{shownTransactions.map((item) => <article ref={reveal} key={item.id}><span className="nc-wallet-insight-icon"><Coins size={18} aria-hidden="true" /></span><span className="nc-wallet-history-copy"><strong>{item.description}</strong><small>{formatTransactionDate(item.created_at)}{item.balance_after !== null ? <> <span aria-hidden="true">·</span> {t('wallet.history.balance', { balance: formatNumber(item.balance_after) })}</> : ''}</small></span><b className={item.direction === 'credit' ? 'is-credit' : 'is-debit'}>{item.direction === 'credit' ? '+' : '−'}{t('wallet.pack.total_coins', { coins: formatNumber(item.coins) })}</b></article>)}</div>{historyExpanded && hasMoreHistory && <button className="nc-wallet-load-more" type="button" disabled={transactionsLoadingMore} onClick={() => void loadMoreTransactions()}>{transactionsLoadingMore ? "Loading…" : "Load more"}</button>}</>
         : <div className="nc-wallet-history-empty" role={transactionsError ? 'alert' : 'status'}><span className="nc-wallet-insight-icon"><Clock3 size={18} aria-hidden="true" /></span><span><strong>{transactionsLoading ? "Loading transactions…" : transactionsError ? "Transactions unavailable" : "No transactions yet"}</strong><small>{transactionsLoading ? "Fetching your wallet activity." : transactionsError || "Coin purchases and spending will appear here."}</small></span>{transactionsError && !transactionsLoading && <button className="nc-wallet-view-all" type="button" onClick={() => { setTransactionsLoading(true); void loadTransactions(1).finally(() => setTransactionsLoading(false)); }}>{"Try again"}</button>}</div>}
     </section>
 
@@ -4605,7 +4756,7 @@ function CoinPackagesPage() {
       <div className="nc-wallet-history-head"><h2 id="wallet-orders-title"><CreditCard size={22} aria-hidden="true" /> {"Payment history"}</h2>{canViewAllOrders && <button type="button" className="nc-wallet-view-all" disabled={ordersLoadingMore} onClick={() => void viewAllOrders()}>{"View all"} <ArrowRight size={16} aria-hidden="true" /></button>}{ordersExpanded && orders.length > WALLET_HISTORY_PREVIEW && <button type="button" className="nc-wallet-view-all" onClick={() => setOrdersExpanded(false)}>{"Show less"}</button>}</div>
       {orders.length ? <><div className="nc-wallet-history-list">{shownOrders.map((item) => {
         const status = WALLET_ORDER_STATUS[item.status] ?? { label: item.status, tone: 'is-pending' as const };
-        return <article key={item.id}><span className="nc-wallet-insight-icon"><CreditCard size={18} aria-hidden="true" /></span><span className="nc-wallet-history-copy"><strong>{item.package_name}</strong><small>{t('wallet.pack.total_coins', { coins: formatNumber(item.coins) })} <span aria-hidden="true">·</span> {orderAmount(item)} <span aria-hidden="true">·</span> {formatTransactionDate(item.paid_at ?? item.created_at)}</small>{item.status === 'failed' && item.failure_reason && <small>{item.failure_reason}</small>}</span><b className={status.tone}>{status.label}</b></article>;
+        return <article ref={reveal} key={item.id}><span className="nc-wallet-insight-icon"><CreditCard size={18} aria-hidden="true" /></span><span className="nc-wallet-history-copy"><strong>{item.package_name}</strong><small>{t('wallet.pack.total_coins', { coins: formatNumber(item.coins) })} <span aria-hidden="true">·</span> {orderAmount(item)} <span aria-hidden="true">·</span> {formatTransactionDate(item.paid_at ?? item.created_at)}</small>{item.status === 'failed' && item.failure_reason && <small>{item.failure_reason}</small>}</span><b className={status.tone}>{status.label}</b></article>;
       })}</div>{ordersExpanded && hasMoreOrders && <button className="nc-wallet-load-more" type="button" disabled={ordersLoadingMore} onClick={() => void loadMoreOrders()}>{ordersLoadingMore ? "Loading…" : "Load more"}</button>}</>
         : <div className="nc-wallet-history-empty" role={ordersError ? 'alert' : 'status'}><span className="nc-wallet-insight-icon"><CreditCard size={18} aria-hidden="true" /></span><span><strong>{ordersLoading ? "Loading payment history…" : ordersError ? "Payment history unavailable" : "No payments yet"}</strong><small>{ordersLoading ? "Fetching your coin purchases." : ordersError || "Your coin purchase payments will appear here."}</small></span>{ordersError && !ordersLoading && <button className="nc-wallet-view-all" type="button" onClick={() => { setOrdersLoading(true); void loadOrders(1).finally(() => setOrdersLoading(false)); }}>{"Try again"}</button>}</div>}
     </section>
@@ -4830,13 +4981,16 @@ function NotificationsPage() {
               const isNew = fresh.has(item.id);
               const record = item.person ?? null;
               const opensProfile = record ? memberPath(record) : null;
+              // Only internal paths: never an address that leaves the site.
+              const opensLink = typeof item.link === 'string' && /^\/(?![/\\])/.test(item.link) ? notificationLinkToPath(item.link, record) : null;
               const main = <>
                 {record ? <span className="nc-notif-avatar">{record.photo ? <PhotoOrFallback src={record.photo} fallback={<span className="nc-notif-avatar-letter">{record.name.charAt(0)}</span>} /> : <span className="nc-notif-avatar-letter">{record.name.charAt(0)}</span>}{record.online && <i className="nc-notif-avatar-online" aria-hidden="true" />}</span> : <NotificationIcon item={item} />}
                 <span className="nc-notif-copy"><span className="nc-notif-title"><strong>{item.title}</strong>{isNew && <span className="nc-notif-new">{"New"}</span>}</span><span className="nc-notif-message">{item.message}</span></span>
+                {item.image && <img className="nc-notif-thumb" src={item.image} alt={item.title} loading="lazy" decoding="async" />}
                 <span className="nc-notif-time"><time dateTime={item.created_at}>{formatDate(item.created_at, 'time')}</time>{isNew && <i className="nc-notif-unread-dot" aria-hidden="true" />}</span>
               </>;
-              return <article key={item.id} className={`nc-notif-item${isNew ? ' unread' : ''}`}>
-                {opensProfile ? <button type="button" className="nc-notif-main" aria-label={record?.role === 'boy' ? t('notifications.item.open_his_aria', { title: item.title }) : t('notifications.item.open_her_aria', { title: item.title })} onClick={() => navigate(opensProfile)}>{main}</button> : <div className="nc-notif-main">{main}</div>}
+              return <article ref={reveal} key={item.id} className={`nc-notif-item${isNew ? ' unread' : ''}`}>
+                {opensLink ? <button type="button" className="nc-notif-main" aria-label={item.title} onClick={() => { void customerApi.read(item.id).catch(() => undefined); void customerApi.engagement(item.id, 'clicked').catch(() => undefined); navigate(opensLink); }}>{main}</button> : opensProfile ? <button type="button" className="nc-notif-main" aria-label={record?.role === 'boy' ? t('notifications.item.open_his_aria', { title: item.title }) : t('notifications.item.open_her_aria', { title: item.title })} onClick={() => navigate(opensProfile)}>{main}</button> : <div className="nc-notif-main">{main}</div>}
                 <NotificationActions item={item} viewerRole={viewerRole} />
               </article>;
             })}
@@ -4954,7 +5108,7 @@ function ProfilePage() {
         <span className="nc-profile-panel-icon" aria-hidden="true"><ImageIcon size={22} /></span>
         <div><h2 id="nc-profile-photo-title">{"Profile photo"}</h2><p>{"Upload a JPG, PNG, or WebP image up to 5 MB."}</p><small>{"When manual review is enabled, your current approved photo stays visible until the new one is approved."}</small></div>
       </div>
-      <form onSubmit={(event) => void submitProfilePhoto(event)} className="nc-profile-photo-form">
+      <form noValidate onSubmit={(event) => void submitProfilePhoto(event)} className="nc-profile-photo-form">
         <span className="nc-profile-photo-current">{photoUrl ? <img src={photoUrl} alt={"Your current profile photo"} /> : <span className="nc-profile-photo-empty">{profile.name[0]}</span>}{photoStatus?.status === 'approved' && photoUrl && <i aria-label={"Approved"}><Check size={13} strokeWidth={3} /></i>}</span>
         <label className={`nc-profile-dropzone${uploadLocked ? ' is-disabled' : ''}`}>
           <input name="profile_image" type="file" accept="image/jpeg,image/png,image/webp" aria-label={"Choose a profile photo"} disabled={uploadLocked} onChange={(event) => { setChosenFile(event.currentTarget.files?.[0]?.name ?? ''); setPhotoError(''); }} />
@@ -5223,13 +5377,18 @@ function SettingsPage() {
   const [inAppEnabled, setInAppEnabled] = useState<boolean | null>(null);
   const [exploreVisible, setExploreVisible] = useState(true);
   const [savingInApp, setSavingInApp] = useState(false);
+  const [promoEnabled, setPromoEnabled] = useState<boolean | null>(null);
+  const [savingPromo, setSavingPromo] = useState(false);
   const [communication, setCommunication] = useState<CommunicationSettings | null>(null);
   const [savingCommunication, setSavingCommunication] = useState(false);
+  // What the server last said; sent as `expected` so a stale page can never overwrite newer changes.
+  const communicationBaseline = useRef<CommunicationSettings | null>(null);
   const [blockedCount, setBlockedCount] = useState<number | null>(null);
-  const loadAccount = useCallback(() => { void customerApi.me().then(({ user }) => { setInAppEnabled(user.notifications_enabled); setExploreVisible(user.explore_visible !== false); setCommunication(user.communication ?? DEFAULT_COMMUNICATION); }).catch(() => undefined); }, []);
+  const loadAccount = useCallback(() => { void customerApi.me().then(({ user }) => { setInAppEnabled(user.notifications_enabled); setExploreVisible(user.explore_visible !== false); const loaded = user.communication ?? DEFAULT_COMMUNICATION; communicationBaseline.current = loaded; setCommunication(loaded); }).catch(() => undefined); }, []);
+  const loadPromo = useCallback(() => { void Promise.resolve(customerApi.notificationPreferences()).then((prefs) => { if (prefs && typeof prefs.promotional_notifications_enabled === 'boolean') setPromoEnabled(prefs.promotional_notifications_enabled); }).catch(() => undefined); }, []);
   const loadBlocked = useCallback(() => { void customerApi.blockedProfiles(1, 1).then(({ meta }) => setBlockedCount(meta.total)).catch(() => undefined); }, []);
   useRealtimeRefresh(['account', 'profile', 'safety'], () => { loadAccount(); loadBlocked(); });
-  useEffect(() => { loadAccount(); loadBlocked(); }, [loadAccount, loadBlocked]);
+  useEffect(() => { loadAccount(); loadBlocked(); loadPromo(); }, [loadAccount, loadBlocked, loadPromo]);
   useEffect(() => {
     // Changes made by the LUVZY team (notifications, Explore visibility) show without a reload even when realtime is down.
     const timer = window.setInterval(() => {
@@ -5243,6 +5402,12 @@ function SettingsPage() {
     setInAppEnabled(next); setSavingInApp(true);
     try { await customerApi.preference(next); } catch { setInAppEnabled(!next); } finally { setSavingInApp(false); }
   }
+  async function togglePromo() {
+    if (promoEnabled === null || savingPromo) return;
+    const next = !promoEnabled;
+    setPromoEnabled(next); setSavingPromo(true);
+    try { await customerApi.promotionalPreference(next); } catch { setPromoEnabled(!next); } finally { setSavingPromo(false); }
+  }
   async function toggleCommunication(key: 'video_call_enabled' | 'audio_call_enabled' | 'chat_enabled') {
     if (communication === null || savingCommunication) return;
     const next: CommunicationSettings = key === 'video_call_enabled'
@@ -5254,7 +5419,17 @@ function SettingsPage() {
     if (!next.video_call_enabled && !next.audio_call_enabled && !next.chat_enabled) return;
     const previous = communication;
     setCommunication(next); setSavingCommunication(true);
-    try { const saved = await customerApi.setCommunication(next); setCommunication(saved.communication); } catch { setCommunication(previous); } finally { setSavingCommunication(false); }
+    try {
+      const saved = await customerApi.setCommunication(next, communicationBaseline.current ?? undefined);
+      communicationBaseline.current = saved.communication; setCommunication(saved.communication);
+    } catch (cause) {
+      const current = cause instanceof ApiRequestError && cause.status === 409 && cause.code === 'stale_settings' ? (cause.payload as { communication?: CommunicationSettings }).communication : undefined;
+      if (cause instanceof ApiRequestError && cause.status === 409 && cause.code === 'stale_settings') {
+        // request() already showed the server's `toast` when the response carried one; add ours only as a fallback.
+        if (!(cause.payload as { toast?: unknown }).toast) showToast({ type: 'error', title: "Settings changed", message: cause.message });
+        if (current) { communicationBaseline.current = current; setCommunication(current); } else { setCommunication(previous); loadAccount(); }
+      } else setCommunication(previous);
+    } finally { setSavingCommunication(false); }
   }
   const girl = role === 'girl';
   const chooseSection = (next: SettingsSection) => setSearchParams(next === 'general' ? {} : { section: next }, { replace: true });
@@ -5290,7 +5465,7 @@ function SettingsPage() {
     {girl && callsAndChat}
     <SettingsGroup icon={UserRound} title={"Account"} description={"Manage your account and app preferences."}>{[inApp, help, buyCoins, myProfile]}</SettingsGroup>
   </> : section === 'notifications' ? <>
-    <SettingsGroup icon={Bell} title={"Your inbox"} description={"Turn all notifications on or off."}>{[inApp, <SettingsLink key="open" icon={Bell} title={"Open notifications"} description={"See everything sent to your inbox."} to="/notifications" />]}</SettingsGroup>
+    <SettingsGroup icon={Bell} title={"Your inbox"} description={"Turn all notifications on or off."}>{[inApp, <SettingsToggle key="promo" icon={Megaphone} title={"Promotional notifications"} description={"Offers and campaigns."} note={"Essential account and transaction notifications are not affected."} checked={promoEnabled === true} disabled={promoEnabled === null || savingPromo} onClick={() => void togglePromo()} />, <SettingsLink key="open" icon={Bell} title={"Open notifications"} description={"See everything sent to your inbox."} to="/notifications" />]}</SettingsGroup>
     <SettingsGroup icon={Check} title={inAppEnabled === false ? "Paused while notifications are off" : "What you are notified about"} description={inAppEnabled === false ? "Turn notifications on to get these again." : "Delivered to your inbox while notifications are on."}>
       <SettingsInfo paused={inAppEnabled === false} icon={MessageCircle} title={"Messages"} description={"New messages from your chats."} />
       <SettingsInfo paused={inAppEnabled === false} icon={Phone} title={"Calls"} description={"Missed audio and video calls."} />
@@ -5543,7 +5718,7 @@ const blockKey = (member: BlockedProfile) => `${member.id}:${member.scope === 'c
 function BlockedProfileRow({ member, busy, unblocking, onUnblock }: { member: BlockedProfile; busy: boolean; unblocking: boolean; onUnblock: () => void }) {
   const t = englishText;
   const blockedOn = safetyDate(member.blocked_at);
-  return <div className="blocked-row">
+  return <div ref={reveal} className="blocked-row">
     <SafetyAvatar name={member.name} photo={member.photo} />
     <span className="safety-blocked-name"><strong>{member.name}</strong>{(member.age || blockedOn) && <small>{[member.age ? `${member.age}` : '', blockedOn ? t('safety.row.blocked_on', { date: blockedOn }) : ''].filter(Boolean).join(' · ')}</small>}<small className="safety-block-scope">{member.scope === 'chat' ? "Messages only" : "Blocked on LUVZY"}</small></span>
     <button className="btn outline" type="button" aria-label={t('safety.row.unblock_aria', { name: member.name })} disabled={busy} onClick={onUnblock}>{unblocking ? "Unblocking…" : "Unblock"}</button>

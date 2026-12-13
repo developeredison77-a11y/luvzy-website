@@ -1,2 +1,7 @@
 allowBuilds:
   esbuild: true
+# Security advisories in transitive dev dependencies (ESLint, jsdom, typescript-eslint); drop when upstream bumps them.
+overrides:
+  cross-spawn: ^7.1.2
+  ws: ^8.23.2
+  minimatch@10: ^11.0.12

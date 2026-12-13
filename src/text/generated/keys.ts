@@ -213,6 +213,7 @@ export type MessageKey =
   | 'calls.page.detail_title_audio'
   | 'calls.page.detail_title_video'
   | 'calls.page.duration_min'
+  | 'calls.page.end_admin_ended'
   | 'calls.page.end_blocked'
   | 'calls.page.end_cancelled'
   | 'calls.page.end_connection_lost'

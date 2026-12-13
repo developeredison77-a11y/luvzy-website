@@ -50,7 +50,7 @@ html body .nc-member-profile-page{--mp-panel:linear-gradient(155deg,#241339f2,#1
 
 /* Actions */
 .nc-member-profile-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;padding:28px 0;border-bottom:1px solid var(--mp-line)}
-.nc-member-profile-actions.has-1{grid-template-columns:minmax(0,320px)}
+.nc-member-profile-actions.has-1{grid-template-columns:minmax(0,1fr)}
 .nc-member-profile-actions.has-2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .nc-member-profile-actions.has-4{grid-template-columns:repeat(4,minmax(0,1fr))}
 @container member-profile-card (max-width:760px){.nc-member-profile-actions.has-4{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}

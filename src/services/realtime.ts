@@ -1,14 +1,16 @@
 import { useEffect, useRef } from 'react';
+import { SESSION_ENDED_EVENT } from './customerApi';
+import { apiBase, realtimeTls } from '../config/env';
 
 type PageUpdate = { resources?: string[] };
-type EchoChannel = { listen: (event: string, callback: (payload: PageUpdate) => void) => EchoChannel };
+type SessionEndedPayload = { code?: string; message?: string };
+type EchoChannel = { listen: <T>(event: string, callback: (payload: T) => void) => EchoChannel };
 type EchoConnection = {
   private: (channel: string) => EchoChannel;
   disconnect: () => void;
   connector: { pusher: { connection: { bind: (event: string, callback: (states: { current?: string }) => void) => void } } };
 };
 
-const apiBase = (import.meta.env.VITE_API_BASE_URL ?? `${window.location.protocol}//${window.location.hostname}:8002`).replace(/\/$/, '');
 let echo: EchoConnection | null = null;
 let connectedUserId: number | null = null;
 let connectedAudience = true;
@@ -37,6 +39,11 @@ export function useRealtimeRefresh(resources: string[], refresh: () => void) {
     window.addEventListener('luvzy:realtime', handleUpdate);
     return () => window.removeEventListener('luvzy:realtime', handleUpdate);
   }, [resourceKey]);
+}
+
+/** The server ended this member's session (an admin suspended the account or removed its verification): same signal a 401 raises. */
+export function handleSessionEnded(payload: SessionEndedPayload) {
+  window.dispatchEvent(new CustomEvent(SESSION_ENDED_EVENT, { detail: { message: typeof payload?.message === 'string' ? payload.message : '', code: typeof payload?.code === 'string' ? payload.code : '' } }));
 }
 
 function emitPageUpdate(payload: PageUpdate) {
@@ -83,7 +90,7 @@ export async function connectRealtime(userId: number, profileType: 'boy' | 'girl
       wsHost: import.meta.env.VITE_REVERB_HOST,
       wsPort: Number(import.meta.env.VITE_REVERB_PORT ?? 8080),
       wssPort: Number(import.meta.env.VITE_REVERB_PORT ?? 443),
-      forceTLS: (import.meta.env.VITE_REVERB_SCHEME ?? 'http') === 'https',
+      forceTLS: realtimeTls,
       enabledTransports: ['ws', 'wss'],
       channelAuthorization: {
         endpoint: `${apiBase}/api/broadcasting/auth`,
@@ -120,7 +127,9 @@ export async function connectRealtime(userId: number, profileType: 'boy' | 'girl
     echo = socket;
     connectedUserId = userId;
     connectedAudience = audience;
-    socket.private(`App.Models.User.${userId}`).listen('.member.page.updated', emitPageUpdate);
+    const userChannel = socket.private(`App.Models.User.${userId}`);
+    userChannel.listen('.member.page.updated', emitPageUpdate);
+    userChannel.listen('.member.session.ended', handleSessionEnded);
     if (audience) socket.private(`App.Members.${profileType}`).listen('.member.page.updated', emitPageUpdate);
     socket.connector.pusher.connection.bind('connected', () => {
       emitConnection(true);

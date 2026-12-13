@@ -79,7 +79,7 @@
 .earnings-inline-form h3{margin:0 0 5px;font-size:14px}.earnings-inline-form>p{margin:0 0 12px;color:#ead6ee;font-size:11px}
 .earnings-inline-form form{display:grid;gap:10px}
 .earnings-inline-form label:not(.earnings-consent){display:grid;gap:5px;color:#f0e2f7;font-size:10px}
-.earnings-inline-form input[type=number],.earnings-inline-form input[type=text],.earnings-inline-form select{width:100%;height:39px;padding:0 10px;border:1px solid #ffffff38;border-radius:10px;background:#1a1028;color:#fff}
+.earnings-inline-form input[type=number],.earnings-inline-form input[type=text],.earnings-inline-form input[type=password],.earnings-inline-form select{width:100%;height:39px;padding:0 10px;border:1px solid #ffffff38;border-radius:10px;background:#1a1028;color:#fff}
 .earnings-inline-form .earnings-consent{display:flex;align-items:flex-start;gap:7px;color:#f1e3f8;font-size:10px;line-height:1.4}
 .earnings-inline-form .earnings-consent input{accent-color:#d934b8}
 .earnings-inline-form form>button{min-height:40px;border:0;border-radius:11px;background:#fff;color:#a12ab4;font-weight:900;cursor:pointer}
@@ -124,3 +124,18 @@
 :where([dir="rtl"]) .earnings-hero-art{right:auto;left:-62px;transform-origin:top left}
 :where([dir="rtl"]) .earnings-stat-card>b{margin:0}
 }
+.earnings-ratings-link{margin-top:12px;display:inline-flex;align-items:center;gap:7px}
+.earnings-pending-balance{margin-top:8px;flex-wrap:wrap;opacity:.92}
+.earnings-pending-note{margin:0 0 10px;color:#e3d4ed;font-size:13px}
+.earnings-recent-list b.failed{color:#ff9aa8}
+.earnings-settlement{grid-column:2 / -1;color:#cdbbe0}
+.earnings-inline-form .earnings-field{display:grid;gap:5px;color:#f0e2f7;font-size:10px}
+.earnings-inline-form .earnings-field.is-invalid input{border-color:#ff4d5e;box-shadow:0 0 0 3px #ff4d5e3d}
+.earnings-inline-form .nc-field-error{margin-top:0;color:#ffe1e6;font-size:12px;font-weight:600}
+.earnings-inline-form .earnings-consent.is-invalid input{outline:2px solid #ff4d5e;outline-offset:2px}
+.earnings-secret-field{position:relative;display:block}
+.earnings-secret-field input{padding-right:44px!important}
+.earnings-secret-toggle{position:absolute;right:2px;top:0;display:grid;place-items:center;width:40px;height:39px;padding:0;border:0;background:transparent;color:#ead6ee;cursor:pointer;border-radius:10px}
+.earnings-secret-toggle:hover{color:#fff}
+.earnings-secret-toggle:focus-visible{outline:2px solid #c084fc;outline-offset:-2px}
+.earnings-period-label{color:#ead6ee;font-size:12px;font-weight:600;white-space:nowrap}

@@ -266,7 +266,7 @@ Automated unit and E2E suites were not run for this UI-only request.
 
 | When (UTC) | Provider | Command / check | Result | Notes |
 |---|---|---|---|---|
-| 2026-11-12T17:23:00Z | Codex | Browser video playback | PASS | `/videos/intro-video.mp4` loaded (468×702, 30 seconds), played inline and loop-ready. Reduced-motion emulation paused playback; restoring no-preference resumed it. |
+| 2026-11-12T17:23:00Z | Codex | Browser video playback | SUPERSEDED | The hero video was removed on 2026-12-11; the hero now uses the static `/images/main-model.webp` image. |
 | 2026-11-12T17:23:00Z | Codex | `pnpm lint` | PASS | ESLint reported no issues. |
 | 2026-11-12T17:23:00Z | Codex | `pnpm exec tsc -b --pretty false` | PASS | No TypeScript errors. |
 | 2026-11-12T17:23:00Z | Codex | `pnpm build` | PASS | Vite production build succeeded; JS 357.46 kB. |

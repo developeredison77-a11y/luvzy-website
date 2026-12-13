@@ -9,6 +9,7 @@ import { useRealtimeRefresh } from '../services/realtime';
 import { ModalPortal } from './dialog';
 import { useDialogAccessibility } from './useDialogAccessibility';
 import './featured-spotlight.css';
+import { reveal } from '../utils/reveal';
 
 function dateInTimezone(value: Date, timezone: string) {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(value);
@@ -184,7 +185,7 @@ export default function FeaturedSpotlightPage() {
   const disabledReason = selectedDates.length < minimumDays ? `Select at least ${minimumDays} ${minimumDays === 1 ? 'day' : 'days'}` : !quote ? "Calculating your price…" : short ? "Not enough coins" : '';
   const weekLabel = `${formatCalendarDate(datesForWeek[0], locale, { day: 'numeric', month: 'short' })} – ${formatCalendarDate(datesForWeek[6], locale, { day: 'numeric', month: 'short', year: 'numeric' })}`;
 
-  const historySection = <section className="spotlight-history"><span className="eyebrow">{"YOUR BOOKINGS"}</span><h2>{"Spotlight history"}</h2>{bookings.length === 0 ? <p>{"You have no Spotlight bookings yet."}</p> : <div className="spotlight-history-list">{bookings.map((booking) => { const state = bookingState(booking); return <article key={booking.reference}><div><strong>{booking.reference}</strong><span>{booking.dates.map((date) => formatCalendarDate(date, locale, { day: 'numeric', month: 'short', year: 'numeric' })).join(', ')}</span></div><div><b className={`spotlight-status ${statusClass(state)}`}>{state}</b><span>{booking.payment_status === 'complimentary' ? "Chosen by LUVZY · Free" : t('spotlight.history_charge', { coins: formatNumber(booking.coins_charged), status: titleCase(booking.payment_status) })}</span></div></article>; })}</div>}</section>;
+  const historySection = <section className="spotlight-history"><span className="eyebrow">{"YOUR BOOKINGS"}</span><h2>{"Spotlight history"}</h2>{bookings.length === 0 ? <p>{"You have no Spotlight bookings yet."}</p> : <div className="spotlight-history-list">{bookings.map((booking) => { const state = bookingState(booking); return <article ref={reveal} key={booking.reference}><div><strong>{booking.reference}</strong><span>{booking.dates.map((date) => formatCalendarDate(date, locale, { day: 'numeric', month: 'short', year: 'numeric' })).join(', ')}</span></div><div><b className={`spotlight-status ${statusClass(state)}`}>{state}</b><span>{booking.payment_status === 'complimentary' ? "Chosen by LUVZY · Free" : t('spotlight.history_charge', { coins: formatNumber(booking.coins_charged), status: titleCase(booking.payment_status) })}</span></div></article>; })}</div>}</section>;
 
   if (isGirl) return <section className="page spotlight-page">
     <header className="spotlight-heading"><span className="spotlight-mark"><Sparkles size={25} /></span><span className="eyebrow">{"LUVZY SPOTLIGHT"}</span><h1>{"Featured Spotlight"}</h1></header>

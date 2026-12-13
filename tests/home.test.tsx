@@ -163,7 +163,7 @@ describe('Home page', () => {
     expect(screen.queryByRole('button', { name: 'View Noid, 25' })).not.toBeInTheDocument();
   });
 
-  it('publishes an uploaded story immediately: the story tile appears without any review copy', async () => {
+  it('shows an already-approved upload in the rail at once, without review copy', async () => {
     stubHome();
     const published = story(51, 7);
     const upload = vi.spyOn(customerApi, 'uploadHomeStory').mockImplementation(async () => {
@@ -177,17 +177,53 @@ describe('Home page', () => {
 
     await user.click(await screen.findByRole('button', { name: /create your story/i }));
     const dialog = await screen.findByRole('dialog', { name: /create a story/i });
-    expect(within(dialog).queryByText(/admin approval|pending review|waiting for review/i)).not.toBeInTheDocument();
-    expect(within(dialog).getByText(/goes live as soon as it uploads/i)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/pending review|waiting for review/i)).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/goes live after our team approves it/i)).toBeInTheDocument();
     expect(within(dialog).getByText(/images up to 10 mb, videos up to 40 mb and 30 seconds/i)).toBeInTheDocument();
     const file = pngFile();
     await user.upload(within(dialog).getByLabelText('Story image or video'), file);
-    await user.click(within(dialog).getByRole('button', { name: 'Publish story' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Submit story' }));
 
     expect(upload).toHaveBeenCalledWith(file, '', expect.any(Function), expect.any(AbortSignal), expect.any(Function));
     expect(await screen.findByRole('button', { name: 'Watch your stories' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: /create a story/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/pending review|waiting for review/i)).not.toBeInTheDocument();
+  });
+
+  it('tells the member a new upload is waiting for review and keeps it out of the rail', async () => {
+    stubHome();
+    const pending = story(52, 7, { status: 'pending', published_at: null, expires_at: null, approved_at: null, caption: 'Fresh upload' });
+    const upload = vi.spyOn(customerApi, 'uploadHomeStory').mockImplementation(async () => {
+      // The server lists the pending story only in the member's own submissions, never in the feed.
+      vi.spyOn(customerApi, 'myHomeStories').mockResolvedValue({ data: [pending] });
+      return { data: pending, moderation_status: 'pending' };
+    });
+    const user = userEvent.setup();
+    renderApp('/home');
+
+    await user.click(await screen.findByRole('button', { name: /create your story/i }));
+    const dialog = await screen.findByRole('dialog', { name: /create a story/i });
+    await user.upload(within(dialog).getByLabelText('Story image or video'), pngFile());
+    await user.click(within(dialog).getByRole('button', { name: 'Submit story' }));
+
+    await waitFor(() => expect(upload).toHaveBeenCalled());
+    expect(await screen.findByText('Submitted for review')).toBeInTheDocument();
+    expect(screen.getByText('It goes live once approved.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: /create a story/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Watch your stories' })).not.toBeInTheDocument();
+    const submissions = await screen.findByLabelText('Your story submissions');
+    expect(within(submissions).getByText('Pending review')).toBeInTheDocument();
+  });
+
+  it('shows the admin reason under a rejected own story, as plain text', async () => {
+    const rejected = story(73, 7, { status: 'rejected', caption: 'Nope', rejection_reason: '<b>Face not visible</b>' });
+    stubHome({ feed: [], mine: [rejected] });
+    renderApp('/home');
+
+    const submissions = await screen.findByLabelText('Your story submissions');
+    expect(within(submissions).getByText('Rejected')).toBeInTheDocument();
+    expect(within(submissions).getByText('Reason: <b>Face not visible</b>')).toBeInTheDocument();
+    expect(submissions.querySelector('b')).toBeNull();
   });
 
   it('ends a failed upload with a clear message and a usable dialog, including a 413 with the maximum size', async () => {
@@ -199,11 +235,11 @@ describe('Home page', () => {
     await user.click(await screen.findByRole('button', { name: /create your story/i }));
     const dialog = await screen.findByRole('dialog', { name: /create a story/i });
     await user.upload(within(dialog).getByLabelText('Story image or video'), pngFile());
-    await user.click(within(dialog).getByRole('button', { name: 'Publish story' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Submit story' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('This file is too large to upload. Maximum size is 10 MB.');
     // Not stuck: the buttons are enabled again and the dialog can be closed.
-    expect(within(dialog).getByRole('button', { name: 'Publish story' })).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: 'Submit story' })).toBeEnabled();
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog', { name: /create a story/i })).not.toBeInTheDocument();
   });
@@ -220,14 +256,14 @@ describe('Home page', () => {
 
     await user.upload(input, pngFile('huge.png', 11 * MB));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('This image is too large. Maximum size is 10 MB.');
-    expect(within(dialog).getByRole('button', { name: 'Publish story' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Submit story' })).toBeDisabled();
 
     await user.upload(input, new File(['%PDF'], 'notes.pdf', { type: 'application/pdf' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/choose a jpg, png or webp image, or an mp4 or webm video/i);
 
     await user.upload(input, pngFile('small.png', MB));
     await waitFor(() => expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument());
-    expect(within(dialog).getByRole('button', { name: 'Publish story' })).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: 'Submit story' })).toBeEnabled();
     expect(upload).not.toHaveBeenCalled();
   });
 
@@ -400,7 +436,7 @@ describe('Home page: stories hardening', () => {
     await user.click(await screen.findByRole('button', { name: /create your story/i }));
     let dialog = await screen.findByRole('dialog', { name: /create a story/i });
     await user.upload(within(dialog).getByLabelText('Story image or video'), pngFile());
-    await user.click(within(dialog).getByRole('button', { name: 'Publish story' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Submit story' }));
     expect(await within(dialog).findByRole('progressbar', { name: 'Upload progress' })).toHaveAttribute('aria-valuenow', '40');
 
     // Cancel stays usable while uploading, and aborts the request.
@@ -415,7 +451,7 @@ describe('Home page: stories hardening', () => {
     dialog = await screen.findByRole('dialog', { name: /create a story/i });
     expect(within(dialog).queryByRole('progressbar')).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Publish story' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Submit story' })).toBeDisabled();
   });
 
   it('aborts an in-progress upload with Escape and with the close button', async () => {
@@ -431,7 +467,7 @@ describe('Home page: stories hardening', () => {
       await user.click(await screen.findByRole('button', { name: /create your story/i }));
       const dialog = await screen.findByRole('dialog', { name: /create a story/i });
       await user.upload(within(dialog).getByLabelText('Story image or video'), pngFile());
-      await user.click(within(dialog).getByRole('button', { name: 'Publish story' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Submit story' }));
       await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Uploading…' })).toBeDisabled());
       if (close === 'escape') await user.keyboard('{Escape}');
       else await user.click(within(dialog).getByRole('button', { name: 'Close' }));
@@ -459,7 +495,7 @@ describe('Home page: stories hardening', () => {
     await user.click(await screen.findByRole('button', { name: /create your story/i }));
     const dialog = await screen.findByRole('dialog', { name: /create a story/i });
     await user.upload(within(dialog).getByLabelText('Story image or video'), pngFile());
-    await user.click(within(dialog).getByRole('button', { name: 'Publish story' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Submit story' }));
     // Still uploading: Cancel works and nothing explains a lock.
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Uploading…' })).toBeDisabled());
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeEnabled();
@@ -505,7 +541,7 @@ describe('Home page: stories hardening', () => {
     const dialog = await screen.findByRole('dialog', { name: /create a story/i });
     await user.upload(within(dialog).getByLabelText('Story image or video'), pngFile());
     await waitFor(() => expect(mine).toHaveBeenCalledTimes(1));
-    await user.click(within(dialog).getByRole('button', { name: 'Publish story' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Submit story' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/took too long/i);
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeEnabled();
@@ -527,7 +563,7 @@ describe('Home page: stories hardening', () => {
     await user.click(await screen.findByRole('button', { name: /create your story/i }));
     const dialog = await screen.findByRole('dialog', { name: /create a story/i });
     await user.upload(within(dialog).getByLabelText('Story image or video'), pngFile());
-    await user.click(within(dialog).getByRole('button', { name: 'Publish story' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Submit story' }));
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Uploading…' })).toBeDisabled());
     const before = mine.mock.calls.length;
 
@@ -552,7 +588,7 @@ describe('Home page: stories hardening', () => {
     await user.click(await screen.findByRole('button', { name: /create your story/i }));
     const dialog = await screen.findByRole('dialog', { name: /create a story/i });
     await user.upload(within(dialog).getByLabelText('Story image or video'), pngFile());
-    await user.click(within(dialog).getByRole('button', { name: 'Publish story' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Submit story' }));
     const alert = await within(dialog).findByRole('alert');
     expect(alert).toHaveTextContent('Daily submission limit reached.');
     expect(alert).toHaveClass('form-error');
@@ -569,7 +605,7 @@ describe('Home page: stories hardening', () => {
     renderApp('/home');
 
     // The first (All) load is still pending when the member switches to Following.
-    await user.click(await screen.findByRole('button', { name: 'Following' }));
+    await user.click(await screen.findByRole('button', { name: 'Favourites' }));
     expect(await screen.findByRole('button', { name: "Watch Other's stories" })).toBeInTheDocument();
     slowAll.resolve({ data: [story(82, 11, { author: author(11, 'Late All') })], next_cursor: null });
     await new Promise((resolve) => setTimeout(resolve, 30));
@@ -904,6 +940,20 @@ describe('Home featured spotlight', () => {
     expect(send).toHaveAttribute('aria-pressed', 'false');
     await user.click(send);
     expect(interaction).toHaveBeenCalledWith(31, 'interest', true);
+    expect(await within(card).findByRole('button', { name: 'Interested in Rahul. Tap to withdraw interest' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('updates the featured interest live when it changes on a listing or the profile page', async () => {
+    signInAs('girl');
+    stubHome();
+    vi.mocked(customerApi.spotlightCurrent).mockResolvedValue({ data: featured('boy', 'Rahul') });
+    const profile = vi.spyOn(customerApi, 'homeProfile').mockResolvedValue({ data: featured('boy', 'Rahul'), liked: false, interest_sent: false } as unknown as Awaited<ReturnType<typeof customerApi.homeProfile>>);
+    renderApp('/home');
+    const card = (await screen.findByRole('heading', { name: /Rahul/ })).closest('section')!;
+    expect(await within(card).findByRole('button', { name: 'Send interest to Rahul' })).toHaveAttribute('aria-pressed', 'false');
+
+    profile.mockResolvedValue({ data: featured('boy', 'Rahul'), liked: false, interest_sent: true } as unknown as Awaited<ReturnType<typeof customerApi.homeProfile>>);
+    act(() => { window.dispatchEvent(new CustomEvent('luvzy:realtime', { detail: { resources: ['profiles', 'likes'] } })); });
     expect(await within(card).findByRole('button', { name: 'Interested in Rahul. Tap to withdraw interest' })).toHaveAttribute('aria-pressed', 'true');
   });
 

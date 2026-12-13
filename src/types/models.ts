@@ -1,4 +1,6 @@
 export type Role = 'boy' | 'girl';
+/** Why a member is locked out of the member pages: `deactivated` (closed or suspended) or `unverified` (the LUVZY team removed the verification). */
+export type AccountLock = 'deactivated' | 'unverified';
 export type ContactAction = 'video' | 'audio' | 'chat';
 
 export interface Person {
@@ -45,6 +47,8 @@ export interface Profile {
   photo?: string;
   /** A girl whose profile the LUVZY team has not verified yet: she only sees the waiting page (/verification-pending). */
   verificationPending?: boolean;
+  /** Set while the account is locked: the member only sees the Deactivated or Unverified page and can contact support. */
+  accountLock?: AccountLock | null;
   /** Host Terms acceptance (girls only; null/absent for everyone else). `required` also sends her to /verification-pending. */
   hostTerms?: HostTermsState | null;
 }

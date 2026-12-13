@@ -1,7 +1,7 @@
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDemoStore } from '../src/stores/demoStore';
-import { customerApi } from '../src/services/customerApi';
+import { ApiRequestError, customerApi } from '../src/services/customerApi';
 import { renderApp, resetAppState } from './helpers';
 
 const hostApis = ['hostEarningsOverview', 'hostEarningsStatistics', 'hostEarningsChart', 'hostWithdrawalEligibility', 'hostWithdrawals', 'hostPayoutAccount'] as const;
@@ -48,5 +48,48 @@ describe('Earnings page and the host-only earnings endpoints', () => {
     await waitFor(() => expect(customerApi.hostEarningsOverview).toHaveBeenCalledTimes(1));
     for (const name of hostApis) await waitFor(() => expect(customerApi[name]).toHaveBeenCalled());
     expect(await screen.findByText('₹1,250.75')).toBeInTheDocument();
+  });
+
+  it('lets the host show and hide the account number while adding a payout account', async () => {
+    signIn('girl');
+    spyHostApis();
+    renderApp('/earnings');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Payout Account' }));
+    const input = await screen.findByLabelText('Account number');
+    expect(input).toHaveAttribute('type', 'password');
+    fireEvent.click(screen.getByRole('button', { name: 'Show account number' }));
+    expect(input).toHaveAttribute('type', 'text');
+    expect(screen.getByRole('button', { name: 'Hide account number' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide account number' }));
+    expect(input).toHaveAttribute('type', 'password');
+  });
+
+  it('shows the server payout errors under each field, without browser popups, and clears one when edited', async () => {
+    signIn('girl');
+    spyHostApis();
+    const save = vi.spyOn(customerApi, 'saveHostPayoutAccount').mockRejectedValue(new ApiRequestError('Invalid.', {
+      account_number: ['Enter a valid account number (9 to 18 digits).'],
+      ifsc_code: ['Enter a valid 11-character IFSC code, like ABCD0123456.'],
+    }, 422));
+    renderApp('/earnings');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Payout Account' }));
+    const form = (await screen.findByRole('button', { name: 'Save Payout Account' })).closest('form')!;
+    expect(form).toHaveAttribute('novalidate');
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Enter a valid account number (9 to 18 digits).')).toBeInTheDocument();
+    const number = screen.getByLabelText('Account number');
+    const ifsc = screen.getByLabelText('IFSC code');
+    expect(number).toHaveAttribute('aria-invalid', 'true');
+    expect(ifsc).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByText('The request could not be completed.')).not.toBeInTheDocument();
+
+    fireEvent.input(number, { target: { value: '123456789' } });
+    expect(screen.queryByText('Enter a valid account number (9 to 18 digits).')).not.toBeInTheDocument();
+    expect(number).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByText('Enter a valid 11-character IFSC code, like ABCD0123456.')).toBeInTheDocument();
   });
 });

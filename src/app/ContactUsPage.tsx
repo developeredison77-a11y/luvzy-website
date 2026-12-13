@@ -12,6 +12,7 @@ import { useDemoStore } from '../stores/demoStore';
 import { ModalPortal } from './dialog';
 import { useDialogAccessibility } from './useDialogAccessibility';
 import './contact-us.css';
+import { reveal } from '../utils/reveal';
 
 export const SUBJECT_MIN = 3;
 export const SUBJECT_MAX = 120;
@@ -37,7 +38,7 @@ type RequestFilter = 'all' | 'open' | 'resolved';
  * Router state another page passes when it sends a member here, e.g. Host Plans when her plan-change wait is running.
  * Only these known values fill the form; opening /contact-us directly shows empty fields.
  */
-export type ContactPrefill = { topic: 'host-plan'; currentPlan?: string | null; requestedPlan?: string | null; nextChangeAt?: string | null };
+export type ContactPrefill = { topic: 'host-plan'; currentPlan?: string | null; requestedPlan?: string | null; nextChangeAt?: string | null } | { topic: 'account-deactivated' } | { topic: 'account-unverified' };
 
 const longDate = (value: string) => formatDate(value, 'dateTime');
 // Same language rules as formatDate (language first, Latin digits, en-IN as the English and the fallback); formatDate has no style without the year.
@@ -54,6 +55,9 @@ function shortTime(value: string | null) {
 
 function prefillFrom(state: unknown): { topic: SupportTopic; subject: string; message: string } {
   const prefill = state && typeof state === 'object' && 'contact' in state ? (state as { contact?: ContactPrefill }).contact : undefined;
+  // A locked member (Deactivated / Unverified page) arrives with the subject filled in; she writes the message herself.
+  if (prefill?.topic === 'account-deactivated') return { topic: 'account', subject: "Please reactivate my account", message: '' };
+  if (prefill?.topic === 'account-unverified') return { topic: 'account', subject: "Question about my account verification", message: '' };
   if (prefill?.topic !== 'host-plan') return { topic: DEFAULT_TOPIC, subject: '', message: '' };
   const name = (value: unknown) => typeof value === 'string' ? value.slice(0, 60) : '';
   const current = name(prefill.currentPlan);
@@ -385,7 +389,7 @@ export default function ContactUsPage() {
           {shown.length > 0 && <ul className="nc-contact-request-list">{shown.map((item) => {
             const [label, tone] = statusLabel(item);
             const topicName = topicLabel(item.topic);
-            return <li key={item.reference}><button type="button" className={item.unread_count > 0 ? 'has-unread' : ''} onClick={() => openRequest(item.reference)} aria-label={item.unread_count ? t('help.contact.item_aria_unread', { subject: item.subject, status: label, count: item.unread_count }) : t('help.contact.item_aria', { subject: item.subject, status: label })}>
+            return <li ref={reveal} key={item.reference}><button type="button" className={item.unread_count > 0 ? 'has-unread' : ''} onClick={() => openRequest(item.reference)} aria-label={item.unread_count ? t('help.contact.item_aria_unread', { subject: item.subject, status: label, count: item.unread_count }) : t('help.contact.item_aria', { subject: item.subject, status: label })}>
               <span className="nc-contact-request-icon" aria-hidden="true"><Headphones size={22} /></span>
               <span className="nc-contact-request-body">
                 <span className="nc-contact-request-top"><strong>{item.subject}</strong><span className={`nc-contact-status ${tone}`}>{label}</span></span>

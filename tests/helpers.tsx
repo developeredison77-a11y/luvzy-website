@@ -2,9 +2,10 @@ import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { vi } from 'vitest';
 import App from '../src/app/App';
-import { customerApi, type CallPayload, type ReceivedLikeProfile, type ChatConversation, type CoinPackage, type WalletSummary } from '../src/services/customerApi';
+import { customerApi, setAccountClosing, takeHeldSessionEnd, type CallPayload, type ReceivedLikeProfile, type ChatConversation, type CoinPackage, type WalletSummary } from '../src/services/customerApi';
 import { resetCallSession } from '../src/services/callSession';
 import { useDemoStore } from '../src/stores/demoStore';
+import { useRegistrationStore } from '../src/stores/registrationStore';
 import { useWalletStore } from '../src/stores/walletStore';
 
 export function renderApp(path: string) {
@@ -60,5 +61,8 @@ export function resetAppState() {
   localStorage.clear();
   useDemoStore.getState().reset();
   useWalletStore.getState().reset();
+  useRegistrationStore.getState().clear();
   resetCallSession();
+  setAccountClosing(false);
+  takeHeldSessionEnd();
 }

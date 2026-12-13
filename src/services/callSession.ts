@@ -92,16 +92,25 @@ export function formatDuration(totalSeconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-function conclusionToast(call: CallPayload): ActionToast | null {
+export function conclusionToast(call: CallPayload): ActionToast | null {
   const name = call.peer.name;
   const mine = call.direction === 'outgoing';
+  // An admin ended the call (ringing or ongoing): neutral wording, never "Call failed".
+  if (call.end_reason === 'admin_ended' && (call.status === 'ended' || call.status === 'failed')) {
+    return { type: 'warning', title: "Call ended", message: englishText('calls.page.end_admin_ended') };
+  }
   switch (call.status) {
     case 'rejected': return { type: 'warning', title: "Call declined", message: englishText('calls.session.declined_message', { name }) };
     case 'missed': return mine
       ? { type: 'warning', title: "No answer", message: englishText('calls.session.no_answer_message', { name }) }
       : { type: 'warning', title: "Missed call", message: englishText('calls.session.missed_message', { name }) };
     case 'cancelled': return { type: 'warning', title: "Call cancelled", message: mine ? "The call was cancelled." : englishText('calls.session.cancelled_theirs', { name }) };
-    case 'failed': return { type: 'warning', title: "Call failed", message: "The call could not be completed." };
+    case 'failed':
+      // The host went offline or became unavailable while it rang: the server fails the call as `ineligible`.
+      if (call.end_reason === 'ineligible') return mine
+        ? { type: 'warning', title: "Call could not connect", message: `${name} is offline right now, so the call could not connect. Try again later.` }
+        : { type: 'warning', title: "Call failed", message: "The call could not be completed." };
+      return { type: 'warning', title: "Call failed", message: "The call could not be completed." };
     case 'ended':
       if (call.end_reason === 'insufficient_balance') {
         return { type: 'warning', title: "Call ended", message: mine ? "Your coins ran out, so the call ended." : englishText('calls.session.coins_out_theirs', { name }) };

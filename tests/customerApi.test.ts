@@ -88,6 +88,21 @@ describe('customerApi 403 verification_pending', () => {
     expect(toasts).toEqual([]);
   });
 
+  it.each(['host_terms_required', 'account_deactivated', 'account_unverified'])('403 %s also dispatches the event, shows no toast and rejects', async (code) => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse({ message: 'Blocked.', code, toast: { type: 'warning', title: 'Blocked', message: 'Nope' } }, 403))));
+    await expect(customerApi.favorites()).rejects.toMatchObject({ status: 403, message: 'Blocked.' });
+    expect(pendingEvents).toBe(1);
+    expect(toasts).toEqual([]);
+  });
+
+  it('account_deactivated and account_unverified on a non-403 status do not fire the event', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse({ message: 'Oops.', code: 'account_deactivated' }, 401))));
+    await expect(customerApi.favorites()).rejects.toMatchObject({ status: 401 });
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse({ message: 'Oops.', code: 'account_unverified' }, 422))));
+    await expect(customerApi.favorites()).rejects.toMatchObject({ status: 422 });
+    expect(pendingEvents).toBe(0);
+  });
+
   it('a plain 403 without the code still shows its toast and does not fire the event', async () => {
     const toast = { type: 'warning', title: 'Not allowed', message: 'You cannot do that.' };
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse({ message: 'Forbidden.', toast }, 403))));
@@ -106,22 +121,6 @@ describe('customerApi 403 verification_pending', () => {
 describe('customerApi city', () => {
   const csrfOr = (body: () => Response) => (url: RequestInfo | URL) => Promise.resolve(String(url).includes('csrf-cookie') ? new Response(null, { status: 204 }) : body());
   afterEach(() => { vi.unstubAllGlobals(); });
-
-  it('resolveCity posts the position and returns the city, or null', async () => {
-    const fetchMock = vi.fn(csrfOr(() => jsonResponse({ data: { city: 'Chennai' } })));
-    vi.stubGlobal('fetch', fetchMock);
-    await expect(customerApi.resolveCity(13.0827, 80.2707)).resolves.toEqual({ city: 'Chennai' });
-    const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/api/v1/website/location/city'))!;
-    expect((call[1] as RequestInit).method).toBe('POST');
-    expect(JSON.parse(String((call[1] as RequestInit).body))).toEqual({ latitude: 13.0827, longitude: 80.2707 });
-    fetchMock.mockImplementation(csrfOr(() => jsonResponse({ data: { city: null } })));
-    await expect(customerApi.resolveCity(51.5, -0.12)).resolves.toEqual({ city: null });
-  });
-
-  it('resolveCity rejects on a 429 so the caller keeps the current city', async () => {
-    vi.stubGlobal('fetch', vi.fn(csrfOr(() => jsonResponse({ message: 'Too many' }, 429))));
-    await expect(customerApi.resolveCity(1, 1)).rejects.toThrow();
-  });
 
   it('register sends the city in the request body', async () => {
     const fetchMock = vi.fn(csrfOr(() => jsonResponse({ user: { id: 1 } })));

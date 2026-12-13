@@ -1,3 +1,9 @@
+# 2026-12-13 — No location at sign-up; the city starts as Kochi (supersedes the 2026-12-07 city suggestion)
+
+- **Decision (owner):** registration never reads the device or browser location. The website and the app show an editable City field that starts as "Kochi"; the member can change it. A blank or missing city is still saved as `UserProfile::DEFAULT_CITY` ("Kochi").
+- **Removed:** `POST /api/v1/website/location/city` and `POST /api/mobile/v1/location/city` (`LocationController`, `ResolveCityRequest`, `NearestCityResolver`, `config/location.php`, throttle `location-resolve`), the website `geolocation.ts` and `customerApi.resolveCity`, the app `ApproximateLocationChannel`, `SuggestCity` and its fakes, and Android `ACCESS_COARSE_LOCATION`.
+- **Privacy:** the privacy policy now says LUVZY does not access or collect device location. Play Console Data safety: remove "Approximate location".
+
 # 2026-11-20 — Hide Earnings UI from boy accounts
 
 - Omit the Earnings link from desktop navigation, the all-sections menu, and mobile bottom navigation for boy profiles.
@@ -211,7 +217,7 @@
 
 ### 2026-11-12 — Landing hero video
 - **Area:** public landing UI
-- **Decision:** Serve `intro-video.mp4` from this site's `public/videos` directory; play muted, inline, and looped, and pause when reduced motion is requested.
+- **Decision:** Superseded 2026-12-11: the intro video was removed. The hero uses the static `public/images/main-model.webp` image (cover-fit, object-position center 30%); no video playback or reduced-motion video logic remains.
 - **Rationale:** The user's screenshot identifies the hero media section; a local public asset keeps playback self-contained and supports browser autoplay rules.
 - **Approved by:** user request
 - **Recorded by:** Codex

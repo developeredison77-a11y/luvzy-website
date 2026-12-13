@@ -124,7 +124,7 @@ describe('Member profile page (/u/{handle})', () => {
     // Every chip has an icon, including interests without a dedicated one.
     expect(within(interests).getAllByRole('listitem').map((chip) => [chip.textContent, Boolean(chip.querySelector('svg'))])).toEqual([['Art', true], ['Food', true], ['Photography', true], ['Knitting', true]]);
 
-    expect(screen.getByRole('button', { name: 'Send interest to Aadhya Nair' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Like Aadhya Nair' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('link', { name: 'Message' })).toHaveAttribute('href', '/chats/aadhya-nair-xgr9d39u');
     expect(screen.getByRole('button', { name: 'video call with Aadhya Nair, 40 coins per minute' })).toHaveTextContent('Video call');
     expect(screen.getByRole('button', { name: 'audio call with Aadhya Nair, 25 coins per minute' })).toHaveTextContent('Audio call');
@@ -137,6 +137,27 @@ describe('Member profile page (/u/{handle})', () => {
     expect(screen.queryByText('1 / 1')).not.toBeInTheDocument();
   });
 
+  it('shows Liked with a filled heart, or Undo interest, when already done', async () => {
+    signInWithStubs({ role: 'boy' });
+    vi.spyOn(customerApi, 'homeProfile').mockResolvedValue({ data: { ...aadhya, ...contact }, liked: true, interest_sent: false });
+    renderApp('/u/aadhya-nair-xgr9d39u');
+    const liked = await screen.findByRole('button', { name: 'Unlike Aadhya Nair' });
+    expect(liked).toHaveTextContent(/^Liked$/);
+    expect(liked.querySelector('svg')).toHaveAttribute('fill', 'currentColor');
+    cleanup();
+    vi.restoreAllMocks();
+
+    resetAppState();
+    vi.spyOn(customerApi, 'home').mockResolvedValue(snapshot);
+    signInWithStubs({ role: 'girl' });
+    const arjun = { ...aadhya, id: 3, handle: 'arjun-k-abc12345', name: 'Arjun K', role: 'boy' as const };
+    vi.spyOn(customerApi, 'homeProfile').mockResolvedValue({ data: { ...arjun, ...contact, available_actions: ['chat'] }, liked: false, interest_sent: true });
+    renderApp('/u/arjun-k-abc12345');
+    const undo = await screen.findByRole('button', { name: 'Interested in Arjun K. Tap to withdraw interest' });
+    expect(undo).toHaveTextContent(/^Undo interest$/);
+    expect(undo).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('labels a single call type just "Call"', async () => {
     signInWithStubs({ role: 'boy' });
     vi.spyOn(customerApi, 'homeProfile').mockResolvedValue({ data: { ...aadhya, ...contact, available_actions: ['video'] }, liked: true, interest_sent: false });
@@ -145,7 +166,7 @@ describe('Member profile page (/u/{handle})', () => {
     expect(await screen.findByRole('button', { name: 'video call with Aadhya Nair, 40 coins per minute' })).toHaveTextContent(/^Call$/);
     expect(screen.queryByRole('link', { name: 'Message' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /audio call/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Interested in Aadhya Nair. Tap to withdraw interest' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Unlike Aadhya Nair' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('lets a girl message a boy but never call him, and shows when he is offline', async () => {
@@ -168,7 +189,7 @@ describe('Member profile page (/u/{handle})', () => {
     vi.spyOn(customerApi, 'homeProfile').mockResolvedValue({ data: aadhya, liked: false, interest_sent: false });
     renderApp('/u/aadhya-nair-xgr9d39u');
 
-    expect(await screen.findByRole('button', { name: 'Send interest to Aadhya Nair' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Like Aadhya Nair' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Message' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /call with/ })).not.toBeInTheDocument();
   });

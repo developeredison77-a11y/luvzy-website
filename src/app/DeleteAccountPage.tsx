@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { TextWithLinks } from '../text';
-import { ApiRequestError, customerApi } from '../services/customerApi';
+import { ApiRequestError, SESSION_ENDED_EVENT, customerApi, setAccountClosing, takeHeldSessionEnd } from '../services/customerApi';
 import { useDemoStore } from '../stores/demoStore';
 import { useWalletStore } from '../stores/walletStore';
 import './delete-account.css';
@@ -42,17 +42,29 @@ export default function DeleteAccountPage() {
       return;
     }
     setClosing(true);
+    setAccountClosing(true);
     try {
       await customerApi.deleteAccount(confirmation, reason);
-      // The server has already ended this session; drop the local one too and keep this page on a confirmation.
+      // The server has already ended this session; drop the local one too and keep this page on a confirmation. Its own
+      // pushed session end (held meanwhile) is dropped.
+      takeHeldSessionEnd();
       useDemoStore.getState().signOut();
       useWalletStore.getState().reset();
       setClosed(true);
     } catch (cause) {
-      if (cause instanceof ApiRequestError && cause.status === 401) return;
+      setAccountClosing(false);
+      // A 401, or a session end pushed while the request ran (for example an admin suspension), means the session is
+      // gone: let the app drop it, as it would have without the closing guard.
+      const held = takeHeldSessionEnd();
+      if (held || (cause instanceof ApiRequestError && cause.status === 401)) {
+        window.dispatchEvent(new CustomEvent(SESSION_ENDED_EVENT, { detail: { message: '', code: '' } }));
+        return;
+      }
       const reasons = cause instanceof ApiRequestError ? Object.values(cause.fieldErrors).flat() : [];
       setCloseFeedback(reasons[0] ?? (cause instanceof Error && cause.message ? cause.message : "Your account could not be closed. Try again."));
     } finally {
+      // After a success the store is signed out, so a late push is a no-op; after a failure it must sign out again.
+      setAccountClosing(false);
       setClosing(false);
     }
   }

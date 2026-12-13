@@ -124,7 +124,7 @@ describe('verification pending (girl waiting for the admin)', () => {
   });
 
   describe('going live', () => {
-    it('Check now re-reads the account and opens Home with a toast once she is verified', async () => {
+    it('Check now re-reads the account and opens Home once she is verified, without a toast', async () => {
       const { me } = signInGirl(true);
       const user = userEvent.setup();
       renderAt('/verification-pending');
@@ -138,11 +138,12 @@ describe('verification pending (girl waiting for the admin)', () => {
       await waitFor(() => expect(screen.getByRole('button', { name: 'Check now' })).toBeEnabled());
       await user.click(screen.getByRole('button', { name: 'Check now' }));
       await waitFor(() => expect(address()).toBe('/home'));
-      expect(await screen.findByText('You’re verified!')).toBeInTheDocument();
+      // An admin verified her: admin changes never toast the member.
+      expect(screen.queryByText('You’re verified!')).not.toBeInTheDocument();
       expect(useDemoStore.getState().profile.verificationPending).toBe(false);
     });
 
-    it('a realtime account event opens Home and shows the toast; other resources do not re-check', async () => {
+    it('a realtime account event opens Home without a toast; other resources do not re-check', async () => {
       const { me } = signInGirl(true);
       renderAt('/verification-pending');
       await screen.findByRole('heading', { name: 'Your profile is being verified' });
@@ -153,7 +154,7 @@ describe('verification pending (girl waiting for the admin)', () => {
       me.mockResolvedValue({ user: customer('verified') });
       act(() => { window.dispatchEvent(new CustomEvent('luvzy:realtime', { detail: { resources: ['account'] } })); });
       await waitFor(() => expect(address()).toBe('/home'));
-      expect(await screen.findByText('You’re verified!')).toBeInTheDocument();
+      expect(screen.queryByText('You’re verified!')).not.toBeInTheDocument();
     });
 
     it('a signal that arrives during a running check is not lost: the check runs once more afterwards', async () => {
@@ -215,7 +216,9 @@ describe('verification pending (girl waiting for the admin)', () => {
         expect(await screen.findByRole('heading', { name: 'Your profile is being verified' })).toBeInTheDocument();
         expect(toasts).not.toContain('Blocked');
         expect(screen.queryByText('Nope')).not.toBeInTheDocument();
-        expect(await screen.findByText('Verification needed')).toBeInTheDocument();
+        // The admin removed her verification: the waiting page explains it, with no toast.
+        expect(toasts).toHaveLength(0);
+        expect(screen.queryByText('Verification needed')).not.toBeInTheDocument();
       } finally {
         window.removeEventListener('luvzy:toast', onToast);
       }

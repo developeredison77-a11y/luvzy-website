@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearLegalDocumentCache } from '../src/app/useLegalDocument';
 import { useDemoStore } from '../src/stores/demoStore';
-import { ACCOUNT_INACTIVE_MESSAGE, ApiRequestError, customerApi, type BlockedProfile, type Customer, type HomeProfile, type HomeSnapshot } from '../src/services/customerApi';
+import { ACCOUNT_INACTIVE_MESSAGE, ApiRequestError, SESSION_ENDED_EVENT, isAccountClosing, customerApi, type BlockedProfile, type Customer, type HomeProfile, type HomeSnapshot } from '../src/services/customerApi';
 import { renderApp, resetAppState, signInWithStubs } from './helpers';
 import { legalBody, miniFaq, stubLegalApi } from './legalDocs';
 
@@ -549,6 +549,74 @@ describe('member profile, safety and account closure', () => {
       expect(screen.getByRole('button', { name: /delete my account/i })).toBeEnabled();
     });
 
+    async function submitDeletion(user: ReturnType<typeof userEvent.setup>) {
+      await user.type(await screen.findByLabelText(/type delete to confirm/i), 'DELETE');
+      await user.click(screen.getByRole('checkbox', { name: /i understand my account will be closed/i }));
+      await user.click(screen.getByRole('button', { name: /delete my account/i }));
+    }
+
+    it('ignores its own session-ended push while the deletion is in flight and keeps the confirmation', async () => {
+      signInWithStubs();
+      let finish: (value: { message: string; data: { closed_at: string } }) => void = () => {};
+      vi.spyOn(customerApi, 'deleteAccount').mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+      const user = userEvent.setup();
+      renderApp('/delete-account');
+      await submitDeletion(user);
+      await waitFor(() => expect(isAccountClosing()).toBe(true));
+
+      window.dispatchEvent(new CustomEvent(SESSION_ENDED_EVENT, { detail: { message: '', code: 'account_inactive' } }));
+      expect(useDemoStore.getState().signedIn).toBe(true);
+
+      finish({ message: 'Your account has been closed.', data: { closed_at: '2026-11-19T06:30:00.000000Z' } });
+      expect(await screen.findByRole('heading', { name: 'Your account has been closed' })).toBeInTheDocument();
+      expect(useDemoStore.getState().signedIn).toBe(false);
+      expect(isAccountClosing()).toBe(false);
+    });
+
+    it('signs out on a session-ended event once a failed deletion has cleared the closing flag', async () => {
+      signInWithStubs();
+      vi.spyOn(customerApi, 'deleteAccount').mockRejectedValue(new ApiRequestError('The given data was invalid.', { account: ['You cannot close your account while a withdrawal is in progress.'] }, 422));
+      const user = userEvent.setup();
+      renderApp('/delete-account');
+      await submitDeletion(user);
+      expect(await screen.findByText('You cannot close your account while a withdrawal is in progress.')).toBeInTheDocument();
+      expect(isAccountClosing()).toBe(false);
+
+      window.dispatchEvent(new CustomEvent(SESSION_ENDED_EVENT, { detail: { message: '', code: 'account_inactive' } }));
+      await waitFor(() => expect(useDemoStore.getState().signedIn).toBe(false));
+    });
+
+    it('a session end pushed during a deletion that then fails still signs out (no toast)', async () => {
+      signInWithStubs();
+      let fail: (reason: unknown) => void = () => {};
+      vi.spyOn(customerApi, 'deleteAccount').mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+      const user = userEvent.setup();
+      renderApp('/delete-account');
+      await submitDeletion(user);
+      await waitFor(() => expect(isAccountClosing()).toBe(true));
+
+      // An admin suspended the account while the deletion ran: the push is held, not lost.
+      window.dispatchEvent(new CustomEvent(SESSION_ENDED_EVENT, { detail: { message: '', code: 'account_inactive' } }));
+      expect(useDemoStore.getState().signedIn).toBe(true);
+      fail(new ApiRequestError('The given data was invalid.', { account: ['You cannot close your account while a withdrawal is in progress.'] }, 422));
+
+      await waitFor(() => expect(useDemoStore.getState().signedIn).toBe(false));
+      expect(screen.queryByText(/session has ended|account is not active/i)).not.toBeInTheDocument();
+    });
+
+    it('a deletion answered with 401 signs out and leaves the page (no toast)', async () => {
+      signInWithStubs();
+      vi.spyOn(customerApi, 'deleteAccount').mockRejectedValue(new ApiRequestError('Unauthenticated.', {}, 401));
+      const user = userEvent.setup();
+      renderApp('/delete-account');
+      await submitDeletion(user);
+
+      await waitFor(() => expect(useDemoStore.getState().signedIn).toBe(false));
+      expect(isAccountClosing()).toBe(false);
+      expect(screen.queryByRole('heading', { name: 'Your account has been closed' })).not.toBeInTheDocument();
+      expect(screen.queryByText(/session has ended|account is not active/i)).not.toBeInTheDocument();
+    });
+
     it('is reachable from the profile page instead of the old local-demo reset', async () => {
       signInWithStubs();
       stubProfilePages();
@@ -563,27 +631,28 @@ describe('member profile, safety and account closure', () => {
   describe('inactive or expired session', () => {
     const stubUnauthorized = (message: string) => vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 401, json: async () => ({ message }) }) as Response));
 
-    it('signs the member out locally and shows the server message once instead of looping', async () => {
+    it('signs the member out locally without a toast and does not loop', async () => {
       useDemoStore.getState().signIn({ name: 'Closed Member' });
       stubUnauthorized(ACCOUNT_INACTIVE_MESSAGE);
       renderApp('/safety');
 
-      expect(await screen.findByText(ACCOUNT_INACTIVE_MESSAGE)).toBeInTheDocument();
       await waitFor(() => expect(useDemoStore.getState().signedIn).toBe(false));
       expect(useDemoStore.getState().authStatus).toBe('anonymous');
       expect(await screen.findByRole('heading', { name: /sign in to luvzy/i })).toBeInTheDocument();
+      // An admin suspended or closed the account: admin changes never toast the member.
+      expect(screen.queryByText(ACCOUNT_INACTIVE_MESSAGE)).not.toBeInTheDocument();
       await new Promise((resolve) => setTimeout(resolve, 150));
       const calls = vi.mocked(fetch).mock.calls.length;
       await new Promise((resolve) => setTimeout(resolve, 150));
       expect(vi.mocked(fetch).mock.calls.length).toBe(calls);
     });
 
-    it('uses a generic message for an ordinary expired session', async () => {
+    it('signs out an ended session without a toast', async () => {
       useDemoStore.getState().signIn({ name: 'Expired Member' });
       stubUnauthorized('Unauthenticated.');
       renderApp('/safety');
-      expect(await screen.findByText('Your session has ended. Please sign in again.')).toBeInTheDocument();
-      expect(useDemoStore.getState().signedIn).toBe(false);
+      await waitFor(() => expect(useDemoStore.getState().signedIn).toBe(false));
+      expect(screen.queryByText(/session has ended/i)).not.toBeInTheDocument();
     });
 
     it('does not show a signed-out message to a visitor who was never signed in', async () => {

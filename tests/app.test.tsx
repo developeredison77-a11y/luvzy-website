@@ -227,11 +227,11 @@ describe('local React user journeys', () => {
     expect(await screen.findByRole('heading', { name: 'Backend Profile, 25' })).toBeInTheDocument();
     expect(screen.getByText('Community profile')).toBeInTheDocument();
     expect(screen.queryByText(/fictional demo profile/i)).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /send interest/i }));
+    await user.click(screen.getByRole('button', { name: /^like /i }));
     expect(fetchProfile).toHaveBeenCalledWith('8');
     // A girl's profile: interest is saved as a like, the same as Home's heart, so both screens agree.
     expect(saveInterest).toHaveBeenCalledWith(8, 'like', true);
-    expect(await screen.findByRole('button', { name: /withdraw interest/i })).toHaveTextContent('Interested');
+    expect(await screen.findByRole('button', { name: /^unlike /i })).toHaveTextContent('Liked');
   });
 
   it('does not fall back to a fixture when the backend denies a Home profile', async () => {

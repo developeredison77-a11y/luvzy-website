@@ -262,6 +262,8 @@ export function ActiveCallScreen({ call, state, walletBalance }: { call: CallPay
       ? t('calls.screen.rate_billable', { rate: call.rate_coins_per_minute, balance: formatNumber(walletBalance ?? call.billing?.balance ?? 0) })
       : "Standard interaction · no paid rate."
     : call.earnings ? t('calls.screen.rate_earned', { amount: call.earnings.amount }) : call.is_billable ? "Paid call · earnings are credited per minute." : "Standard interaction · no paid rate.";
+  // The server flags low_balance; under a minute of funded talk time warns too, whatever the flag says.
+  const lowCoins = state.lowBalance || (state.secondsRemaining !== null && state.secondsRemaining < 60);
   const remainingText = state.secondsRemaining === null ? "Your balance may not cover the next minute." : t('calls.screen.remaining_seconds', { count: state.secondsRemaining });
   const caption = state.reconnecting ? "Reconnecting…" : ringing ? (outgoing ? t('calls.screen.caption_waiting', { name: peer.name }) : "Connecting you now.") : t('calls.screen.caption_connected', { name: peer.name });
   const heading = ringing && outgoing ? t('calls.screen.heading_calling', { name: peer.name }) : nameWithAge(peer);
@@ -313,7 +315,7 @@ export function ActiveCallScreen({ call, state, walletBalance }: { call: CallPay
     {mode === 'video' && state.localVideo && <LocalPreview flipped={state.flipped} cameraOff={state.cameraOff} />}
 
     <div className="nc-callscreen-bottom">
-      {state.lowBalance && outgoing && <div className="nc-call-balance-note is-low nc-callscreen-balance" role="alert"><AlertTriangle size={24} aria-hidden="true" /><div><strong>{"Low balance"}</strong><p>{remainingText}</p></div></div>}
+      {lowCoins && outgoing && <div className="nc-call-balance-note is-low nc-callscreen-balance" role="alert"><AlertTriangle size={24} aria-hidden="true" /><div><strong>{"Low balance"}</strong><p>{remainingText}</p><a href="/wallet" target="_blank" rel="noopener noreferrer">{"Buy coins (opens in a new tab, your call stays connected)"}</a></div></div>}
       <div className="nc-callscreen-controls" role="group" aria-label={"Call controls"}>
         <CallControl name={state.muted ? "Unmute" : "Mute"} label={state.muted ? "Unmute" : "Mute"} icon={state.muted ? <MicOff size={22} /> : <Mic size={22} />} pressed={state.muted} disabled={!state.mediaReady} onClick={() => void callSession.toggleMute()} />
         {mode === 'video' && <>

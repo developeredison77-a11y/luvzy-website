@@ -1,5 +1,5 @@
+import { apiBase } from '../config/env';
 
-const apiBase = (import.meta.env.VITE_API_BASE_URL ?? `${window.location.protocol}//${window.location.hostname}:8002`).replace(/\/$/, '');
 /** A file served from the backend's public folder (e.g. `/images/default/man_036.webp`). */
 export const backendAssetUrl = (path: string) => `${apiBase}/${path.replace(/^\//, '')}`;
 
@@ -20,7 +20,7 @@ function dispatchActionToast(toast: unknown) {
 export type HostTermsPayload = { status: 'accepted' | 'required'; current_version: string; accepted_version: string | null; accepted_at: string | null };
 /** How a girl lets boys reach her: video, audio or chat. All true by default. */
 export type CommunicationSettings = { video_call_enabled: boolean; audio_call_enabled: boolean; chat_enabled: boolean };
-export type Customer = { id: number; name: string; email: string | null; profile_type: 'boy' | 'girl' | null; date_of_birth: string | null; city: string | null; photo?: string | null; notifications_enabled: boolean; /** False when the LUVZY team has hidden the member from Explore. */ explore_visible?: boolean; /** `pending`: a girl waiting for the LUVZY team to verify her profile (older APIs omit it). */ verification_status?: 'verified' | 'pending'; /** Host Terms acceptance: null for boys (and older APIs omit it). */ host_terms?: HostTermsPayload | null; /** Girls choose how boys can reach them; null for boys (and older APIs omit it). */ communication?: CommunicationSettings | null; };
+export type Customer = { id: number; name: string; email: string | null; profile_type: 'boy' | 'girl' | null; date_of_birth: string | null; city: string | null; photo?: string | null; notifications_enabled: boolean; /** False when the LUVZY team has hidden the member from Explore. */ explore_visible?: boolean; /** `pending`: a girl waiting for the LUVZY team to verify her profile (older APIs omit it). */ verification_status?: 'verified' | 'pending'; /** Set while the account is locked: `deactivated` (closed or suspended) or `unverified` (the LUVZY team removed the verification). Null when not locked (older APIs omit it). */ account_lock?: 'deactivated' | 'unverified' | null; /** Host Terms acceptance: null for boys (and older APIs omit it). */ host_terms?: HostTermsPayload | null; /** Girls choose how boys can reach them; null for boys (and older APIs omit it). */ communication?: CommunicationSettings | null; };
 export type ProfileImageReviewStatus = { status: 'approved' | 'pending' | 'rejected'; reason: string | null; submitted_at: string | null; reviewed_at: string | null; photo: string | null };
 export type NotificationCategory = 'matches' | 'chats' | 'calls' | 'system';
 export type NotificationTab = 'all' | NotificationCategory;
@@ -30,7 +30,14 @@ export type InboxNotification = {
   category?: NotificationCategory;
   /** The member it is about (came online, liked you, messaged or called you), only when you may open their profile. */
   person?: ExploreProfileRecord | null;
+  /** Optional picture (URL) sent with the notification. */
+  image?: string | null;
+  /** Internal path the notification opens (already allowlisted by the server). */
+  link?: string | null;
+  template_key?: string | null;
+  expires_at?: string | null;
 };
+export type NotificationPreferences = { notifications_enabled: boolean; promotional_notifications_enabled: boolean };
 export type NotificationsPageResponse = { data: InboxNotification[]; meta: { unread_count: number; current_page: number; last_page: number; counts?: Partial<Record<NotificationTab, number>> } };
 /** `scope`: 'chat' for a messages-only block, 'all' (or absent on an older API) for a block on LUVZY. */
 export type BlockScope = 'chat' | 'all';
@@ -109,6 +116,10 @@ export type ExploreProfileRecord = HomeProfile & {
   /** My own like / interest for this member (older APIs omit them). */
   liked?: boolean;
   interest_sent?: boolean;
+  /** When an admin approved it; null while pending or rejected. */
+  approved_at?: string | null;
+  /** The admin's reason, only on my own rejected stories. */
+  rejection_reason?: string | null;
 };
 /** A member who liked the signed-in member or showed interest in them (GET /home/likes-received). */
 export type ReceivedLikeProfile = HomeProfile & {
@@ -130,6 +141,8 @@ export type HostEarningsOverview = {
   currency: string; withdrawable_balance: string | null; available_balance: string | null;
   pending_earnings: string | null; reserved_withdrawals: string | null; lifetime_earnings: string | null;
   total_withdrawn: string | null; earnings_data_available: boolean; coin_display: string | null;
+  /** Earnings still in the hold period: not in the available or withdrawable amounts. `pending_next_release_at` = when the next part is released (absent on an older API). */
+  pending_next_release_at?: string | null; earnings_hold_days?: number | null;
   withdrawal: { minimum_amount: string | null; currency: string; is_eligible: boolean };
 };
 export type HostEarningsStatistics = {
@@ -144,6 +157,8 @@ export type HostEarningsChart = {
 export type HostWithdrawalEligibility = {
   is_eligible: boolean; minimum_withdrawal: string | null; withdrawable_balance: string | null;
   maximum_withdrawal: string | null; currency: string;
+  /** Earnings in the hold period; the withdrawable and maximum amounts exclude them. */
+  pending_balance?: string | null; pending_next_release_at?: string | null; earnings_hold_days?: number | null;
   checks: { key: string; label: string; passed: boolean }[]; blocking_reasons: string[];
 };
 export type HostPayoutAccount = {
@@ -151,7 +166,9 @@ export type HostPayoutAccount = {
   ifsc_code: string; verification_status: 'pending' | 'verified' | 'rejected'; verified_at: string | null;
 };
 export type HostWithdrawalRecord = {
-  id: number; reference: string; amount: string; currency: string; status: string;
+  id: number; reference: string; amount: string; currency: string;
+  /** `completed` carries `completed_at` and `settlement_reference`; `failed` means the payout failed and the funds were returned. */
+  status: string;
   requested_at: string | null; processed_at: string | null; completed_at: string | null;
   settlement_reference: string | null; payout_method: { bank_name: string; masked_account_number: string } | null;
   rejection_reason: string | null;
@@ -171,6 +188,10 @@ export type HomeStory = {
   is_following: boolean; viewed: boolean; view_count: number; reaction: string | null; reaction_count: number; comment_count: number;
   /** Whether I have sent interest to this story's owner (same interest as the profile page). */
   interest_sent?: boolean;
+  /** When an admin approved it; null while pending or rejected. */
+  approved_at?: string | null;
+  /** The admin's reason, only on my own rejected stories. */
+  rejection_reason?: string | null;
 };
 export type HomeStoryPage = { data: HomeStory[]; next_cursor: string | null };
 export type HomeStoryCommentPage = { data: { data: HomeStoryComment[]; current_page: number; last_page: number; total: number } };
@@ -200,6 +221,12 @@ export type ChatAllowance = {
   /** What one message package costs now (a boy, active plan); null otherwise. */
   package: { messages: number; coins: number } | null;
   wallet_balance: number;
+  /** Pay-on-completion (absent on an older API): a pack is charged when its last message is sent. `messages_until_charge` = messages sendable before that one, `next_charge_coins` = its price, `can_afford_next_charge` = the balance covers it. */
+  messages_until_charge?: number | null; next_charge_coins?: number | null; can_afford_next_charge?: boolean | null;
+  /** Coin spending is paused on the account (a payment review): adding coins does not help. */
+  spending_paused?: boolean | null;
+  /** A boy whose next pack cannot start (coin spending paused): with no open pack `remaining` is 0 and sending answers 422 on `coins`. */
+  pack_start_blocked?: boolean | null;
   /** Absent on an older API: `blocked` says who stopped messages, `block_scope` is 'chat' for a messages-only block. */
   can_send?: boolean; blocked?: null | 'by_me' | 'by_them'; block_scope?: null | 'chat';
   /** Set when the girl's chat switch is off: 'by_me' = I turned it off, 'by_them' = she did. Past messages stay readable; nobody can send. */
@@ -247,7 +274,7 @@ export type RazorpayPaymentResult = { razorpay_order_id: string; razorpay_paymen
 export type RazorpayFailureReport = { reason: 'cancelled' | 'failed'; code?: string | null; description?: string | null; razorpay_payment_id?: string | null };
 export type CallType = 'audio' | 'video';
 export type CallStatus = 'ringing' | 'ongoing' | 'ended' | 'rejected' | 'missed' | 'cancelled' | 'failed';
-export type CallEndReason = 'hangup' | 'insufficient_balance' | 'connection_lost' | 'timeout' | 'rejected' | 'cancelled' | 'blocked' | 'ineligible';
+export type CallEndReason = 'hangup' | 'insufficient_balance' | 'connection_lost' | 'timeout' | 'rejected' | 'cancelled' | 'blocked' | 'ineligible' | 'admin_ended';
 export type CallPeer = { id: number; handle?: string; name: string; age: number | null; photo: string | null; role: 'boy' | 'girl' };
 export type CallPayload = {
   id: number; type: CallType; mode: 'direct' | 'random'; status: CallStatus; direction: 'incoming' | 'outgoing'; peer: CallPeer;
@@ -256,7 +283,16 @@ export type CallPayload = {
   duration_seconds: number; end_reason: CallEndReason | null;
   billing?: { balance: number; funded_until: string | null; seconds_remaining: number | null; low_balance: boolean } | null;
   earnings?: { paise: number; amount: string } | null;
+  rating?: CallRatingState | null;
 };
+/** Present on an ended call once the boy may rate it: `can_rate` is true while the rating window is open. */
+export type CallRatingState = { can_rate: boolean; rated?: boolean; stars?: number | null };
+export type HostRating = {
+  call_id: number; stars: number; comment: string | null; created_at: string; call_type: CallType; duration_seconds: number;
+  rater: { name: string; photo: string | null } | null;
+};
+export type HostRatingsSummary = { average: number | null; total: number; distribution: Record<string, number> };
+export type HostRatingsPage = { summary: HostRatingsSummary; data: HostRating[]; meta: PageMeta };
 export type RtcPayload = { app_id: string; channel: string; uid: number; token: string; expires_at: string };
 export type CallConfig = { enabled: boolean; app_id: string | null; ring_timeout_seconds: number; heartbeat_interval_seconds: number };
 /** `random: true` with a `profile_key` places a random-mode call to the host the member was shown on the match step. */
@@ -270,8 +306,28 @@ function xsrfToken(): string | undefined {
 
 export const SESSION_ENDED_EVENT = 'luvzy:session-ended';
 export const ACCOUNT_INACTIVE_MESSAGE = 'Your account is not active.';
-/** Fired when the API answers 403 `verification_pending` or `host_terms_required`: the member must be re-checked (waiting for verification, or Host Terms to accept). */
+/** Fired when the API answers 403 `verification_pending`, `host_terms_required`, `account_deactivated` or `account_unverified`: the member must be re-checked (waiting for verification, Host Terms to accept, or the account is locked). */
 export const VERIFICATION_PENDING_EVENT = 'luvzy:verification-pending';
+
+let accountClosing = false;
+let heldSessionEnd = false;
+/**
+ * True while this device is closing its own account. The server pushes a session-ended event to every device of the
+ * member, including this one, and that push can arrive before the deletion response; the listener holds it meanwhile.
+ */
+export const isAccountClosing = () => accountClosing;
+export function setAccountClosing(value: boolean) {
+  accountClosing = value;
+  if (value) heldSessionEnd = false;
+}
+/** Records a session end that arrived while this device was closing its own account. */
+export function holdSessionEnd() { heldSessionEnd = true; }
+/** Whether a session end was held during the closure; clears it. A failed closure replays it, a successful one drops it. */
+export function takeHeldSessionEnd() {
+  const held = heldSessionEnd;
+  heldSessionEnd = false;
+  return held;
+}
 
 /** A 401 means the server no longer accepts this session (expired, or the account was suspended or closed). */
 function announceSessionEnded(message: string, code = '') {
@@ -313,8 +369,8 @@ async function request<T>(path: string, init: RequestInit = {}, options: { quiet
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (response.status === 401) announceSessionEnded(typeof body.message === 'string' ? body.message : '', typeof body.code === 'string' ? body.code : '');
-    // 403 `verification_pending` or `host_terms_required`: the member is (again) gated; both re-check the account.
-    const accountGated = response.status === 403 && (body.code === 'verification_pending' || body.code === 'host_terms_required');
+    // 403 `verification_pending`, `host_terms_required`, `account_deactivated` or `account_unverified`: the member is (again) gated; all re-check the account.
+    const accountGated = response.status === 403 && (body.code === 'verification_pending' || body.code === 'host_terms_required' || body.code === 'account_deactivated' || body.code === 'account_unverified');
     // The waiting page explains it; no warning toast for each blocked request.
     if (accountGated) window.dispatchEvent(new Event(VERIFICATION_PENDING_EVENT));
     else if (!options.quiet) dispatchActionToast(body.toast);
@@ -374,15 +430,6 @@ export const customerApi = {
   requestWebsitePhoneLinkOtp: (email: string, password: string, phone: string) => request<{ challenge_id: string; message: string }>('/website/auth/phone/link/request', { method: 'POST', body: JSON.stringify({ email, password, phone }) }),
   verifyWebsitePhoneLinkOtp: (phone: string, challengeId: string, otp: string) => request<{ user: Customer }>('/website/auth/phone/link/verify', { method: 'POST', body: JSON.stringify({ phone, challenge_id: challengeId, otp }) }),
   register: (data: { phone: string; challenge_id: string; registration_token: string; name: string; account_type: 'boy' | 'girl'; notifications_enabled: boolean; adult_consent: boolean; city?: string }) => request<{ user: Customer }>('/website/auth/register', { method: 'POST', body: JSON.stringify(data) }),
-  /** The nearest city to a position (the server uses it once, stores nothing). Aborts after 5 s; `city` is null when none is close enough. */
-  resolveCity: async (latitude: number, longitude: number): Promise<{ city: string | null }> => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    try {
-      const body = await request<{ data?: { city?: string | null } }>('/website/location/city', { method: 'POST', body: JSON.stringify({ latitude, longitude }), signal: controller.signal }, { quiet: true });
-      return { city: typeof body.data?.city === 'string' ? body.data.city : null };
-    } finally { clearTimeout(timer); }
-  },
   me: currentCustomer,
   profileImageReviewStatus: () => request<ProfileImageReviewStatus>('/home/profile/photo/status', { cache: 'no-store' }),
   uploadProfileImage: (file: File) => {
@@ -435,6 +482,11 @@ export const customerApi = {
   /** `quiet` when the Notifications page marks everything read on its own. */
   readAll: (quiet = false) => request('/notifications/read-all', { method: 'PATCH' }, { quiet }),
   preference: (enabled: boolean) => request('/notification-preferences', { method: 'PATCH', body: JSON.stringify({ notifications_enabled: enabled }) }),
+  notificationPreferences: () => request<NotificationPreferences>('/notification-preferences', { cache: 'no-store' }),
+  /** The offers and campaigns switch; it never changes `notifications_enabled`. */
+  promotionalPreference: (enabled: boolean) => request<NotificationPreferences>('/notification-preferences', { method: 'PATCH', body: JSON.stringify({ promotional_notifications_enabled: enabled }) }),
+  /** Reports that the member opened or tapped an inbox notification. Callers ignore failures. */
+  engagement: (id: number, event: 'opened' | 'clicked') => request(`/notifications/${id}/engagement`, { method: 'POST', body: JSON.stringify({ event, source: 'inbox' }) }, { quiet: true }),
   home: () => request<HomeSnapshot>('/home'),
   hostEarningsOverview: (signal?: AbortSignal) => request<HostEarningsApiResponse<HostEarningsOverview>>('/host/earnings/overview', { signal, cache: 'no-store' }),
   hostEarningsStatistics: (signal?: AbortSignal) => request<HostEarningsApiResponse<HostEarningsStatistics>>('/host/earnings/statistics', { signal, cache: 'no-store' }),
@@ -465,6 +517,11 @@ export const customerApi = {
   cancelCall: (callId: number, keepalive = false) => request<{ data: { call: CallPayload } }>(`/calls/${callId}/cancel`, { method: 'POST', keepalive }),
   heartbeatCall: (callId: number) => request<{ data: { call: CallPayload } }>(`/calls/${callId}/heartbeat`, { method: 'POST' }),
   endCall: (callId: number, reason: 'hangup' | 'connection_lost' = 'hangup', keepalive = false) => request<{ data: { call: CallPayload } }>(`/calls/${callId}/end`, { method: 'POST', body: JSON.stringify({ reason }), keepalive }),
+  /** The host's own ratings: the summary (average, total, distribution by stars) and one page of the newest reviews. */
+  hostRatings: (page = 1, signal?: AbortSignal) => request<HostRatingsPage>(`/host/ratings?page=${page}`, { signal, cache: 'no-store' }),
+  /** 201 on success; 403 when blocked, 409 when already rated or the window closed, 422 for invalid stars or comment. */
+  rateCall: (callId: number, rating: { stars: number; comment?: string }) => request<{ data: unknown }>(`/calls/${callId}/rating`, { method: 'POST', body: JSON.stringify(rating) }),
+  skipCallRating: (callId: number) => request<{ data: unknown }>(`/calls/${callId}/rating/skip`, { method: 'POST' }),
   renewCallToken: (callId: number) => request<{ data: { rtc: RtcPayload } }>(`/calls/${callId}/token`, { method: 'POST' }),
   spotlightCurrent: () => sharedRead('spotlight/current', () => request<SpotlightProfileResponse>('/spotlight/current', { cache: 'no-store' })),
   spotlightSettings: () => sharedRead('spotlight', () => request<SpotlightSettings>('/spotlight')),
@@ -507,7 +564,8 @@ export const customerApi = {
   },
   setHomeInteraction: (targetId: number, type: 'like' | 'interest' | 'follow' | 'block', active: boolean) => request<{ active: boolean }>(`/home/interactions/${targetId}`, { method: 'PUT', body: JSON.stringify({ type, active }) }),
   setPresence: (online: boolean) => request<{ online: boolean }>('/home/presence', { method: 'PATCH', body: JSON.stringify({ online }) }),
-  setCommunication: (settings: CommunicationSettings) => request<{ communication: CommunicationSettings; message: string }>('/home/communication', { method: 'PATCH', body: JSON.stringify(settings) }),
+  /** `expected`: the values this page last loaded; the server answers 409 `stale_settings` (writing nothing) when they have since changed. */
+  setCommunication: (settings: CommunicationSettings, expected?: CommunicationSettings) => request<{ communication: CommunicationSettings; message: string }>('/home/communication', { method: 'PATCH', body: JSON.stringify(expected ? { ...settings, expected } : settings) }),
   updateHomeProfile: (data: HomeProfileUpdate) => request<{ message: string }>('/home/profile', { method: 'PATCH', body: JSON.stringify(data) }),
   blockedProfiles: (page = 1, perPage = 20, signal?: AbortSignal) => request<BlockedProfilesPage>(`/safety/blocked?include=chat&page=${page}&per_page=${perPage}`, { signal, cache: 'no-store' }),
   /** `scope: 'chat'` removes a messages-only block; without it the block on LUVZY is removed. */

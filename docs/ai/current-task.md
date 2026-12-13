@@ -843,7 +843,7 @@ The preceding Help & FAQ task is recorded complete. Source confirms the page and
 - **Status:** Complete.
 - **Reference interpretation:** `Downloads/desktop-preview.png` (1512px) is the large-screen reference; `Downloads/mobile-preview.png` (390px) is the small-screen reference. Filenames match their dimensions despite user wording describing their roles in reverse.
 - **Done:** Rebuilt the landing page with responsive header/menu, hero, discovery steps, connection features, safety, FAQs, CTA, and multi-column footer. Used the supplied hero poster to match the static reference. Lint, typecheck, production build, browser layout checks, mobile menu, and console checks passed.
-- **Follow-up complete (2026-11-12):** Replaced the hero poster image with `public/videos/intro-video.mp4`, copied from the neighboring backend project's defaults. Muted looping inline playback works; reduced-motion pauses it. Lint, typecheck, production build, and browser playback checks passed.
+- **Follow-up complete (2026-11-12):** Superseded 2026-12-11: the hero video was removed. The landing hero and the sign-in aside now use the static `public/images/main-model.webp` image (from the backend defaults `main-model.png`) with `object-fit: cover` and no video-loading logic. The favicon was replaced with the LUVZY heart mark (`favicon.png`, `favicon-32.png`, `apple-touch-icon.png`).
 - **Responsive evidence:** No horizontal overflow at 320, 375, 390, 430, 768, 1024, or 1512px. Anchors resolve; mobile menu opens with all five links. Browser console has no errors or warnings.
 - **Pending:** None for this request. Automated test suite was not run.
 - **Next action:** None.

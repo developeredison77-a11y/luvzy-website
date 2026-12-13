@@ -573,14 +573,14 @@ test('a story uploaded from Home is published instantly and the member can add a
   await expect(page.getByRole('button', { name: 'Create a story' })).toBeVisible();
   await page.getByRole('button', { name: 'Create a story' }).click();
   const dialog = page.getByRole('dialog', { name: /create a story/i });
-  await expect(dialog.getByText(/goes live as soon as it uploads/i)).toBeVisible();
+  await expect(dialog.getByText(/goes live after our team approves it/i)).toBeVisible();
   await expect(dialog.getByText(/admin approval|pending review/i)).toHaveCount(0);
   const [fileChooser] = await Promise.all([
     page.waitForEvent('filechooser'),
     dialog.getByText('Choose one image or video').click(),
   ]);
   await fileChooser.setFiles(tinyPng);
-  await dialog.getByRole('button', { name: 'Publish story' }).click();
+  await dialog.getByRole('button', { name: 'Submit story' }).click();
 
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Watch your stories' })).toBeVisible();
@@ -607,9 +607,9 @@ test('an oversize story is rejected client-side and a non-JSON 413 from the serv
   expect(api.storyUploads).toHaveLength(0);
 
   await dialog.getByLabel('Story image or video').setInputFiles(tinyPng);
-  await dialog.getByRole('button', { name: 'Publish story' }).click();
+  await dialog.getByRole('button', { name: 'Submit story' }).click();
   await expect(dialog.getByRole('alert')).toContainText('This file is too large to upload. Maximum size is 2 MB.');
-  await expect(dialog.getByRole('button', { name: 'Publish story' })).toBeEnabled();
+  await expect(dialog.getByRole('button', { name: 'Submit story' })).toBeEnabled();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toHaveCount(0);
 });
@@ -640,7 +640,7 @@ for (const width of [320, 375, 768, 1280]) {
     // The create dialog must stay fully reachable (it used to sit under the mobile bottom navigation).
     await page.getByRole('button', { name: 'Create a story' }).click();
     const dialog = page.getByRole('dialog', { name: /create a story/i });
-    const publish = dialog.getByRole('button', { name: 'Publish story' });
+    const publish = dialog.getByRole('button', { name: 'Submit story' });
     await expect(publish).toBeVisible();
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toHaveCount(0);
@@ -845,8 +845,9 @@ test('Earnings uses server balances, analytics, paginated history, and withdrawa
   await expect(page.locator('.earnings-balance')).toHaveText('₹1,250.75');
   await expect(page.getByText('Finalized interaction earnings are not available yet. No sample values are shown.')).toBeVisible();
   await expect(page.getByText('1.24K')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Last 30 Days' }).click();
-  await expect(page.getByRole('button', { name: 'Last 30 Days' })).toHaveClass(/active/);
+  // The overview shows the last 7 days only: no period tabs.
+  await expect(page.locator('.earnings-period-label')).toHaveText('Last 7 Days');
+  await expect(page.getByRole('button', { name: 'Last 30 Days' })).toHaveCount(0);
 
   const withdrawalList = page.locator('.earnings-recent-list article');
   await expect(withdrawalList).toHaveCount(3);
@@ -1057,7 +1058,7 @@ test('an in-progress story upload is cancelled from the dialog without an error'
     await page.getByRole('button', { name: 'Create a story' }).click();
     const dialog = page.getByRole('dialog', { name: /create a story/i });
     await dialog.getByLabel('Story image or video').setInputFiles(tinyPng);
-    await dialog.getByRole('button', { name: 'Publish story' }).click();
+    await dialog.getByRole('button', { name: 'Submit story' }).click();
     await expect(dialog.getByRole('button', { name: 'Uploading…' })).toBeDisabled();
     if (close === 'Escape') await page.keyboard.press('Escape');
     else await dialog.getByRole('button', { name: close, exact: true }).click();
@@ -1070,7 +1071,7 @@ test('an in-progress story upload is cancelled from the dialog without an error'
   await page.getByRole('button', { name: 'Create a story' }).click();
   const dialog = page.getByRole('dialog', { name: /create a story/i });
   await expect(dialog.getByRole('progressbar')).toHaveCount(0);
-  await expect(dialog.getByRole('button', { name: 'Publish story' })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Submit story' })).toBeDisabled();
 });
 
 test('once the story body is sent the dialog shows Processing, cannot be closed, and then closes when the server answers', async ({ page }) => {
@@ -1110,7 +1111,7 @@ test('once the story body is sent the dialog shows Processing, cannot be closed,
     await page.getByRole('button', { name: 'Create a story' }).click();
     const dialog = page.getByRole('dialog', { name: /create a story/i });
     await dialog.getByLabel('Story image or video').setInputFiles(tinyPng);
-    await dialog.getByRole('button', { name: 'Publish story' }).click();
+    await dialog.getByRole('button', { name: 'Submit story' }).click();
     await expect(dialog.getByRole('button', { name: 'Processing…' })).toBeDisabled();
     await expect(dialog.getByRole('status')).toContainText(/can no longer be cancelled/i);
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
@@ -1136,14 +1137,14 @@ for (const [width, height] of [[360, 740], [375, 800]]) {
     await page.getByRole('button', { name: 'Create a story' }).click();
     const dialog = page.getByRole('dialog', { name: /create a story/i });
     await dialog.getByLabel('Story image or video').setInputFiles(tinyPng);
-    await expect(dialog.getByRole('button', { name: 'Publish story' })).toBeEnabled();
-    await expect(dialog.getByRole('button', { name: 'Publish story' })).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole('button', { name: 'Submit story' })).toBeEnabled();
+    await expect(dialog.getByRole('button', { name: 'Submit story' })).toBeInViewport({ ratio: 1 });
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
-    await dialog.getByRole('button', { name: 'Publish story' }).click();
+    await dialog.getByRole('button', { name: 'Submit story' }).click();
     const alert = dialog.getByRole('alert');
     await expect(alert).toContainText('Daily submission limit reached.');
     await expect(alert).toBeInViewport({ ratio: 1 });
-    await expect(dialog.getByRole('button', { name: 'Publish story' })).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole('button', { name: 'Submit story' })).toBeInViewport({ ratio: 1 });
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
     // Same styling as the app's other form errors, not the muted dialog paragraph.
     await expect(alert).toHaveClass(/form-error/);
@@ -1160,7 +1161,7 @@ test('story viewer shows previous on the left and next on the right, and the sma
   await page.getByRole('button', { name: 'Create a story' }).click();
   const create = page.getByRole('dialog', { name: /create a story/i });
   await create.getByLabel('Story image or video').setInputFiles(tinyPng);
-  await create.getByRole('button', { name: 'Publish story' }).click();
+  await create.getByRole('button', { name: 'Submit story' }).click();
   await expect(create).toHaveCount(0);
 
   const hitAreaIsAtLeast44 = (selector: string) => page.evaluate((target) => {

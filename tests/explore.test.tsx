@@ -153,6 +153,28 @@ describe('Explore search', () => {
     expect(await within(rahul).findByRole('button', { name: 'Show interest in Rahul' })).toHaveTextContent('Interest');
   });
 
+  it('hides the age and "Available for" filters from a girl browsing boys, and keeps them for boys', async () => {
+    vi.spyOn(customerApi, 'exploreProfiles').mockResolvedValue(page([person(1, 'Meera Iyer')]));
+    const user = userEvent.setup();
+    renderApp('/explore');
+    expect(await screen.findByRole('button', { name: /^View Meera Iyer/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'More Filters' }));
+    expect(screen.getByRole('combobox')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Video call' })).toBeInTheDocument();
+    cleanup();
+
+    useDemoStore.getState().signIn({ name: 'Explore Member', role: 'girl' });
+    renderApp('/explore');
+    expect(await screen.findByRole('textbox', { name: 'Search people' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More Filters' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    cleanup();
+
+    renderApp('/online');
+    expect(await screen.findByRole('textbox', { name: 'Search people' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More Filters' })).not.toBeInTheDocument();
+  });
+
   it('puts the heart back when liking fails', async () => {
     vi.spyOn(customerApi, 'exploreProfiles').mockResolvedValue(page([{ ...person(6, 'Diya'), liked: false }]));
     vi.spyOn(customerApi, 'setHomeInteraction').mockRejectedValue(new Error('Too many requests.'));
@@ -212,21 +234,22 @@ describe('Explore search', () => {
     expect(screen.getByRole('button', { name: /^View Diya Shah/ })).toBeInTheDocument();
   });
 
-  it('shows Interested on a profile I liked from a card, and the button withdraws it', async () => {
+  it('shows Liked on a profile I liked from a card, and the button withdraws it', async () => {
     vi.spyOn(customerApi, 'homeProfile').mockResolvedValue({ data: { id: 7, name: 'Nila Joseph', age: 26, city: 'Kochi', bio: '', work: '', interests: [], photo: null, role: 'girl', online: true, verified: true }, liked: true, interest_sent: false });
     const interaction = vi.spyOn(customerApi, 'setHomeInteraction').mockResolvedValue({ active: false });
     const user = userEvent.setup();
     renderApp('/home/profile/7');
 
-    const interested = await screen.findByRole('button', { name: 'Interested in Nila Joseph. Tap to withdraw interest' });
-    expect(interested).toHaveTextContent('Interested');
+    const interested = await screen.findByRole('button', { name: 'Unlike Nila Joseph' });
+    expect(interested).toHaveTextContent('Liked');
     expect(interested).toHaveAttribute('aria-pressed', 'true');
     await user.click(interested);
     expect(interaction).toHaveBeenCalledWith(7, 'like', false);
-    const send = await screen.findByRole('button', { name: 'Send interest to Nila Joseph' });
+    const send = await screen.findByRole('button', { name: 'Like Nila Joseph' });
+    expect(send).toHaveTextContent('Like');
     await user.click(send);
     expect(interaction).toHaveBeenLastCalledWith(7, 'like', true);
-    expect(await screen.findByRole('button', { name: 'Interested in Nila Joseph. Tap to withdraw interest' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Unlike Nila Joseph' })).toHaveTextContent('Liked');
   });
 
   it('shows everyone online on /online, with search, and a friendly empty state', async () => {
