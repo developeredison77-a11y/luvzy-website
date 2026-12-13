@@ -5,10 +5,12 @@ import { useDemoStore } from '../src/stores/demoStore';
 import { customerApi, type ActionToast, type HomeStory, type HomeStorySettings } from '../src/services/customerApi';
 import { likesPage, renderApp, resetAppState } from './helpers';
 
+// Captions are no longer shown, so the viewer is identified by its (per-story) media.
+const storyMedia = (id: number) => `data:image/png;base64,AAAA${id}`;
 const settings: HomeStorySettings = { enabled: true, comments_enabled: true, reactions_enabled: true, max_image_bytes: 10 * 1024 * 1024, max_video_bytes: 40 * 1024 * 1024, max_video_seconds: 30 };
 const author = (id: number, name: string) => ({ id, name, age: 25, city: 'Pune', bio: '', work: '', interests: [], photo: null, role: 'girl' as const, online: true, verified: true });
 const story = (id: number, userId: number, name: string, minutesAgo: number): HomeStory => ({
-  id, user_id: userId, author: author(userId, name), caption: `Story ${id}`, media_type: 'image', media_url: 'data:image/png;base64,AAAA',
+  id, user_id: userId, author: author(userId, name), caption: `Story ${id}`, media_type: 'image', media_url: `data:image/png;base64,AAAA${id}`,
   status: 'approved', created_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(), published_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
   expires_at: new Date(Date.now() + 86_400_000).toISOString(), is_mine: false, is_following: false, viewed: false, view_count: 0, reaction: null, reaction_count: 0, comment_count: 0,
 });
@@ -124,12 +126,12 @@ describe('story viewer when an administrator changes stories', () => {
     const user = userEvent.setup();
     renderApp('/home');
     await user.click(await screen.findByRole('button', { name: "Watch Asha's stories" }));
-    expect(await screen.findByRole('heading', { name: 'Story 201' })).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('.nc-story-media')).toHaveAttribute('src', storyMedia(201)));
 
     feed.mockResolvedValue({ data: [second], next_cursor: null });
     await storiesChanged();
 
-    expect(await screen.findByRole('heading', { name: 'Story 202' })).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('.nc-story-media')).toHaveAttribute('src', storyMedia(202)));
     expect(screen.getByRole('dialog', { name: "Asha's story" })).toBeInTheDocument();
     expect(toasts).toEqual([expect.objectContaining({ title: 'Story no longer available' })]);
   });
@@ -155,9 +157,9 @@ describe('story viewer when an administrator changes stories', () => {
     const user = userEvent.setup();
     renderApp('/home');
     await user.click(await screen.findByRole('button', { name: "Watch Asha's stories" }));
-    expect(await screen.findByRole('heading', { name: 'Story 205' })).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('.nc-story-media')).toHaveAttribute('src', storyMedia(205)));
     await user.click(screen.getAllByRole('button', { name: 'Next story' })[0]);
-    expect(await screen.findByRole('heading', { name: 'Story 302' })).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('.nc-story-media')).toHaveAttribute('src', storyMedia(302)));
 
     // An administrator hides Asha's only story while Diya's is on screen.
     feed.mockResolvedValue({ data: [diya], next_cursor: null });
@@ -165,7 +167,7 @@ describe('story viewer when an administrator changes stories', () => {
     await waitFor(() => expect(feed).toHaveBeenCalledTimes(2));
 
     expect(screen.getByRole('dialog', { name: "Diya's story" })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Story 302' })).toBeInTheDocument();
+    expect(document.querySelector('.nc-story-media')).toHaveAttribute('src', storyMedia(302));
     expect(toasts).toEqual([]);
   });
 
@@ -241,14 +243,14 @@ describe('story viewer when an administrator changes stories', () => {
     const user = userEvent.setup();
     renderApp('/home');
     await user.click(await screen.findByRole('button', { name: "Watch Asha's stories" }));
-    expect(await screen.findByRole('heading', { name: 'Story 204' })).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('.nc-story-media')).toHaveAttribute('src', storyMedia(204)));
 
     // Another member's newer story now sorts before Asha's group.
     feed.mockResolvedValue({ data: [story(301, 11, 'Diya', 1), watched], next_cursor: null });
     await storiesChanged();
     await waitFor(() => expect(feed).toHaveBeenCalledTimes(2));
 
-    expect(screen.getByRole('heading', { name: 'Story 204' })).toBeInTheDocument();
+    expect(document.querySelector('.nc-story-media')).toHaveAttribute('src', storyMedia(204));
     expect(screen.getByRole('dialog', { name: "Asha's story" })).toBeInTheDocument();
     expect(toasts).toEqual([]);
   });

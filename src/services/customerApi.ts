@@ -585,10 +585,9 @@ export const customerApi = {
    * `onBodySent` fires once the whole request body has reached the server: from then on the server may be processing and
    * publishing the story, so a caller should stop offering a cancel and just wait for the answer.
    */
-  uploadHomeStory: async (media: File, caption = '', onProgress?: (progress: number) => void, signal?: AbortSignal, onBodySent?: () => void) => {
+  uploadHomeStory: async (media: File, onProgress?: (progress: number) => void, signal?: AbortSignal, onBodySent?: () => void) => {
     const form = new FormData();
     form.set('media', media);
-    if (caption.trim()) form.set('caption', caption.trim());
     if (signal?.aborted) throw uploadCancelledError();
     try {
       await fetch(`${apiBase}/sanctum/csrf-cookie`, { credentials: 'include', signal });

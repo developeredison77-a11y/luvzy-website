@@ -226,12 +226,12 @@ describe('verification pending (girl waiting for the admin)', () => {
 
     it('stays on her page when the account check says she is still verified (no flicker, no toast)', async () => {
       const { me } = signInGirl(false);
-      renderAt('/explore');
-      await waitFor(() => expect(address()).toBe('/explore'));
+      renderAt('/matches');
+      await waitFor(() => expect(address()).toBe('/matches'));
       act(() => { window.dispatchEvent(new Event(VERIFICATION_PENDING_EVENT)); });
       await waitFor(() => expect(me).toHaveBeenCalled());
       await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
-      expect(address()).toBe('/explore');
+      expect(address()).toBe('/matches');
       expect(screen.queryByText('Verification needed')).not.toBeInTheDocument();
     });
 

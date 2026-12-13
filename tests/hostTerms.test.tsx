@@ -406,7 +406,7 @@ describe('routing for hosts who must accept the Host Terms', () => {
   it('maps host_terms from the first session check: a verified girl who must accept lands on /verification-pending', async () => {
     useDemoStore.setState({ authStatus: 'checking' });
     vi.spyOn(customerApi, 'me').mockResolvedValue({ user: girl('verified', terms('required')) });
-    renderAt('/explore');
+    renderAt('/matches');
     expect(await updatedHeading()).toBeInTheDocument();
     expect(address()).toBe('/verification-pending');
     expect(useDemoStore.getState().profile.hostTerms).toEqual({ status: 'required', currentVersion: VERSION, acceptedVersion: null, acceptedAt: null });
@@ -435,8 +435,8 @@ describe('routing for hosts who must accept the Host Terms', () => {
 
   it('a realtime account event re-reads host_terms and opens the page for an existing verified girl', async () => {
     const { me } = signInGirl('verified', 'accepted');
-    renderAt('/explore');
-    await waitFor(() => expect(address()).toBe('/explore'));
+    renderAt('/matches');
+    await waitFor(() => expect(address()).toBe('/matches'));
     me.mockResolvedValue({ user: girl('verified', terms('required')) });
     act(() => { window.dispatchEvent(new CustomEvent('luvzy:realtime', { detail: { resources: ['account'] } })); });
     await waitFor(() => expect(address()).toBe('/verification-pending'));
@@ -461,8 +461,8 @@ describe('routing for hosts who must accept the Host Terms', () => {
     useDemoStore.setState({ authStatus: 'checking' });
     vi.spyOn(customerApi, 'me').mockResolvedValue({ user: { id: 9, name: 'Arun', email: null, profile_type: 'boy', date_of_birth: null, city: null, notifications_enabled: true, host_terms: null } });
     vi.spyOn(customerApi, 'home').mockRejectedValue(new ApiRequestError('stub', {}, 500));
-    renderAt('/explore');
+    renderAt('/matches');
     await waitFor(() => expect(useDemoStore.getState().authStatus).toBe('authenticated'));
-    expect(address()).toBe('/explore');
+    expect(address()).toBe('/matches');
   });
 });

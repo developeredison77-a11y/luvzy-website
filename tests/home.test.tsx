@@ -178,13 +178,15 @@ describe('Home page', () => {
     await user.click(await screen.findByRole('button', { name: /create your story/i }));
     const dialog = await screen.findByRole('dialog', { name: /create a story/i });
     expect(within(dialog).queryByText(/pending review|waiting for review/i)).not.toBeInTheDocument();
+    expect(within(dialog).queryByLabelText(/caption/i)).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
     expect(within(dialog).getByText(/goes live after our team approves it/i)).toBeInTheDocument();
     expect(within(dialog).getByText(/images up to 10 mb, videos up to 40 mb and 30 seconds/i)).toBeInTheDocument();
     const file = pngFile();
     await user.upload(within(dialog).getByLabelText('Story image or video'), file);
     await user.click(within(dialog).getByRole('button', { name: 'Submit story' }));
 
-    expect(upload).toHaveBeenCalledWith(file, '', expect.any(Function), expect.any(AbortSignal), expect.any(Function));
+    expect(upload).toHaveBeenCalledWith(file, expect.any(Function), expect.any(AbortSignal), expect.any(Function));
     expect(await screen.findByRole('button', { name: 'Watch your stories' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: /create a story/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/pending review|waiting for review/i)).not.toBeInTheDocument();
@@ -425,7 +427,7 @@ describe('Home page: stories hardening', () => {
   it('cancels an in-progress upload from Cancel without an error and resets the dialog', async () => {
     stubHome();
     let uploadSignal: AbortSignal | undefined;
-    vi.spyOn(customerApi, 'uploadHomeStory').mockImplementation((_file, _caption, onProgress, signal) => new Promise((_resolve, reject) => {
+    vi.spyOn(customerApi, 'uploadHomeStory').mockImplementation((_file, onProgress, signal) => new Promise((_resolve, reject) => {
       uploadSignal = signal;
       onProgress?.(40);
       signal?.addEventListener('abort', () => reject(new DOMException('The upload was cancelled.', 'AbortError')));
@@ -457,7 +459,7 @@ describe('Home page: stories hardening', () => {
   it('aborts an in-progress upload with Escape and with the close button', async () => {
     stubHome();
     const signals: AbortSignal[] = [];
-    vi.spyOn(customerApi, 'uploadHomeStory').mockImplementation((_file, _caption, _progress, signal) => new Promise((_resolve, reject) => {
+    vi.spyOn(customerApi, 'uploadHomeStory').mockImplementation((_file, _progress, signal) => new Promise((_resolve, reject) => {
       if (signal) { signals.push(signal); signal.addEventListener('abort', () => reject(new DOMException('The upload was cancelled.', 'AbortError'))); }
     }));
     const user = userEvent.setup();
@@ -484,7 +486,7 @@ describe('Home page: stories hardening', () => {
     const result = deferred<{ data: HomeStory }>();
     let bodySent: (() => void) | undefined;
     let uploadSignal: AbortSignal | undefined;
-    vi.spyOn(customerApi, 'uploadHomeStory').mockImplementation((_file, _caption, _progress, signal, onBodySent) => {
+    vi.spyOn(customerApi, 'uploadHomeStory').mockImplementation((_file, _progress, signal, onBodySent) => {
       uploadSignal = signal;
       bodySent = onBodySent;
       return result.promise;
@@ -530,7 +532,7 @@ describe('Home page: stories hardening', () => {
   it('unlocks the dialog with the error when the answer never arrives after the body was sent, and looks again for a story the server may have published', async () => {
     stubHome();
     const mine = vi.spyOn(customerApi, 'myHomeStories').mockResolvedValue({ data: [] });
-    vi.spyOn(customerApi, 'uploadHomeStory').mockImplementation(async (_file, _caption, _progress, _signal, onBodySent) => {
+    vi.spyOn(customerApi, 'uploadHomeStory').mockImplementation(async (_file, _progress, _signal, onBodySent) => {
       onBodySent?.();
       throw new ApiRequestError('The upload took too long. Check your connection and try again.', {});
     });
@@ -554,7 +556,7 @@ describe('Home page: stories hardening', () => {
     const published = story(53, 7);
     stubHome();
     const mine = vi.spyOn(customerApi, 'myHomeStories').mockResolvedValue({ data: [] });
-    vi.spyOn(customerApi, 'uploadHomeStory').mockImplementation((_file, _caption, _progress, signal) => new Promise((_resolve, reject) => {
+    vi.spyOn(customerApi, 'uploadHomeStory').mockImplementation((_file, _progress, signal) => new Promise((_resolve, reject) => {
       signal?.addEventListener('abort', () => reject(new DOMException('The upload was cancelled.', 'AbortError')));
     }));
     const user = userEvent.setup();
@@ -874,7 +876,7 @@ describe('story upload request', () => {
     FakeXhr.script = () => undefined;
     const abort = vi.fn(function (this: FakeXhr) { this.onabort?.(); });
     FakeXhr.prototype.abort = abort;
-    const upload = customerApi.uploadHomeStory(file(), '', undefined, controller.signal);
+    const upload = customerApi.uploadHomeStory(file(), undefined, controller.signal);
     await vi.waitFor(() => expect(FakeXhr.last).toBeDefined());
     await new Promise((resolve) => setTimeout(resolve, 0));
     controller.abort();
@@ -890,14 +892,14 @@ describe('story upload request', () => {
       events.push('answered');
       xhr.status = 201; xhr.responseText = JSON.stringify({ data: { id: 9, status: 'approved' } }); xhr.onload?.();
     };
-    await customerApi.uploadHomeStory(file(), '', undefined, undefined, () => events.push('body sent'));
+    await customerApi.uploadHomeStory(file(), undefined, undefined, () => events.push('body sent'));
     expect(events).toEqual(['body sent', 'answered']);
   });
 
   it('never starts the request when the signal is already aborted', async () => {
     const controller = new AbortController();
     controller.abort();
-    await expect(customerApi.uploadHomeStory(file(), '', undefined, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(customerApi.uploadHomeStory(file(), undefined, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -1055,5 +1057,26 @@ describe('Home hero cards', () => {
     expect(images.front).toMatch(/\/images\/users\/default\/boy_portrait\.webp$/);
     expect(images.back).toBeNull();
     expect(images.backText).toBe('D');
+  });
+});
+
+describe('Story upload request', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  it('sends only the media file, never a caption', async () => {
+    let sent: FormData | undefined;
+    class FakeXhr {
+      status = 201; responseText = JSON.stringify({ data: { id: 1 } }); withCredentials = false; timeout = 0;
+      upload: { onprogress: unknown; onload: unknown } = { onprogress: null, onload: null };
+      onload: (() => void) | null = null; onerror: unknown = null; onabort: unknown = null; ontimeout: unknown = null;
+      open() {} setRequestHeader() {} abort() {}
+      send(body: FormData) { sent = body; queueMicrotask(() => this.onload?.()); }
+    }
+    vi.stubGlobal('XMLHttpRequest', FakeXhr);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')));
+    await customerApi.uploadHomeStory(pngFile());
+    expect(sent).toBeInstanceOf(FormData);
+    expect(Array.from(sent!.keys())).toEqual(['media']);
+    expect(sent!.has('caption')).toBe(false);
   });
 });

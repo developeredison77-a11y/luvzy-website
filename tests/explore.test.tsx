@@ -137,7 +137,7 @@ describe('Explore search', () => {
     vi.spyOn(customerApi, 'exploreProfiles').mockResolvedValue(page([boy(21, 'Arjun', { interest_sent: false }), boy(22, 'Rahul', { liked: true })]));
     const interaction = vi.spyOn(customerApi, 'setHomeInteraction').mockResolvedValue({ active: true });
     const user = userEvent.setup();
-    renderApp('/explore');
+    renderApp('/online');
 
     const arjun = (await screen.findByRole('button', { name: 'View Arjun, 24' })).closest('article')!;
     expect(within(arjun).queryByRole('button', { name: /video call/i })).not.toBeInTheDocument();
@@ -164,7 +164,7 @@ describe('Explore search', () => {
     cleanup();
 
     useDemoStore.getState().signIn({ name: 'Explore Member', role: 'girl' });
-    renderApp('/explore');
+    renderApp('/online');
     expect(await screen.findByRole('textbox', { name: 'Search people' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'More Filters' })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
@@ -331,7 +331,7 @@ describe('Explore and Matches loading skeleton', () => {
     signIn('girl');
     const pending = deferred<ExploreProfilesResponse>();
     vi.spyOn(customerApi, 'exploreProfiles').mockReturnValue(pending.promise);
-    renderApp('/explore');
+    renderApp('/online');
 
     const skeleton = await waitFor(() => {
       const found = document.querySelector('.nc-explore-person-skeleton');
@@ -370,5 +370,56 @@ describe('Explore and Matches loading skeleton', () => {
     expect(document.querySelector('.nc-explore-heading')?.textContent).toBe(headingText);
     expect(screen.getByRole('tab', { name: 'Matches' })).toBeInTheDocument();
     expect(document.querySelector('.nc-explore-skeleton')).not.toBeInTheDocument();
+  });
+});
+
+describe('Explore entry points by member type', () => {
+  function signInAs(role: 'boy' | 'girl') {
+    vi.spyOn(customerApi, 'me').mockResolvedValue({ user: { id: 7, name: 'Explore Member', email: null, profile_type: role, date_of_birth: '2001-01-01', city: 'Pune', notifications_enabled: false } });
+    vi.spyOn(customerApi, 'wallet').mockResolvedValue({ data: { balance: 500, unit: 'COIN', payments: { enabled: true, provider: 'razorpay', mode: 'test' } } });
+    vi.spyOn(customerApi, 'incomingCall').mockResolvedValue({ data: null });
+    vi.spyOn(customerApi, 'exploreProfiles').mockResolvedValue(page([]));
+    vi.spyOn(customerApi, 'activeProfiles').mockResolvedValue({ data: [], online_count: 0 });
+    vi.spyOn(customerApi, 'likesReceived').mockResolvedValue({ data: [], meta: { current_page: 1, last_page: 1, total: 0 } } as unknown as Awaited<ReturnType<typeof customerApi.likesReceived>>);
+    vi.spyOn(customerApi, 'homeStorySettings').mockResolvedValue({ enabled: true } as unknown as Awaited<ReturnType<typeof customerApi.homeStorySettings>>);
+    vi.spyOn(customerApi, 'homeStories').mockResolvedValue({ data: [], next_cursor: null });
+    vi.spyOn(customerApi, 'myHomeStories').mockResolvedValue({ data: [] });
+    vi.spyOn(customerApi, 'chatConversations').mockResolvedValue({ data: [], meta: { current_page: 1, last_page: 1, total: 0 } } as Awaited<ReturnType<typeof customerApi.chatConversations>>);
+    useDemoStore.getState().signIn({ name: 'Explore Member', role });
+    vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} unobserve() {} });
+  }
+  const exploreLinks = () => Array.from(document.querySelectorAll('a[href="/explore"]'));
+  beforeEach(() => { resetAppState(); });
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  it('hides every Explore link from a girl on Home (desktop and mobile nav, hero, activity)', async () => {
+    signInAs('girl');
+    renderApp('/home');
+    await screen.findByRole('navigation', { name: 'Mobile app navigation' });
+    expect(within(screen.getByRole('navigation', { name: 'Main navigation' })).queryByRole('link', { name: 'Explore' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Mobile app navigation' })).queryByRole('link', { name: 'Explore' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /explore people/i })).not.toBeInTheDocument();
+    await waitFor(() => expect(exploreLinks()).toHaveLength(0));
+  });
+
+  it('keeps the Explore links for a boy', async () => {
+    signInAs('boy');
+    renderApp('/home');
+    await screen.findByRole('navigation', { name: 'Mobile app navigation' });
+    expect(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Explore' })).toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Mobile app navigation' })).getByRole('link', { name: 'Explore' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /explore people/i })).toBeInTheDocument();
+  });
+
+  it('redirects a girl from /explore to Home and lets a boy stay', async () => {
+    signInAs('girl');
+    renderApp('/explore');
+    await waitFor(() => expect(document.getElementById('home-welcome-title')).toBeInTheDocument());
+    expect(document.querySelector('.nc-explore-page')).not.toBeInTheDocument();
+    cleanup();
+
+    signInAs('boy');
+    renderApp('/explore');
+    expect(await screen.findByRole('textbox', { name: 'Search people' })).toBeInTheDocument();
   });
 });
