@@ -1,7 +1,7 @@
 import { Fragment, Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUpDown, BadgeCheck, Ban, Bell, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, CreditCard, CircleHelp, CloudUpload, Crown, Clock3, Compass, Coins, Eye, EyeOff, FileText, Flag, Headphones, Heart, HeartHandshake, ChartNoAxesColumn, Image as ImageIcon, Info, Landmark, Briefcase, Cake, Camera, ChefHat, ChevronLeft, ShieldAlert, Lock, Hourglass, LifeBuoy, UserRoundCheck, Coffee, Dumbbell, Film, Flower2, Gamepad2, Mic, Mountain, Music, Palette, PawPrint, PenLine, Plane, Shirt, Trophy, Utensils, Home, Mail, ShieldCheck, SquarePlay, UserRoundX, Layers3, LockKeyhole, LogOut, MapPin, Megaphone, MessageCircle, MoreHorizontal, Pencil, Phone, Play, Plus, RefreshCw, Search, Send, Settings, Shield, SlidersHorizontal, Sparkles, Star, Trash2, Upload, UserRound, UsersRound, Video, Wallet, X, Zap, MessageCircleOff, ShieldOff, CircleX, CircleCheck } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUpDown, BadgeCheck, Ban, Bell, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, CreditCard, CircleHelp, CloudUpload, Crown, Flame, Clock3, Compass, Coins, Eye, EyeOff, FileText, Flag, Headphones, Heart, HeartHandshake, ChartNoAxesColumn, Image as ImageIcon, Info, Landmark, Briefcase, Camera, ChefHat, ChevronLeft, ShieldAlert, Lock, Hourglass, LifeBuoy, UserRoundCheck, Coffee, Dumbbell, Film, Flower2, Gamepad2, Mic, Mountain, Music, Palette, PawPrint, PenLine, Plane, Shirt, Trophy, Utensils, Home, Mail, ShieldCheck, SquarePlay, UserRoundX, Layers3, LockKeyhole, LogOut, MapPin, Megaphone, MessageCircle, MoreHorizontal, Pencil, Phone, Play, Plus, RefreshCw, Search, Send, Settings, Shield, SlidersHorizontal, Sparkles, Star, Trash2, Upload, UserRound, UsersRound, Video, Wallet, X, Zap, MessageCircleOff, ShieldOff, CircleX, CircleCheck } from 'lucide-react';
 import { interests } from '../mocks/fixtures';
 import { useDemoStore } from '../stores/demoStore';
 import { useRegistrationStore } from '../stores/registrationStore';
@@ -9,6 +9,7 @@ import { useWalletStore } from '../stores/walletStore';
 import type { AccountLock, ContactAction, HostTermsState, Person, Profile, Role } from '../types/models';
 import { ageFromDateOfBirth } from '../utils/validation';
 import { reveal } from '../utils/reveal';
+import { bonusPercent, coinPackTiers } from '../utils/coinPacks';
 import { TextWithLinks, ENGLISH_LOCALE, englishText, formatDate, formatNumber, formatRelative, type MessageKey, type TranslateFn } from '../text';
 import { ApiRequestError, SESSION_ENDED_EVENT, holdSessionEnd, isAccountClosing, VERIFICATION_PENDING_EVENT, backendAssetUrl, customerApi, isUploadCancelled, showToast, type ActionToast, type BlockedProfile, type SafetyReportCategory, type BlockScope, type ActiveProfile, type CallPayload, type CallType, type ChatAllowance, type ChatConversation, type ChatMessageRecord, type Customer, type ExploreProfileRecord, type HomeProfile, type ReceivedLikeProfile, type HomeStory, type HomeStoryComment, type HomeStorySettings, type HostEarningsChart, type HostEarningsMetric, type HostPayoutAccount, type HostWithdrawalEligibility, type HostWithdrawalRecord, type InboxNotification, type NotificationTab, type CoinPackage, type CurrentHostPlan, type HostPlan, type SpotlightBooking, type SpotlightSettings, type WalletOrder, type WalletOrderStatus, type WalletInsightsSummary, type WalletTransaction, type CommunicationSettings } from '../services/customerApi';
 import { notificationLinkToPath } from '../utils/notificationLinks';
@@ -1546,7 +1547,7 @@ function HomeSpotlightProfile({ person, canCall, timezone, invite }: { person: H
       <p className="nc-featured-profile-bio">“{person.bio}”</p>
       <div className="nc-featured-profile-interests" aria-label={"Interests"}>{interests.slice(0, 3).map((interest) => <span key={interest}>{interest}</span>)}</div>
     </div>
-    <div className="nc-featured-profile-actions">
+    <div className={`nc-featured-profile-actions${canCall ? "" : " is-interest"}`}>
       {canCall && <CallButton person={{
         id: person.id,
         name: person.name,
@@ -2871,7 +2872,7 @@ function HomeMemberProfilePage() {
   const facts = [
     person.city && { key: 'city', icon: <MapPin size={18} />, label: person.city },
     person.work && { key: 'work', icon: <Briefcase size={18} />, label: person.work },
-    person.age !== null && { key: 'age', icon: <Cake size={18} />, label: t('profile.my_profile.age', { count: person.age }) },
+    // Age is already shown in the heading ("Julia, 18"), so it is not repeated here.
   ].filter((fact): fact is { key: string; icon: React.ReactElement; label: string } => Boolean(fact));
 
   return <section className="page nc-member-profile-page">
@@ -3647,7 +3648,7 @@ function ChatsPage() {
             <button type="submit" aria-label={"Send message"} disabled={!draft.trim() || sending || (selected.messaging.limit_reached && !selected.messaging.unlimited) || packStartBlocked(selected.messaging)}>{sending ? <Clock3 size={20} /> : <Send size={20} />}</button>
           </form>}
           {contactFor === selected.id && <ChatContactPanel conversation={selected} messages={messages} onClose={() => setContactFor(null)} onUpdated={updateConversation} onBlockedEverywhere={blockedEverywhere} />}
-        </> : loadingThread ? <div className="nc-chat-welcome"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><h2>{"Opening conversation…"}</h2></div> : threadError ? <div className="nc-chat-welcome" role="alert"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><h2>{"Chat unavailable"}</h2><p>{threadError}</p><Link to={isGirl ? '/home' : '/explore'} className="btn outline">{isGirl ? "Back to Home" : "Back to Explore"}</Link></div> : <div className="nc-chat-welcome"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><span className="eyebrow">{"A LITTLE HELLO GOES A LONG WAY"}</span><h2>{"Your next conversation starts with a connection."}</h2><p>{"Explore people, find someone you’d like to know, and start a conversation when you’re ready."}</p><Link to="/explore" className="btn primary"><Search size={16} /> {"Explore people"}</Link><small className="nc-chat-welcome-note">{"Your messages are private to this conversation."}</small></div>}
+        </> : loadingThread ? <div className="nc-chat-welcome"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><h2>{"Opening conversation…"}</h2></div> : threadError ? <div className="nc-chat-welcome" role="alert"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><h2>{"Chat unavailable"}</h2><p>{threadError}</p><Link to={isGirl ? '/home' : '/explore'} className="btn outline">{isGirl ? "Back to Home" : "Back to Explore"}</Link></div> : <div className="nc-chat-welcome"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><span className="eyebrow">{"A LITTLE HELLO GOES A LONG WAY"}</span><h2>{"Your next conversation starts with a connection."}</h2><p>{isGirl ? "See who liked you or showed interest, and start a conversation when you’re ready." : "Explore people, find someone you’d like to know, and start a conversation when you’re ready."}</p>{isGirl ? <Link to="/likes" className="btn primary"><Heart size={16} /> {"See who liked you"}</Link> : <Link to="/explore" className="btn primary"><Search size={16} /> {"Explore people"}</Link>}<small className="nc-chat-welcome-note">{"Your messages are private to this conversation."}</small></div>}
       </section>
     </div>
   </section>;
@@ -4044,17 +4045,19 @@ function CallsPage() {
       const mode = call.type;
       const ModeIcon = mode === 'video' ? Video : Phone;
       const status = callStatusView(call);
+      // A call that never connected and cost nothing shows why it ended instead of "0 min · 0 coins".
+      const unansweredReason = !call.answered_at && call.duration_seconds === 0 && !call.coins_charged && !call.earnings ? callEndReasonText(call.end_reason, t) : undefined;
       return <article ref={reveal} className="nc-call-activity-row" key={call.id}>
         <button type="button" className="nc-call-activity-person" onClick={() => setSelected(call)} aria-label={t(mode === 'video' ? 'calls.page.view_video' : 'calls.page.view_audio', { name: personName })}><span className="nc-call-activity-avatar"><img src={personPhoto} alt="" /><i aria-hidden="true" /></span><span className="nc-call-activity-person-copy"><strong>{personName}</strong><time>{formatCallTimestamp(call.created_at, t)}</time></span></button>
         <span className="nc-call-activity-divider" aria-hidden="true" />
-        <div className="nc-call-activity-type"><ModeIcon size={25} /><div><strong>{mode === 'video' ? "Video Call" : "Audio Call"}</strong><span>{t('calls.page.duration_min', { minutes: Math.floor(call.duration_seconds / 60) })} <i>·</i> {callCostText(call, t)}</span></div></div>
+        <div className="nc-call-activity-type"><ModeIcon size={25} /><div><strong>{mode === 'video' ? "Video Call" : "Audio Call"}</strong><span>{unansweredReason ?? <>{t('calls.page.duration_min', { minutes: Math.floor(call.duration_seconds / 60) })} <i>·</i> {callCostText(call, t)}</>}</span></div></div>
         <span className={`nc-call-activity-status ${status.tone}`}><i aria-hidden="true" />{status.label}</span>
-        <div className="nc-call-activity-actions"><Link className="nc-call-chat-action" to={chatPath(call.peer)} aria-label={t('chat.action.chat_with', { name: personName })} title={t('chat.action.chat_with', { name: personName })}><MessageCircle size={20} /></Link>{profile.role === 'boy' && <span className="nc-call-retry"><CallButton person={{ ...peerPerson(call), photo: personPhoto, coinsPerMinute: undefined, rateUnknown: true }} mode={mode} label={"Call Again"} /></span>}<button type="button" className="nc-call-delete-action" aria-label={t('calls.page.delete_aria', { name: personName })} onClick={() => void removeCall(call)}><Trash2 size={19} /></button></div>
+        <div className="nc-call-activity-actions"><Link className="nc-call-chat-action" to={chatPath(call.peer)} aria-label={t('chat.action.chat_with', { name: personName })} title={t('chat.action.chat_with', { name: personName })}><MessageCircle size={20} /></Link>{profile.role === 'boy' && !['ringing', 'ongoing'].includes(call.status) && call.peer.call_options?.[mode] === true && <span className="nc-call-retry"><CallButton person={{ ...peerPerson(call), photo: personPhoto, coinsPerMinute: undefined, rateUnknown: true }} mode={mode} label={"Call Again"} /></span>}<button type="button" className="nc-call-delete-action" aria-label={t('calls.page.delete_aria', { name: personName })} onClick={() => void removeCall(call)}><Trash2 size={19} /></button></div>
       </article>;
     })}</div> : <div className="nc-call-activity-empty"><span><Phone size={25} /></span><strong>{filter === 'missed' ? "No missed calls here" : "No calls found"}</strong><p>{query ? "Try another name or clear your search." : "Your call activity for this time period will appear here."}</p></div>}
     {error && calls.length > 0 && <p className="form-error" role="alert">{error}</p>}
     {pageInfo.current < pageInfo.last && <button type="button" className="btn outline" style={{ display: 'flex', margin: '14px auto 0' }} disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Loading…" : "Load more calls"}</button>}
-    <p className="nc-call-activity-note">{"Call history · Coins are charged per started minute."}</p>
+    {profile.role !== 'girl' && <p className="nc-call-activity-note">{"Call history · Coins are charged per started minute."}</p>}
     {selected && <ModalPortal onClick={() => setSelected(null)}><section className="dialog-card" role="dialog" aria-modal="true" aria-labelledby="call-detail-title" onClick={(event) => event.stopPropagation()}><button className="modal-close" aria-label={"Close call details"} onClick={() => setSelected(null)}><X /></button><h2 id="call-detail-title">{t(selected.type === 'video' ? 'calls.page.detail_title_video' : 'calls.page.detail_title_audio', { name: selected.peer.name })}</h2><p>{selected.status === 'ended' ? t('calls.page.detail_duration', { minutes: Math.floor(selected.duration_seconds / 60), seconds: selected.duration_seconds % 60, cost: callCostText(selected, t) }) : t('calls.page.detail_status', { status: callStatusView(selected).label, direction: selected.direction === 'incoming' ? "Incoming" : "Outgoing" })}</p><p className="call-disclaimer">{callEndReasonText(selected.end_reason, t) ?? t(selected.direction === 'incoming' ? 'calls.page.detail_note_incoming' : 'calls.page.detail_note_outgoing', { time: formatCallTimestamp(selected.created_at, t) })}</p><button className="btn outline" onClick={() => { void removeCall(selected); setSelected(null); }}>{"Remove from history"}</button></section></ModalPortal>}
   </section>;
 }
@@ -4292,6 +4295,20 @@ const ORDER_POLL_MAX_ERRORS = 4;
 const ORDER_POLL_MAX_BACKOFF_MS = 8000;
 /** A payment still `processing` this recently is confirmed again after a refresh or restart (older ones are left to the webhook / reconciliation). */
 const ORDER_RESUME_WINDOW_MS = 30 * 60 * 1000;
+
+/** Admin-uploaded pack art when the server sends a valid http(s) URL; swaps once to the built-in tier art if it fails to load. */
+function CoinPackArt({ imageUrl, tier }: { imageUrl?: string | null; tier: number }) {
+  const tierSrc = `/images/coin-packs/tier-${tier}.png`;
+  const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  let custom: string | null = null;
+  if (imageUrl) { try { const u = new URL(imageUrl); if (u.protocol === 'http:' || u.protocol === 'https:') custom = u.href; } catch { /* invalid URL: tier art */ } }
+  const showingCustom = custom !== null && !failed;
+  const src = showingCustom ? custom! : tierSrc;
+  // While the upload loads, the tier art shows behind it (removed once loaded, so a transparent upload never shows it).
+  const placeholder = showingCustom && !loaded ? { backgroundImage: `url(${tierSrc})`, backgroundSize: 'contain', backgroundRepeat: 'no-repeat', backgroundPosition: 'center' } : undefined;
+  return <img className="nc-coin-tile-art" src={src} alt="" aria-hidden="true" width={160} height={120} loading="lazy" decoding="async" style={placeholder} onLoad={showingCustom ? () => setLoaded(true) : undefined} onError={showingCustom ? () => setFailed(true) : undefined} />;
+}
 
 function formatPackPrice(pack: CoinPackage) {
   const amount = Number(pack.price).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -4712,40 +4729,39 @@ function CoinPackagesPage() {
   const checkoutBadge = paymentsDisabled ? "UNAVAILABLE" : payments?.dummy_enabled ? "DEMO CHECKOUT" : payments?.mode === 'test' ? "TEST MODE" : "SECURE CHECKOUT";
   const unavailableHere = paymentsDisabled && (payments?.unavailable_reason === 'platform_disabled' || payments?.unavailable_reason === 'billing_not_enrolled');
   const unavailableText = unavailableHere ? "Coin purchases are not available here yet." : "Payments are not configured yet.";
-  const infoText = notice || (paymentsDisabled ? unavailableText : payments?.dummy_enabled ? "Demo purchases do not charge a payment method. Coins are credited to your wallet immediately." : "Coins are added after your payment is verified. Purchased coins have no cash value.");
-  const packBadge = (pack: CoinPackage) => {
-    const label = (pack.label ?? pack.name).toUpperCase();
-    const Icon = label.includes('POPULAR') ? Crown : label.includes('VALUE') ? Zap : null;
-    return <span className="nc-pack-badge">{Icon && <Icon size={14} aria-hidden="true" />}{label}</span>;
+  const infoText = notice || (paymentsDisabled ? unavailableText : payments?.dummy_enabled ? "Demo purchases do not charge a payment method. Coins are credited to your wallet immediately." : "Secure checkout by Razorpay. Coins are added after your payment is verified. Purchased coins have no cash value.");
+  const packTiers = coinPackTiers(packs ?? []);
+  const packBadge = (label: string) => {
+    const lower = label.toLowerCase();
+    const Icon = lower.includes('hot') ? Flame : lower.includes('popular') ? Star : Sparkles;
+    return <span className="nc-coin-tile-badge"><Icon size={12} aria-hidden="true" /><span>{label}</span></span>;
   };
 
   return <section className="page nc-wallet-page">
     <header className="nc-wallet-head">
       <div><span className="eyebrow">{"COIN STORE"}</span><h1>{"Coin Packages"}</h1><p>{"Top up your LUVZY wallet with coins to make calls and chat with matches."}</p></div>
-      <span className="nc-sample-badge">{checkoutBadge}</span>
     </header>
 
-    <div className="wallet-balance nc-wallet-hero">
-      <div className="nc-wallet-coin-art" aria-hidden="true"><span className="nc-wallet-coin back" /><span className="nc-wallet-coin mid" /><span className="nc-wallet-coin front"><Heart size={46} strokeWidth={2.2} /></span><span className="nc-wallet-orbit" /></div>
-      <div className="nc-wallet-hero-copy">
-        <span className="nc-wallet-hero-label"><Coins size={20} aria-hidden="true" /> {"Your coin balance"}</span>
-        <p className="nc-wallet-hero-amount"><strong>{balance === null ? '—' : balance.toLocaleString('en-IN')}</strong> <span>{"coins"}</span></p>
-        <p className="nc-wallet-hero-note">{"Use coins to make calls and chat with your matches. Coins are for in-app use only and cannot be withdrawn."}</p>
-      </div>
+    <div className="nc-coin-topbar">
+      <div className="wallet-balance nc-coin-balance"><Coins size={20} aria-hidden="true" /><strong>{balance === null ? '—' : balance.toLocaleString('en-IN')}</strong><span>{"coins"}</span></div>
+      <span className="nc-sample-badge">{checkoutBadge}</span>
     </div>
 
-    {packs === null && !packsError && <div className="nc-wallet-grid" aria-label={"Loading coin packs"} aria-busy="true">{[0, 1, 2].map((index) => <div key={index} className="nc-wallet-pack is-skeleton"><i /><i /><i /></div>)}</div>}
+    {packs === null && !packsError && <div className="nc-coin-grid" aria-label={"Loading coin packs"} aria-busy="true">{[0, 1, 2].map((index) => <div key={index} className="nc-coin-tile is-skeleton"><i /><i /><i /><i /></div>)}</div>}
     {packsError && <div className="privacy-box" role="alert"><span>{packsError} </span><button type="button" className="btn outline" onClick={() => void loadPacks()}>{"Try again"}</button></div>}
     {packs !== null && !packs.length && <p className="muted-line" role="status">{"No coin packs are available right now."}</p>}
-    {packs !== null && packs.length > 0 && <div className="nc-wallet-grid">{packs.map((pack) => {
-      const popular = Boolean(pack.label?.toLowerCase().includes('popular'));
-      return <article ref={reveal} className={`nc-wallet-pack${popular ? ' popular' : ''}`} key={pack.id}>
-        {popular && <span className="nc-pack-ribbon" aria-hidden="true"><Crown size={16} /></span>}
-        {packBadge(pack)}
-        <h2><span className="nc-coin-icon" aria-hidden="true"><Heart size={15} strokeWidth={2.4} /></span>{t('wallet.pack.total_coins', { coins: formatNumber(pack.total_coins) })}</h2>
-        <p>{formatPackPrice(pack)}{pack.bonus_coins > 0 && <> <span aria-hidden="true">·</span> <span className="nc-pack-bonus">{t('wallet.pack.includes_bonus', { coins: formatNumber(pack.bonus_coins) })}</span></>}</p>
-        <button className="btn primary nc-pack-buy" disabled={busyPackId !== null || payments === null} aria-busy={busyPackId === pack.id} onClick={() => void buy(pack)}>{busyPackId === pack.id ? (payments?.dummy_enabled ? "Adding coins…" : "Opening checkout…") : <>{"Buy coins"} <ArrowRight size={18} aria-hidden="true" /></>}</button>
-        {payments === null ? <small>{"Checking checkout…"}</small> : paymentsDisabled ? <small>{"Checkout is unavailable right now."}</small> : !payments.dummy_enabled && <small>{"Secure checkout by Razorpay."}</small>}
+    {packs !== null && packs.length > 0 && <div className="nc-coin-grid">{packs.map((pack) => {
+      const percent = bonusPercent(pack.coins, pack.bonus_coins);
+      const bonusLine = pack.bonus_coins > 0 ? (percent >= 1 ? `${percent}% More` : `+${formatNumber(pack.bonus_coins)} bonus`) : '';
+      const total = formatNumber(pack.total_coins);
+      const price = formatPackPrice(pack);
+      const busy = busyPackId === pack.id;
+      return <article ref={reveal} className="nc-coin-tile" key={pack.id}>
+        {pack.label && packBadge(pack.label)}
+        <p className="nc-coin-tile-total"><Coins size={18} aria-hidden="true" /><strong>{total}</strong></p>
+        <p className="nc-coin-tile-bonus">{bonusLine}</p>
+        <CoinPackArt key={pack.image_url ?? ""} imageUrl={pack.image_url} tier={packTiers.get(pack.id) ?? 1} />
+        <button type="button" className="nc-coin-tile-buy" disabled={busyPackId !== null || payments === null} aria-busy={busy} aria-label={busy ? undefined : `Buy ${total} coins for ${price}`} onClick={() => void buy(pack)}>{busy ? (payments?.dummy_enabled ? "Adding coins…" : "Opening checkout…") : price}</button>
       </article>;
     })}</div>}
 

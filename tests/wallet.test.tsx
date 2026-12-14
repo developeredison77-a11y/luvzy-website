@@ -41,18 +41,52 @@ describe('wallet and Razorpay coin purchase', () => {
   });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); delete window.Razorpay; });
 
-  it('renders server packages and balance in the existing wallet cards', async () => {
+  it('renders server packages as compact tiles with bonus, badge, picture tier and balance', async () => {
     signInWithStubs({ balance: 610 });
     renderApp('/wallet');
 
-    expect(await screen.findByRole('heading', { name: /110 coins/ })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /300 coins/ })).toBeInTheDocument();
-    expect(screen.getByText('Includes 10 bonus')).toBeInTheDocument();
-    expect(screen.getByText('Includes 10 bonus').closest('p')).toHaveTextContent('₹20 · Includes 10 bonus');
-    expect(screen.getByText('MOST POPULAR').closest('article')).toHaveClass('popular');
+    const starter = await screen.findByRole('button', { name: 'Buy 110 coins for ₹20' });
+    const popular = screen.getByRole('button', { name: 'Buy 300 coins for ₹50' });
+    expect(starter).toHaveTextContent('₹20');
+    expect(starter.closest('article')).toHaveTextContent('110');
+    expect(starter.closest('article')).toHaveTextContent('10% More');
+    expect(starter.closest('article')).toHaveTextContent('Starter');
+    expect(popular.closest('article')).toHaveTextContent('Most popular');
+    expect(popular.closest('article')).not.toHaveTextContent('More');
+    expect(starter.closest('article')?.querySelector('img')).toHaveAttribute('src', '/images/coin-packs/tier-1.png');
+    expect(popular.closest('article')?.querySelector('img')).toHaveAttribute('src', '/images/coin-packs/tier-6.png');
+    expect(starter.closest('article')?.querySelector('img')).toHaveAttribute('aria-hidden', 'true');
     await waitFor(() => expect(document.querySelector('.wallet-balance strong')).toHaveTextContent('610'));
-    expect(screen.getAllByRole('button', { name: 'Buy coins' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^Buy \d/ })).toHaveLength(2);
     expect(screen.queryByText(/demo only|sample coins|fictional/i)).not.toBeInTheDocument();
+  });
+
+  it('shows the admin-uploaded pack image, and the tier art when image_url is null or invalid', async () => {
+    vi.spyOn(customerApi, 'walletPackages').mockResolvedValue({ data: [
+      { ...coinPackages[0], image_url: 'http://localhost:8030/storage/coin-packs/a.png' },
+      { ...coinPackages[1], image_url: null },
+      { ...coinPackages[1], id: 3, code: 'BAD', price: '70.00', price_minor: 7000, label: null, image_url: 'javascript:alert(1)' },
+    ] });
+    signInWithStubs({ balance: 610 });
+    renderApp('/wallet');
+    const first = await screen.findByRole('button', { name: 'Buy 110 coins for ₹20' });
+    const imgs = document.querySelectorAll('img.nc-coin-tile-art');
+    expect(first.closest('article')?.querySelector('img')).toHaveAttribute('src', 'http://localhost:8030/storage/coin-packs/a.png');
+    expect(imgs[1]).toHaveAttribute('src', expect.stringMatching(/^\/images\/coin-packs\/tier-\d\.png$/));
+    expect(imgs[2]).toHaveAttribute('src', expect.stringMatching(/^\/images\/coin-packs\/tier-\d\.png$/));
+  });
+
+  it('falls back to the tier art once when the uploaded image fails to load', async () => {
+    vi.spyOn(customerApi, 'walletPackages').mockResolvedValue({ data: [{ ...coinPackages[0], image_url: 'https://cdn.example.com/missing.png' }] });
+    signInWithStubs({ balance: 610 });
+    renderApp('/wallet');
+    const buy = await screen.findByRole('button', { name: 'Buy 110 coins for ₹20' });
+    const img = buy.closest('article')!.querySelector('img')!;
+    expect(img).toHaveAttribute('src', 'https://cdn.example.com/missing.png');
+    act(() => { img.dispatchEvent(new Event('error')); });
+    await waitFor(() => expect(img).toHaveAttribute('src', '/images/coin-packs/tier-1.png'));
+    act(() => { img.dispatchEvent(new Event('error')); });
+    expect(img).toHaveAttribute('src', '/images/coin-packs/tier-1.png');
   });
 
   it('confirms and completes a clearly labelled demo purchase without opening Razorpay', async () => {
@@ -65,7 +99,7 @@ describe('wallet and Razorpay coin purchase', () => {
 
     expect(await screen.findByRole('heading', { name: 'Coin Packages' })).toBeInTheDocument();
     expect(screen.getByText('DEMO CHECKOUT')).toBeInTheDocument();
-    await user.click((await screen.findAllByRole('button', { name: 'Buy coins' }))[0]);
+    await user.click((await screen.findAllByRole('button', { name: /^Buy \d/ }))[0]);
 
     await waitFor(() => expect(demoPurchase).toHaveBeenCalledWith(1, expect.stringMatching(/^[0-9a-f-]{36}$/)));
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('no payment will be charged'));
@@ -81,7 +115,7 @@ describe('wallet and Razorpay coin purchase', () => {
     const user = userEvent.setup();
     renderApp('/wallet');
 
-    await user.click((await screen.findAllByRole('button', { name: 'Buy coins' }))[0]);
+    await user.click((await screen.findAllByRole('button', { name: /^Buy \d/ }))[0]);
     expect(demoPurchase).not.toHaveBeenCalled();
     expect(document.querySelector('.wallet-balance strong')).toHaveTextContent('500');
   });
@@ -94,7 +128,7 @@ describe('wallet and Razorpay coin purchase', () => {
     const user = userEvent.setup();
     renderApp('/wallet');
 
-    await user.click((await screen.findAllByRole('button', { name: 'Buy coins' }))[0]);
+    await user.click((await screen.findAllByRole('button', { name: /^Buy \d/ }))[0]);
     await waitFor(() => expect(sessions).toHaveLength(1));
     expect(createOrder).toHaveBeenCalledWith(1, expect.stringMatching(/^[0-9a-f-]{36}$/));
     expect(sessions[0].options).toMatchObject({ key: 'rzp_test_abc', order_id: 'order_ABC', amount: 2000, currency: 'INR', prefill: { contact: '+919999999999' } });
@@ -122,7 +156,7 @@ describe('wallet and Razorpay coin purchase', () => {
     const user = userEvent.setup();
     renderApp('/wallet');
 
-    const buy = (await screen.findAllByRole('button', { name: 'Buy coins' }))[0];
+    const buy = (await screen.findAllByRole('button', { name: /^Buy \d/ }))[0];
     await user.click(buy);
     await waitFor(() => expect(sessions).toHaveLength(1));
     expect(screen.getAllByRole('button', { name: /opening checkout/i })).toHaveLength(1);
@@ -131,8 +165,8 @@ describe('wallet and Razorpay coin purchase', () => {
     expect(await screen.findByText('Payment cancelled')).toBeInTheDocument();
     expect(failure).toHaveBeenCalledWith(12, { reason: 'cancelled' });
     expect(verify).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Buy coins' })).toHaveLength(2));
-    await user.click(screen.getAllByRole('button', { name: 'Buy coins' })[0]);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Buy \d/ })).toHaveLength(2));
+    await user.click(screen.getAllByRole('button', { name: /^Buy \d/ })[0]);
     await waitFor(() => expect(sessions).toHaveLength(2));
     expect(createOrder).toHaveBeenCalledTimes(2);
     expect(createOrder.mock.calls[0][1]).not.toBe(createOrder.mock.calls[1][1]);
@@ -146,14 +180,14 @@ describe('wallet and Razorpay coin purchase', () => {
     const user = userEvent.setup();
     renderApp('/wallet');
 
-    await user.click((await screen.findAllByRole('button', { name: 'Buy coins' }))[0]);
+    await user.click((await screen.findAllByRole('button', { name: /^Buy \d/ }))[0]);
     await waitFor(() => expect(sessions).toHaveLength(1));
     sessions[0].failed?.({ error: { code: 'BAD_REQUEST_ERROR', description: 'Card declined by the bank', metadata: { payment_id: 'pay_9' } } });
     expect(await screen.findByText('Payment failed')).toBeInTheDocument();
     expect(screen.getByText('Card declined by the bank')).toBeInTheDocument();
     expect(failure).toHaveBeenCalledWith(12, { reason: 'failed', code: 'BAD_REQUEST_ERROR', description: 'Card declined by the bank', razorpay_payment_id: 'pay_9' });
     sessions[0].options.modal?.ondismiss?.();
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Buy coins' })).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Buy \d/ })).toHaveLength(2));
     expect(failure).toHaveBeenCalledOnce();
   });
 
@@ -165,7 +199,7 @@ describe('wallet and Razorpay coin purchase', () => {
     const user = userEvent.setup();
     renderApp('/wallet');
 
-    await user.click((await screen.findAllByRole('button', { name: 'Buy coins' }))[0]);
+    await user.click((await screen.findAllByRole('button', { name: /^Buy \d/ }))[0]);
     await waitFor(() => expect(sessions).toHaveLength(1));
     sessions[0].options.handler({ razorpay_order_id: 'order_ABC', razorpay_payment_id: 'pay_1', razorpay_signature: 'bad' });
 
@@ -186,7 +220,7 @@ describe('wallet and Razorpay coin purchase', () => {
     const user = userEvent.setup();
     renderApp('/wallet');
 
-    await user.click((await screen.findAllByRole('button', { name: 'Buy coins' }))[0]);
+    await user.click((await screen.findAllByRole('button', { name: /^Buy \d/ }))[0]);
     await waitFor(() => expect(sessions).toHaveLength(1));
     vi.mocked(customerApi.wallet).mockResolvedValue(wallet(720));
     sessions[0].options.handler({ razorpay_order_id: 'order_ABC', razorpay_payment_id: 'pay_1', razorpay_signature: 'sig' });
@@ -211,7 +245,7 @@ describe('wallet and Razorpay coin purchase', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       renderApp('/wallet');
 
-      await user.click((await screen.findAllByRole('button', { name: 'Buy coins' }))[0]);
+      await user.click((await screen.findAllByRole('button', { name: /^Buy \d/ }))[0]);
       await waitFor(() => expect(sessions).toHaveLength(1));
       vi.mocked(customerApi.wallet).mockResolvedValue(wallet(720));
       sessions[0].options.handler({ razorpay_order_id: 'order_ABC', razorpay_payment_id: 'pay_1', razorpay_signature: 'sig' });
@@ -239,7 +273,7 @@ describe('wallet and Razorpay coin purchase', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       renderApp('/wallet');
 
-      await user.click((await screen.findAllByRole('button', { name: 'Buy coins' }))[0]);
+      await user.click((await screen.findAllByRole('button', { name: /^Buy \d/ }))[0]);
       await waitFor(() => expect(sessions).toHaveLength(1));
       const walletCalls = vi.mocked(customerApi.wallet).mock.calls.length;
       vi.mocked(customerApi.wallet).mockResolvedValue(wallet(720));
@@ -265,7 +299,7 @@ describe('wallet and Razorpay coin purchase', () => {
 
     expect(await screen.findByText('Payments are not configured yet.')).toBeInTheDocument();
     expect(screen.getByText('UNAVAILABLE')).toBeInTheDocument();
-    await user.click(screen.getAllByRole('button', { name: 'Buy coins' })[0]);
+    await user.click(screen.getAllByRole('button', { name: /^Buy \d/ })[0]);
     expect(await screen.findByText('Payments unavailable')).toBeInTheDocument();
     expect(createOrder).not.toHaveBeenCalled();
     expect(sessions).toHaveLength(0);
@@ -278,9 +312,9 @@ describe('wallet and Razorpay coin purchase', () => {
     const user = userEvent.setup();
     renderApp('/wallet');
 
-    await user.click((await screen.findAllByRole('button', { name: 'Buy coins' }))[0]);
+    await user.click((await screen.findAllByRole('button', { name: /^Buy \d/ }))[0]);
     expect(await screen.findByText('Could not start payment')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Buy coins' })[0]).toBeEnabled());
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Buy \d/ })[0]).toBeEnabled());
   });
 
   it('lists transactions and loads further pages on request', async () => {
@@ -398,7 +432,7 @@ describe('wallet and Razorpay coin purchase', () => {
     const user = userEvent.setup();
     renderApp('/wallet');
 
-    await user.click((await screen.findAllByRole('button', { name: 'Buy coins' }))[0]);
+    await user.click((await screen.findAllByRole('button', { name: /^Buy \d/ }))[0]);
     await waitFor(() => expect(sessions).toHaveLength(1));
     const before = list.mock.calls.length;
     list.mockResolvedValue({ data: [order({ id: 12, status: 'paid', package_name: 'Fresh pack' })], meta: { current_page: 1, last_page: 1, per_page: 20, total: 1 } });
@@ -417,7 +451,7 @@ describe('wallet and Razorpay coin purchase', () => {
 
     expect(await screen.findByText('Coin purchases are not available here yet.')).toBeInTheDocument();
     expect(screen.queryByText('Payments are not configured yet.')).not.toBeInTheDocument();
-    await user.click(screen.getAllByRole('button', { name: 'Buy coins' })[0]);
+    await user.click(screen.getAllByRole('button', { name: /^Buy \d/ })[0]);
     expect(createOrder).not.toHaveBeenCalled();
   });
 
@@ -428,9 +462,9 @@ describe('wallet and Razorpay coin purchase', () => {
     const user = userEvent.setup();
     renderApp('/wallet');
 
-    await user.click((await screen.findAllByRole('button', { name: 'Buy coins' }))[0]);
+    await user.click((await screen.findAllByRole('button', { name: /^Buy \d/ }))[0]);
     expect(await screen.findByText('Could not start payment')).toBeInTheDocument();
     expect(screen.getAllByText('Coin purchases are not available on this platform.').length).toBeGreaterThan(0);
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Buy coins' })[0]).toBeEnabled());
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Buy \d/ })[0]).toBeEnabled());
   });
 });

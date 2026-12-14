@@ -133,3 +133,13 @@ html body .nc-member-profile-page{--mp-panel:linear-gradient(155deg,#241339f2,#1
 :where([dir="rtl"]) .nc-member-profile-page .nc-member-profile-safety button{padding-right:0;padding-left:24px}
 :where([dir="rtl"]) .nc-member-profile-page .nc-member-profile-safety button+button{padding-left:0;padding-right:24px}
 }
+
+/* Design review 2026-12-14 (approved): on phones the member actions take less height. Like stays full width and
+   Message / Video call / Audio call share one row; a girl's Send interest and Message sit side by side. */
+@media (max-width:520px){
+  .nc-member-profile-page .nc-member-profile-actions.has-4{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .nc-member-profile-page .nc-member-profile-actions.has-4>:first-child{grid-column:1/-1}
+  .nc-member-profile-page .nc-member-profile-actions.has-4>:not(:first-child){flex-direction:column;gap:6px;min-height:72px;padding:8px 6px;border-radius:20px;font-size:14px}
+  .nc-member-profile-page .nc-member-profile-actions.has-2{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .nc-member-profile-page .nc-member-profile-actions.has-2>*{padding:0 12px;font-size:15px;gap:8px}
+}

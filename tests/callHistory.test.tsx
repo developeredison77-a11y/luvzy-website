@@ -90,7 +90,7 @@ describe('call history', () => {
 
   it('Call Again hands the call off to the mobile app instead of starting one on the web', async () => {
     signInWithStubs({ balance: 500 });
-    vi.spyOn(customerApi, 'calls').mockResolvedValue({ data: [row(1, 'Dev')], meta: meta(1, 1, 1) });
+    vi.spyOn(customerApi, 'calls').mockResolvedValue({ data: [row(1, 'Dev', { peer: { id: 31, name: 'Dev', age: 26, photo: '/images/offline_3.webp', role: 'girl', call_options: { audio: false, video: true } } })], meta: meta(1, 1, 1) });
     const startCall = vi.spyOn(customerApi, 'startCall');
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderApp('/calls');
@@ -100,6 +100,26 @@ describe('call history', () => {
     expect(within(handoff).getByText(/open the app to call dev/i)).toBeInTheDocument();
     expect(within(handoff).getByRole('link', { name: /get it on google play/i })).toHaveAttribute('href', expect.stringContaining('play.google.com'));
     expect(startCall).not.toHaveBeenCalled();
+  });
+
+  it('hides Call Again when the peer call_options is null, false for that type, or missing', async () => {
+    signInWithStubs({ balance: 500 });
+    const peer = (id: number, name: string, call_options: { audio: boolean; video: boolean } | null | undefined) => ({ id, name, age: 26, photo: '/images/offline_3.webp', role: 'girl' as const, ...(call_options === undefined ? {} : { call_options }) });
+    vi.spyOn(customerApi, 'calls').mockResolvedValue({
+      data: [
+        row(1, 'Nullo', { peer: peer(31, 'Nullo', null) }),
+        row(2, 'Videooff', { peer: peer(32, 'Videooff', { audio: true, video: false }) }),
+        row(3, 'Missing', { peer: peer(33, 'Missing', undefined) }),
+        row(4, 'Audioyes', { type: 'audio', peer: peer(34, 'Audioyes', { audio: true, video: false }) }),
+      ],
+      meta: meta(1, 1, 4),
+    });
+    renderApp('/calls');
+
+    await screen.findByLabelText('Call history');
+    const buttons = await screen.findAllByRole('button', { name: 'Call Again' });
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].closest('article')).toHaveTextContent('Audioyes');
   });
 
   it('removes a call from history through the API from the row delete action', async () => {

@@ -933,6 +933,7 @@ describe('Home featured spotlight', () => {
     renderApp('/home');
     const card = (await screen.findByRole('heading', { name: /Rahul/ })).closest('section')!;
     expect(within(card).queryByRole('button', { name: /Video Call/ })).not.toBeInTheDocument();
+    expect(card.querySelector('.nc-featured-profile-actions')).toHaveClass('is-interest');
     expect(within(card).getByRole('link', { name: /Chat now/ })).toBeInTheDocument();
     expect(within(card).getByRole('img', { name: /^Featured today, / })).toBeInTheDocument();
     expect(within(card).queryByRole('link', { name: /Get featured for a day/ })).not.toBeInTheDocument();

@@ -656,10 +656,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await signIn(page);
     await page.goto('/wallet');
 
-    await expect(page.getByRole('heading', { name: /110 coins/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Buy 110 coins for ₹20' })).toBeVisible();
     await expect(page.locator('.wallet-balance strong')).toContainText('250');
     await expect(page.getByText(/demo only|sample coins/i)).toHaveCount(0);
-    await page.getByRole('button', { name: 'Buy coins' }).first().click();
+    await page.getByRole('button', { name: /^Buy \d/ }).first().click();
     await expect(page.getByText('110 coins were added to your wallet.')).toBeVisible();
     await expect(page.locator('.wallet-balance strong')).toContainText('360');
     await expect(page.locator('.nc-header-wallet')).toContainText('360');

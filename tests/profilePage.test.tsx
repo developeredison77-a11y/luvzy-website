@@ -117,7 +117,7 @@ describe('Member profile page (/u/{handle})', () => {
     expect(await screen.findByRole('heading', { name: 'Aadhya Nair, 22', level: 1 })).toBeInTheDocument();
     expect(screen.getByText('Online now')).toBeInTheDocument();
     const facts = screen.getByRole('list', { name: 'Profile details' });
-    expect(within(facts).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Mumbai', 'HR Manager', '22 years']);
+    expect(within(facts).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Mumbai', 'HR Manager']);
     expect(screen.getByRole('heading', { name: 'About Aadhya Nair' })).toBeInTheDocument();
     expect(screen.getByText('Coffee first, then everything else.')).toBeInTheDocument();
     const interests = screen.getByRole('heading', { name: 'Interests' }).parentElement!;

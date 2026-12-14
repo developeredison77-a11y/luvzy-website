@@ -256,6 +256,8 @@ export type WalletSummary = { balance: number; unit: string; payments: WalletPay
 export type CoinPackage = {
   id: number; code: string; name: string; coins: number; bonus_coins: number; total_coins: number;
   price_minor: number; price: string; currency: string; label: string | null;
+  /** Admin-uploaded coin art (absolute URL). Null or absent on an older API: use the built-in tier art. */
+  image_url?: string | null;
 };
 export type WalletTransaction = {
   id: string; direction: 'credit' | 'debit'; coins: number; balance_after: number | null;
@@ -275,7 +277,7 @@ export type RazorpayFailureReport = { reason: 'cancelled' | 'failed'; code?: str
 export type CallType = 'audio' | 'video';
 export type CallStatus = 'ringing' | 'ongoing' | 'ended' | 'rejected' | 'missed' | 'cancelled' | 'failed';
 export type CallEndReason = 'hangup' | 'insufficient_balance' | 'connection_lost' | 'timeout' | 'rejected' | 'cancelled' | 'blocked' | 'ineligible' | 'admin_ended';
-export type CallPeer = { id: number; handle?: string; name: string; age: number | null; photo: string | null; role: 'boy' | 'girl' };
+export type CallPeer = { id: number; handle?: string; name: string; age: number | null; photo: string | null; role: 'boy' | 'girl'; call_options?: { audio: boolean; video: boolean } | null };
 export type CallPayload = {
   id: number; type: CallType; mode: 'direct' | 'random'; status: CallStatus; direction: 'incoming' | 'outgoing'; peer: CallPeer;
   rate_coins_per_minute: number; is_billable: boolean; billed_minutes: number; coins_charged: number;

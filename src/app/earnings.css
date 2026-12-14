@@ -139,3 +139,6 @@
 .earnings-secret-toggle:hover{color:#fff}
 .earnings-secret-toggle:focus-visible{outline:2px solid #c084fc;outline-offset:-2px}
 .earnings-period-label{color:#ead6ee;font-size:12px;font-weight:600;white-space:nowrap}
+
+/* Design review 2026-12-14 (approved): on phones the hero art sits fully on screen instead of being cut off at the edge. */
+@media(max-width:720px){.earnings-hero-art{right:-2px;top:-4px;transform:scale(.56)}:where([dir="rtl"]) .earnings-hero-art{right:auto;left:-2px;transform-origin:top left}}
