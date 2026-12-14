@@ -108,6 +108,24 @@ describe('wallet and Razorpay coin purchase', () => {
     await waitFor(() => expect(document.querySelector('.wallet-balance strong')).toHaveTextContent('610'));
   });
 
+  it('reloads the packs after a credited purchase so a first-purchase-only Welcome plan disappears', async () => {
+    signInWithStubs({ balance: 500, paymentsDummyEnabled: true });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const packs = vi.spyOn(customerApi, 'walletPackages')
+      .mockResolvedValueOnce({ data: coinPackages })
+      .mockResolvedValue({ data: coinPackages.slice(1) });
+    vi.spyOn(customerApi, 'createDemoWalletPurchase').mockResolvedValue({ data: { order: order({ status: 'paid' }), wallet: { balance: 610 } } });
+    const user = userEvent.setup();
+    renderApp('/coin-packages');
+
+    await user.click(await screen.findByRole('button', { name: 'Buy 110 coins for ₹20' }));
+
+    expect(await screen.findByText('Coins added')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Buy 110 coins for ₹20' })).not.toBeInTheDocument());
+    expect(packs.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole('button', { name: 'Buy 300 coins for ₹50' })).toBeInTheDocument();
+  });
+
   it('does not create a demo purchase when the customer cancels confirmation', async () => {
     signInWithStubs({ paymentsDummyEnabled: true });
     vi.spyOn(window, 'confirm').mockReturnValue(false);

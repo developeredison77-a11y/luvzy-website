@@ -4514,13 +4514,14 @@ function CoinPackagesPage() {
     return () => { mounted.current = false; };
   }, []);
 
-  const loadPacks = useCallback(async (signal?: AbortSignal) => {
-    setPacksError('');
+  // background: a reload after a purchase or a realtime change keeps the shown packs when it fails.
+  const loadPacks = useCallback(async (signal?: AbortSignal, background = false) => {
+    if (!background) setPacksError('');
     try {
       const response = await customerApi.walletPackages(signal);
-      if (!signal?.aborted) setPacks(response.data);
+      if (!signal?.aborted) { setPacks(response.data); setPacksError(''); }
     } catch (cause) {
-      if (!signal?.aborted) setPacksError(cause instanceof Error && cause.message ? cause.message : "Coin packs could not be loaded.");
+      if (!signal?.aborted && !background) setPacksError(cause instanceof Error && cause.message ? cause.message : "Coin packs could not be loaded.");
     }
   }, []);
   const loadTransactions = useCallback(async (pageNumber: number, signal?: AbortSignal) => {
@@ -4548,6 +4549,8 @@ function CoinPackagesPage() {
   }, []);
   useRealtimeRefresh(['wallet', 'calls'], () => {
     void useWalletStore.getState().refresh();
+    // A purchase credited elsewhere can remove the first-purchase-only Welcome plan.
+    void loadPacks(undefined, true);
     void loadTransactions(1);
     void loadOrders(1);
   });
@@ -4567,6 +4570,8 @@ function CoinPackagesPage() {
     else void useWalletStore.getState().refresh();
     setNotice('');
     showToast({ type: 'success', title: "Coins added", message: t('wallet.toast.coins_added_message', { coins: formatNumber(order.coins) }) });
+    // The first purchase removes the Welcome plan.
+    void loadPacks(undefined, true);
     void loadTransactions(1);
     void loadOrders(1);
   };
