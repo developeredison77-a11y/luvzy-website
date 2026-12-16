@@ -88,26 +88,27 @@ describe('Home page', () => {
     expect(await screen.findByRole('heading', { name: /good to see you, home/i })).toBeInTheDocument();
     expect(screen.getAllByRole('status').map((node) => node.textContent)).toEqual(expect.arrayContaining([expect.stringMatching(/loading today.s activity/i)]));
     expect(screen.getByLabelText('Community activity')).toHaveAttribute('aria-busy', 'true');
-    expect(screen.getByText('Loading featured spotlight', { selector: '.sr-only' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Loading featured spotlight' })).toHaveAttribute('aria-busy', 'true');
+    // The Spotlight card is the real promotion card, rendered inert inside a skeleton scope.
+    expect(screen.getByText('Loading featured spotlight', { selector: '.sr-only' })).toHaveAttribute('role', 'status');
+    expect(document.querySelector('.sk-scope .nc-spotlight-promotion')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Your Moment in the Spotlight' })).not.toBeInTheDocument();
     const likedYouSection = document.getElementById('home-liked-you') as HTMLElement;
     expect(likedYouSection).toHaveAttribute('aria-busy', 'true');
-    expect(likedYouSection.querySelector('.nc-home-favorites-skeleton')).toBeInTheDocument();
+    expect(likedYouSection.querySelector('.sk-scope .nc-interest-card')).toBeInTheDocument();
     // Sections that already have data swap independently of the slow ones.
     expect(await screen.findByText(/no eligible profiles are online/i)).toBeInTheDocument();
-    expect(document.querySelector('.nc-home-active-skeleton')).not.toBeInTheDocument();
+    expect(document.querySelector('.nc-connect-section .sk-scope')).not.toBeInTheDocument();
 
     likes.resolve(likesPage([receivedLike(810, 'Aarohi')]));
     expect(await screen.findByRole('link', { name: /View Aarohi's profile/ })).toBeInTheDocument();
     expect(likedYouSection).toHaveAttribute('aria-busy', 'false');
     expect(screen.getByLabelText('Community activity')).toHaveAttribute('aria-busy', 'false');
     expect(screen.getByRole('link', { name: /1 liked you/i })).toHaveAttribute('href', '/likes');
-    expect(screen.queryByRole('region', { name: 'Loading featured spotlight' })).toBeInTheDocument();
+    expect(screen.getByText('Loading featured spotlight', { selector: '.sr-only' })).toBeInTheDocument();
 
     spotlight.resolve(spotlightSettings);
     expect(await screen.findByRole('heading', { name: 'Your Moment in the Spotlight' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Loading featured spotlight' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Loading featured spotlight', { selector: '.sr-only' })).not.toBeInTheDocument();
   });
 
   it('opens the member profile when a Liked you card is activated, by click and by keyboard', async () => {
@@ -1041,7 +1042,7 @@ describe('Home hero cards', () => {
     withMyPhoto('http://me/photo.jpg');
     stubHome();
     renderApp('/home');
-    const images = await waitFor(async () => { const value = await heroImages(); expect(value.front).toBeTruthy(); return value; });
+    const images = await waitFor(async () => { const value = await heroImages(); expect(value.front).toMatch(/portrait\.webp$/); return value; });
     expect(images.front).toMatch(/\/images\/users\/default\/girl_portrait\.webp$/);
     expect(images.back).toBe('http://me/photo.jpg');
   });
@@ -1054,7 +1055,7 @@ describe('Home hero cards', () => {
     useDemoStore.setState((state) => ({ profile: { ...state.profile, photo: undefined } }));
     stubHome();
     renderApp('/home');
-    const images = await waitFor(async () => { const value = await heroImages(); expect(value.front).toBeTruthy(); return value; });
+    const images = await waitFor(async () => { const value = await heroImages(); expect(value.front).toMatch(/portrait\.webp$/); return value; });
     expect(images.front).toMatch(/\/images\/users\/default\/boy_portrait\.webp$/);
     expect(images.back).toBeNull();
     expect(images.backText).toBe('D');

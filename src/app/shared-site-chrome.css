@@ -60,3 +60,9 @@
 /* RTL mirror of the physical left/right declarations in this file (2 rules, source order). */
 :where([dir="rtl"]) .nc-chat-unread-badge{right:auto;left:-7px}
 :where([dir="rtl"]) .bottom-btn .nc-chat-unread-badge{right:auto;left:calc(50% - 19px)}
+/* Shown for a moment while a page that loads on demand arrives. */
+.lazy-page-loading{min-height:40vh;display:grid;gap:14px;align-content:start;padding-block:28px;color:#b9adca;font-size:14px}
+.lazy-page-loading h1{margin:0;color:#f8f2ff;font-size:36px;line-height:1.15}
+.lazy-page-loading p{margin:0;max-width:640px}
+.lazy-page-card{display:grid;gap:10px;padding:22px;border:1px solid var(--line);border-radius:20px;background:#ffffff08}
+.lazy-page-card h2{margin:0;color:#f8f2ff;font-size:20px}

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { TextWithLinks, englishLocale, englishText } from '../text';
-import { LegalDocumentNotices, LegalSkeletonCards, LegalSkeletonText } from './LegalDocumentParts';
+import { LegalDocumentNotices } from './LegalDocumentParts';
+import { MaybeSkeleton } from './SkeletonScope';
+import { SKELETON_GUIDELINE_SECTIONS } from './skeletonData';
 import { useLegalDocument, type GuidelinesDocument } from './useLegalDocument';
 import './community-guidelines.css';
 
@@ -14,6 +16,9 @@ export default function LuvzyCommunityGuidelines() {
   const t = englishText;
   const doc = useLegalDocument<GuidelinesDocument>('community-guidelines');
   const content = doc.data;
+  // While the document loads, the same cards render placeholder sections inside a skeleton scope.
+  const loadingDoc = doc.status === 'loading';
+  const sections = content?.sections ?? (loadingDoc ? SKELETON_GUIDELINE_SECTIONS as NonNullable<typeof content>['sections'] : undefined);
   const { locale, direction } = englishLocale();
   const [selectedId, setActiveId] = useState('');
   const activeId = selectedId || content?.sections[0]?.id || '';
@@ -41,7 +46,7 @@ export default function LuvzyCommunityGuidelines() {
             <span className="eyebrow"><span className="star">✦</span> {"A SAFER SPACE STARTS WITH US"}</span>
             <h1><TextWithLinks k="help.legal_page.guidelines_title" params={{ br: <br />, accent: <span className="gradient">{"with respect."}</span> }} /></h1>
             <p className="lead">{"Real people. Clear boundaries. Meaningful conversations. These guidelines explain the behavior we expect across LUVZY—from the first hello to every video call."}</p>
-            <div className="hero-meta"><span>{"Community Guidelines"}</span><span className="meta-dot"/>{content ? <span>{t('help.legal_page.updated', { date: content.lastUpdated })}</span> : <span><LegalSkeletonText width="inline" /></span>}<span className="meta-dot"/><span>{"Adults 18+ only"}</span></div>
+            <div className="hero-meta"><span>{"Community Guidelines"}</span><span className="meta-dot"/><MaybeSkeleton skeleton={!content} label=""><span>{t('help.legal_page.updated', { date: content?.lastUpdated ?? '1 January 2026' })}</span></MaybeSkeleton><span className="meta-dot"/><span>{"Adults 18+ only"}</span></div>
           </div>
           <div className="hero-mark" aria-hidden="true"><div className="shield-glass"><svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M50 9C62 19 75 21 87 23V48C87 68 73 82 50 92C27 82 13 68 13 48V23C25 21 38 19 50 9Z" fill="#8B3BCB" fillOpacity=".22" stroke="#E7B3FA" strokeWidth="4"/><path d="M31 50L44 63L70 36" stroke="#F4C5FC" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"/></svg></div></div>
         </div>
@@ -71,18 +76,17 @@ export default function LuvzyCommunityGuidelines() {
             <h2>{"EXPLORE THE GUIDELINES"}</h2>
             {content && <p className="section-count">{t('help.legal_page.guidelines_standards_count', { count: content.sections.length })}</p>}
             <nav className="toc-links" aria-label={"Guidelines sections"} {...doc.attrs}>
-              {content?.sections.map(s => <a key={s.id} href={`#${s.id}`} className={activeId===s.id?'active':undefined} aria-current={activeId===s.id?'location':undefined}>{s.title}</a>)}
+              <MaybeSkeleton skeleton={loadingDoc && !content} label="">{sections?.map(s => <a key={s.id} href={`#${s.id}`} className={activeId===s.id?'active':undefined} aria-current={activeId===s.id?'location':undefined}>{s.title}</a>)}</MaybeSkeleton>
             </nav>
           </aside>
           <div className="policy-content" aria-busy={doc.status === 'loading'} {...doc.attrs}>
-            {doc.status === 'loading' && <LegalSkeletonCards cardClass="policy-card" />}
-            {content?.sections.map((s,i) => <section key={s.id} className="policy-card" id={s.id} aria-labelledby={`heading-${s.id}`}>
+            <MaybeSkeleton skeleton={loadingDoc && !content}>{sections?.map((s,i) => <section key={s.id} className="policy-card" id={s.id} aria-labelledby={`heading-${s.id}`}>
               <span className="section-label">{t('help.legal_page.section_label', { number: String(i+1).padStart(2,'0') })} <span className="section-tag">{s.tag}</span></span>
               <h2 id={`heading-${s.id}`}>{s.title}</h2>
               <p>{s.intro}</p>
               <ul>{s.bullets.map((item,j) => <li key={j}>{item}</li>)}</ul>
               {s.callout && <aside className={`policy-note ${s.id==='child-safety'?'danger-note':''}`}><strong>{"Before publishing:"}</strong> {s.callout}</aside>}
-            </section>)}
+            </section>)}</MaybeSkeleton>
             <section className="contact-panel" id="reporting-help" lang={locale} dir={direction}>
               <div><h2>{"Something doesn’t feel right?"}</h2><p>{"You don’t have to keep a conversation going. End the interaction, block or report when those controls are available, and contact support through the official Help Centre."}</p>
                 <div className="extra-actions"><a href="/help#contact-support">{`${"Get help"} ↗`}</a><a href="#report-and-block">{"How to report"}</a></div>

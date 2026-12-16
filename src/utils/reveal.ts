@@ -46,6 +46,8 @@ function getObserver(): IntersectionObserver | null {
 export function reveal(element: HTMLElement | null): (() => void) | void {
   if (!element) return;
   if (element.getAttribute('data-reveal') === 'shown') return;
+  // Skeleton placeholders (SkeletonScope) are always visible: they never wait for the scroll animation.
+  if (element.closest('.sk-scope')) return;
   const io = reducedMotion() ? null : getObserver();
   if (!io) return;
   element.setAttribute('data-reveal', 'pending');

@@ -78,7 +78,7 @@
 .spotlight-insufficient{margin:13px 0;padding:12px;border:1px solid #f8717166;border-radius:13px;background:#f8717118;color:#ffd0d0;font-size:12px;line-height:1.5}
 .spotlight-insufficient p{margin:5px 0 0}
 .spotlight-get-coins{display:inline-flex;margin-top:8px;padding:7px 14px;border-radius:999px;background:var(--sp-accent);color:#fff;font-size:12px;font-weight:750;text-decoration:none}
-.spotlight-error,.spotlight-loading{display:grid;justify-items:center;gap:12px;padding:34px;border:1px solid var(--sp-border);border-radius:18px;background:var(--sp-card);color:var(--sp-muted);text-align:center}
+.spotlight-error{display:grid;justify-items:center;gap:12px;padding:34px;border:1px solid var(--sp-border);border-radius:18px;background:var(--sp-card);color:var(--sp-muted);text-align:center}
 .spotlight-error-text{margin:10px 0;color:#ff9a9a;font-size:12px}
 
 .spotlight-history>p{margin:14px 0 0;color:var(--sp-muted);font-size:13px}

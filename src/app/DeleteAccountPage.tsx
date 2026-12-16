@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { TextWithLinks } from '../text';
 import { ApiRequestError, SESSION_ENDED_EVENT, customerApi, setAccountClosing, takeHeldSessionEnd } from '../services/customerApi';
+import { SkeletonScope } from './SkeletonScope';
 import { useDemoStore } from '../stores/demoStore';
 import { useWalletStore } from '../stores/walletStore';
 import './delete-account.css';
@@ -145,7 +146,7 @@ export default function DeleteAccountPage() {
               </div>
               <div className="panel signin-panel" role="tabpanel" id={`${uid}-panel-signed`} aria-labelledby={`${uid}-tab-signed`} hidden={method !== 'signed'}>
                 {closed ? <><h3>{"Your account has been closed"}</h3><p>{"You have been signed out and can no longer sign in with this account. If this was a mistake, contact support from Help & FAQ."}</p><a className="button-main" href="/">{"Back to home"} <span aria-hidden="true">↗</span></a></>
-                  : authStatus === 'checking' ? <p role="status">{"Checking your session…"}</p>
+                  : authStatus === 'checking' ? <SkeletonScope label="Loading…"><h3>{"Close your account"}</h3><p>{"This signs you out everywhere and stops you from signing in. You can’t close your account during a call or while a withdrawal is pending."}</p><label className="field"><span className="field-label">{"Type DELETE to confirm *"}</span><input type="text" readOnly /></label><button type="button" className="btn primary">{"Close my account"}</button></SkeletonScope>
                     : signedIn ? <form onSubmit={(event) => void closeAccount(event)} noValidate>
                       <h3>{"Close your account"}</h3>
                       <p>{"This signs you out everywhere and stops you from signing in. You can’t close your account during a call or while a withdrawal is pending."}</p>

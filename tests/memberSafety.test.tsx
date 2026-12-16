@@ -60,7 +60,7 @@ describe('member profile, safety and account closure', () => {
       const user = userEvent.setup();
       renderApp('/edit');
 
-      expect(await screen.findByLabelText(/date of birth/i)).toHaveValue('2000-01-01');
+      await waitFor(() => expect(screen.getByLabelText(/date of birth/i)).toHaveValue('2000-01-01'));
       expect(screen.getByLabelText('City')).toHaveValue('Mysuru');
       expect(screen.getByLabelText(/short introduction/i)).toHaveValue('Stored bio');
       expect(screen.getByLabelText(/full name/i)).toHaveAttribute('readonly');

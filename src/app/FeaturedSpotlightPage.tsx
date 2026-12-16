@@ -9,6 +9,8 @@ import { useRealtimeRefresh } from '../services/realtime';
 import { ModalPortal } from './dialog';
 import { useDialogAccessibility } from './useDialogAccessibility';
 import './featured-spotlight.css';
+import { MaybeSkeleton } from './SkeletonScope';
+import { SKELETON_SPOTLIGHT_PROFILE, SKELETON_SPOTLIGHT_SETTINGS } from './skeletonData';
 import { reveal } from '../utils/reveal';
 
 function dateInTimezone(value: Date, timezone: string) {
@@ -62,8 +64,8 @@ function ConfirmSpotlightDialog({ dates, coins, onConfirm, onCancel }: { dates: 
 export default function FeaturedSpotlightPage() {
   const t = englishText;
   const { locale } = englishLocale();
-  const [settings, setSettings] = useState<SpotlightSettings | null>(null);
-  const [profile, setProfile] = useState<HomeProfile | null>(null);
+  const [loadedSettings, setSettings] = useState<SpotlightSettings | null>(null);
+  const [loadedProfile, setProfile] = useState<HomeProfile | null>(null);
   const [bookings, setBookings] = useState<SpotlightBooking[]>([]);
   const [availability, setAvailability] = useState<SpotlightAvailability['data']>([]);
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
@@ -71,6 +73,9 @@ export default function FeaturedSpotlightPage() {
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
   const [weekOffset, setWeekOffset] = useState(0);
   const [loading, setLoading] = useState(true);
+  // While the page loads, the same layout renders a placeholder profile and settings inside a skeleton scope.
+  const settings = loading ? SKELETON_SPOTLIGHT_SETTINGS : loadedSettings;
+  const profile = loading ? SKELETON_SPOTLIGHT_PROFILE : loadedProfile;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [limitNote, setLimitNote] = useState('');
@@ -197,7 +202,7 @@ export default function FeaturedSpotlightPage() {
   return <section className="page spotlight-page">
     <header className="spotlight-heading"><span className="spotlight-mark"><Sparkles size={25} /></span><span className="eyebrow">{"LUVZY SPOTLIGHT"}</span><h1>{"Featured Spotlight"}</h1><p>{"Stand out. Get noticed. Make more connections."}</p></header>
     <ul className="spotlight-benefits"><li>{"Increased profile visibility"}</li><li>{"Exclusive featured placement"}</li><li>{"Choose your promotion dates"}</li><li>{"Featured profile badge"}</li><li>{"Pay with Luvzy Coins"}</li></ul>
-    {loading ? <div className="spotlight-loading" role="status">{"Loading your profile and available dates…"}</div> : error && !settings ? <div className="spotlight-error" role="alert"><p>{error}</p><button type="button" className="btn outline" onClick={() => void loadPage()}>{"Retry"}</button></div> : <>
+    {error && !settings ? <div className="spotlight-error" role="alert"><p>{error}</p><button type="button" className="btn outline" onClick={() => void loadPage()}>{"Retry"}</button></div> : <MaybeSkeleton skeleton={loading} label="Loading your profile and available dates"><>
       {profile && <article className="spotlight-preview"><span className="eyebrow">{"YOUR PROFILE PREVIEW"}</span><div className="spotlight-preview-card">{profile.photo ? <img src={profile.photo} alt={t('spotlight.photo_alt', { name: profile.name })} /> : <div className="spotlight-no-photo" aria-label={"No profile photo uploaded"}><UsersRound size={30} /></div>}<div><span className="spotlight-preview-badge"><Sparkles size={14} /> {"Featured Spotlight"}</span><h2>{profile.name}{profile.age ? `, ${profile.age}` : ''}</h2><p>{profile.city || "Location not set"}</p><p className="spotlight-preview-bio">{profile.bio || "Your profile introduction will appear here."}</p></div></div></article>}
       {settings?.visible ? <div className="spotlight-content-grid"><section className="spotlight-calendar-panel"><div className="spotlight-section-heading"><div><span className="eyebrow">{"BOOK YOUR DATES"}</span><h2>{"Choose your Spotlight days"}</h2></div></div>
         <div className="spotlight-pricing" role="group" aria-label={"Pricing"}><span className="spotlight-pricing-title">{"Pricing"}</span><ul>
@@ -227,7 +232,7 @@ export default function FeaturedSpotlightPage() {
         <p className="spotlight-summary-policy">{settings?.cancellation_policy}</p>
       </aside></div> : <p className="spotlight-summary-empty">{"Spotlight bookings are currently hidden. Your existing bookings remain available below."}</p>}
       {historySection}
-    </>}
+    </></MaybeSkeleton>}
     {confirmOpen && quote && <ConfirmSpotlightDialog dates={selectedDates.map((date) => formatCalendarDate(date, locale, { dateStyle: 'medium' }))} coins={formatNumber(quote.coins)} onConfirm={() => void buy()} onCancel={() => setConfirmOpen(false)} />}
   </section>;
 }

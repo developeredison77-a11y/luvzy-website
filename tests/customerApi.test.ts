@@ -31,6 +31,10 @@ describe('customerApi requests', () => {
     expect(mine).toBe(mineAgain);
     expect(calledUrls(fetchMock).filter((url) => url.endsWith('/home/stories/settings'))).toHaveLength(1);
     expect(calledUrls(fetchMock).filter((url) => url.endsWith('/home/stories/mine'))).toHaveLength(1);
+    // The heavy home snapshot is shared too.
+    const [home, homeAgain] = await Promise.all([customerApi.home(), customerApi.home()]);
+    expect(home).toBe(homeAgain);
+    expect(calledUrls(fetchMock).filter((url) => url.endsWith('/home'))).toHaveLength(1);
     // Different parameters are different requests; a settled request is fetched again next time.
     await Promise.all([customerApi.homeStories('all'), customerApi.homeStories('following'), customerApi.homeStories('all')]);
     expect(calledUrls(fetchMock).filter((url) => url.includes('/home/stories?filter='))).toHaveLength(2);

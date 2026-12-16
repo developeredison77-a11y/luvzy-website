@@ -78,6 +78,10 @@ export type HostPlan = {
   id: number; name: string; slug: string; description: string | null; is_default?: boolean;
   chat_message_limit: number; chat_coins_per_package: number; audio_coins_per_minute: number; video_coins_per_minute: number;
   commission_percentage?: string;
+  /** Lifetime completed withdrawals (paise) she needs before she may use this plan; absent on an older API. */
+  minimum_lifetime_withdrawal_minor?: number;
+  /** false: not unlocked yet. Absent on an older API: treated as unlocked (the server stays the authority). */
+  eligible?: boolean;
   earnings_paise?: { chat_package: number; audio_minute: number; video_minute: number };
 };
 /** `selected_at` null: the default plan from sign-up (not her own choice). `next_change_at` null: she can change now. */
@@ -90,7 +94,7 @@ export type SupportTopic = 'account' | 'coins' | 'earnings' | 'host_plan' | 'saf
 /** `reference` (SR-XXXXXXXX) addresses a request in URLs and the API; members never see its database id. */
 export type SupportRequestSummary = { reference: string; subject: string; topic: SupportTopic | null; status: SupportRequestStatus; unread_count: number; replied: boolean; last_message: string | null; last_message_at: string | null; created_at: string | null };
 export type SupportThread = { reference: string; subject: string; topic: SupportTopic | null; status: SupportRequestStatus; unread_count: number; created_at: string | null; messages: SupportMessage[] };
-export type CurrentHostPlan = { plan: HostPlan | null; selected_at: string | null; change_interval_days?: number; next_change_at?: string | null };
+export type CurrentHostPlan = { plan: HostPlan | null; selected_at: string | null; lifetime_withdrawn_minor?: number; change_interval_days?: number; next_change_at?: string | null };
 export type FavoriteProfile = {
   /** Numeric member id used for `/home/profile/:id`; `null` (with `can_open: false`) when the profile cannot be opened, absent on an older API. */
   id?: number | null; handle?: string | null; can_open?: boolean; profile_key: string; name: string; age: number | null; city: string;
@@ -456,7 +460,7 @@ export const customerApi = {
     const load = () => request<ChatConversationPage>(`/chat/conversations?${query}`, { signal, cache: 'no-store' });
     return signal ? load() : sharedRead(`chat/conversations?${query}`, load);
   },
-  hostPlans: (signal?: AbortSignal) => request<{ data: HostPlan[] }>('/host/plans', { signal, cache: 'no-store' }),
+  hostPlans: (signal?: AbortSignal) => request<{ data: HostPlan[]; lifetime_withdrawn_minor?: number }>('/host/plans', { signal, cache: 'no-store' }),
   currentHostPlan: (signal?: AbortSignal) => request<{ data: CurrentHostPlan }>('/host/plans/current', { signal, cache: 'no-store' }),
   selectHostPlan: (planId: number) => request<{ data: CurrentHostPlan }>('/host/plans/selection', { method: 'PUT', body: JSON.stringify({ plan_id: planId }) }),
   supportRequests: (signal?: AbortSignal) => request<{ data: SupportRequestSummary[] }>('/support/requests', { signal, cache: 'no-store' }),
@@ -489,7 +493,7 @@ export const customerApi = {
   promotionalPreference: (enabled: boolean) => request<NotificationPreferences>('/notification-preferences', { method: 'PATCH', body: JSON.stringify({ promotional_notifications_enabled: enabled }) }),
   /** Reports that the member opened or tapped an inbox notification. Callers ignore failures. */
   engagement: (id: number, event: 'opened' | 'clicked') => request(`/notifications/${id}/engagement`, { method: 'POST', body: JSON.stringify({ event, source: 'inbox' }) }, { quiet: true }),
-  home: () => request<HomeSnapshot>('/home'),
+  home: () => sharedRead('home', () => request<HomeSnapshot>('/home')),
   hostEarningsOverview: (signal?: AbortSignal) => request<HostEarningsApiResponse<HostEarningsOverview>>('/host/earnings/overview', { signal, cache: 'no-store' }),
   hostEarningsStatistics: (signal?: AbortSignal) => request<HostEarningsApiResponse<HostEarningsStatistics>>('/host/earnings/statistics', { signal, cache: 'no-store' }),
   hostEarningsChart: (period: HostEarningsChart['period'], signal?: AbortSignal) => request<HostEarningsApiResponse<HostEarningsChart>>(`/host/earnings/chart?period=${period}`, { signal, cache: 'no-store' }),

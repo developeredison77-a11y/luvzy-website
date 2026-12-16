@@ -502,15 +502,15 @@ test('Home shows its eligible profiles and Spotlight promotion responsively', as
 
 const tinyPng = { name: 'moment.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') };
 
-test('Home shows skeletons that mirror each section while data loads, then swaps them for real content', async ({ page }) => {
+test('Home renders the real sections as inert placeholders while data loads, then swaps them for real content', async ({ page }) => {
   test.setTimeout(60_000);
   await mockWebsiteApi(page, { profileType: 'boy', homeData: { delayMs: 6000 } });
   await signIn(page);
 
-  await expect(page.locator('.nc-home-hero-skeleton')).toBeVisible();
+  await expect(page.locator('.sk-scope .nc-home-hero')).toBeVisible();
   await expect(page.getByText('Loading Home overview', { exact: true })).toBeAttached();
   await expect(page.getByRole('heading', { name: /good to see you, browser/i })).toHaveCount(0);
-  await expect(page.locator('.nc-home-active-skeleton')).toBeVisible();
+  await expect(page.locator('.nc-connect-section .sk-scope')).toBeVisible();
   const loadingSnapshot = await page.evaluate(() => {
     const bounds = (selector: string) => {
       const element = document.querySelector(selector);
@@ -519,31 +519,30 @@ test('Home shows skeletons that mirror each section while data loads, then swaps
     };
     return {
       activityBusy: document.querySelector('.nc-today-activity')?.getAttribute('aria-busy'),
-      activeCount: document.querySelectorAll('.nc-active-skeleton-card').length,
-      storyCount: document.querySelectorAll('.nc-home-story-skeleton').length,
-      favoritesCount: document.querySelectorAll('.nc-home-favorites-skeleton .nc-interest-card').length,
-      activeNameRows: document.querySelectorAll('.nc-active-skeleton-info > *').length,
-      extraActiveText: document.querySelectorAll('.nc-active-skeleton-info .ncs-active-city, .nc-active-skeleton-info .nc-active-skeleton-detail').length,
-      hasSpotlight: Boolean(document.querySelector('.nc-spotlight-skeleton')),
+      activeCount: document.querySelectorAll('.nc-connect-section .sk-scope .nc-dashboard-person').length,
+      storyCount: document.querySelectorAll('.nc-home-stories .sk-scope .nc-home-story-person').length,
+      favoritesCount: document.querySelectorAll('.nc-interested .sk-scope .nc-interest-card').length,
+      inert: Boolean(document.querySelector('.sk-scope[inert][aria-busy="true"]')),
+      hasSpotlight: Boolean(document.querySelector('.sk-scope .nc-spotlight-promotion')),
       heroBounds: bounds('.nc-home-hero'),
-      bounds: [bounds('.nc-active-skeleton-card'), bounds('.nc-home-story-skeleton'), bounds('.nc-home-favorites-skeleton .nc-interest-card')],
+      bounds: [bounds('.nc-connect-section .sk-scope .nc-dashboard-person'), bounds('.nc-home-stories .sk-scope .nc-home-story-person'), bounds('.nc-interested .sk-scope .nc-interest-card')],
     };
   });
-  expect(loadingSnapshot).toMatchObject({ activityBusy: 'true', activeCount: 3, storyCount: 3, favoritesCount: 3, activeNameRows: 3, extraActiveText: 0, hasSpotlight: true });
+  // Placeholders show a typical full row (six cards); the loaded mock has three.
+  expect(loadingSnapshot).toMatchObject({ activityBusy: 'true', activeCount: 6, favoritesCount: 6, inert: true, hasSpotlight: true });
+  expect(loadingSnapshot.storyCount).toBeGreaterThanOrEqual(6);
   const skeletonBounds = loadingSnapshot.bounds;
   expect(skeletonBounds.every(Boolean)).toBe(true);
   // The skeletons are hidden from assistive technology; one status per section announces the loading.
-  await expect(page.locator('.nc-home-active-skeleton [aria-hidden="true"]').first()).toBeAttached();
+  await expect(page.locator('.sk-scope[aria-hidden="true"]').first()).toBeAttached();
   await expect(page.getByText('Loading featured spotlight', { exact: true })).toBeAttached();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));
 
   await expect(page.getByRole('heading', { name: 'Your Moment in the Spotlight' })).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator('.nc-home-hero-skeleton')).toHaveCount(0);
+  await expect(page.locator('.sk-scope')).toHaveCount(0, { timeout: 15_000 });
   await expect(page.getByRole('heading', { name: /good to see you, browser/i })).toBeVisible();
   await expect(page.getByRole('link', { name: /^View Girl Explorer 1's profile/ })).toBeVisible();
   await expect(page.getByText('Active Girl 1, 24')).toBeVisible();
-  await expect(page.locator('.nc-home-story-skeleton')).toHaveCount(0, { timeout: 15_000 });
-  await expect(page.locator('.nc-home-active-skeleton, .nc-home-story-skeleton, .nc-spotlight-skeleton, .nc-home-favorites-skeleton')).toHaveCount(0);
   const loadedHeroBounds = await page.locator('.nc-home-hero').boundingBox();
   expect(loadedHeroBounds).not.toBeNull();
   expect(loadedHeroBounds!.width).toBeCloseTo(loadingSnapshot.heroBounds!.width, 0);
@@ -557,9 +556,10 @@ test('Home shows skeletons that mirror each section while data loads, then swaps
     page.locator('.nc-interest-card').first().boundingBox(),
   ]);
   expect(loadedBounds.every(Boolean)).toBe(true);
-  for (const [skeleton, loaded] of skeletonBounds.map((bounds, index) => [bounds!, loadedBounds[index]!] as const)) {
-    expect(loaded.width).toBeCloseTo(skeleton.width, 0);
-    expect(loaded.height).toBeCloseTo(skeleton.height, 0);
+  for (const [index, [skeleton, loaded]] of skeletonBounds.map((bounds, position) => [bounds!, loadedBounds[position]!] as const).entries()) {
+    // Tile widths follow how many tiles share the row (six placeholders vs three mock items), so only the active card's width is fixed.
+    if (index === 0) expect(loaded.width, 'active card width').toBeCloseTo(skeleton.width, 0);
+    expect(loaded.height, `card ${index} height`).toBeCloseTo(skeleton.height, 0);
   }
   await expect(page.locator('.nc-today-activity')).toHaveAttribute('aria-busy', 'false');
   await expect(page.getByRole('link', { name: /3 liked you/i })).toBeVisible();
@@ -1207,7 +1207,7 @@ test('at 375px the liked-you skeleton includes the "View all likes" placeholder 
   await mockWebsiteApi(page, { profileType: 'boy', homeData: { delayMs: 2500 } });
   await page.setViewportSize({ width: 375, height: 800 });
   await signIn(page);
-  const skeleton = page.locator('.nc-interested-all-skeleton');
+  const skeleton = page.locator('#home-liked-you .sk-scope .nc-interested-all');
   await expect(skeleton).toBeVisible();
   const before = await skeleton.boundingBox();
   const sectionTopBefore = await page.locator('#home-liked-you').evaluate((node) => node.getBoundingClientRect().top);

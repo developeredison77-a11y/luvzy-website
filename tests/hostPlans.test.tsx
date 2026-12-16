@@ -18,6 +18,56 @@ function Address() { return <output data-testid="address">{useLocation().pathnam
 const renderAt = (path: string) => render(<MemoryRouter initialEntries={[path]}><App /><Address /></MemoryRouter>);
 
 describe('Host plans for girls', () => {
+  const gated = (lifetime: number) => plans.map((item) => ({ ...item, minimum_lifetime_withdrawal_minor: [0, 2_000_000, 5_000_000][item.id - 1], eligible: lifetime >= [0, 2_000_000, 5_000_000][item.id - 1] }));
+
+  it('explains the withdrawal rule, shows her total and disables plans she has not unlocked', async () => {
+    signInWithStubs({ role: 'girl' });
+    vi.spyOn(customerApi, 'hostPlans').mockResolvedValue({ data: gated(2_500_000), lifetime_withdrawn_minor: 2_500_000 });
+    vi.spyOn(customerApi, 'currentHostPlan').mockResolvedValue(current(plans[0], { lifetime_withdrawn_minor: 2_500_000 }));
+    const select = vi.spyOn(customerApi, 'selectHostPlan');
+    renderAt('/host-plans');
+
+    expect(await screen.findByText(/Friendly is open to everyone\. Standard unlocks after ₹20,000 and Premium unlocks after ₹50,000 in total successful withdrawals\./)).toBeInTheDocument();
+    expect(screen.getByText(/You have withdrawn ₹25,000 so far\./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /choose standard/i })).toBeEnabled();
+    const premium = screen.getByRole('article', { name: 'Premium plan' });
+    expect(within(premium).getByRole('button', { name: 'Premium is locked' })).toBeDisabled();
+    expect(within(premium).getByText('Unlocks after ₹50,000 withdrawn')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /choose premium/i })).not.toBeInTheDocument();
+    expect(select).not.toHaveBeenCalled();
+  });
+
+  it('shows the default tag only when her current plan is the default plan', async () => {
+    signInWithStubs({ role: 'girl' });
+    vi.spyOn(customerApi, 'hostPlans').mockResolvedValue({ data: gated(5_000_000), lifetime_withdrawn_minor: 5_000_000 });
+    // After a system move-down selected_at is null although she is on Standard, which is not the default plan.
+    vi.spyOn(customerApi, 'currentHostPlan').mockResolvedValue(current(plans[1]));
+    renderAt('/host-plans');
+    await screen.findByRole('article', { name: 'Standard plan, your current plan' });
+    expect(screen.queryByText('default', { exact: true })).not.toBeInTheDocument();
+    cleanup();
+
+    vi.restoreAllMocks();
+    vi.spyOn(customerApi, 'hostPlans').mockResolvedValue({ data: gated(5_000_000), lifetime_withdrawn_minor: 5_000_000 });
+    vi.spyOn(customerApi, 'currentHostPlan').mockResolvedValue(current(plans[0]));
+    renderAt('/host-plans');
+    await screen.findByRole('article', { name: 'Friendly plan, your current plan' });
+    expect(screen.getByText('default', { exact: true })).toBeInTheDocument();
+  });
+
+  it('shows the server reason when it refuses a plan the page believed was unlocked', async () => {
+    signInWithStubs({ role: 'girl' });
+    vi.spyOn(customerApi, 'hostPlans').mockResolvedValue({ data: gated(2_000_000), lifetime_withdrawn_minor: 2_000_000 });
+    vi.spyOn(customerApi, 'currentHostPlan').mockResolvedValue(current(plans[0]));
+    vi.spyOn(customerApi, 'selectHostPlan').mockRejectedValue(new ApiRequestError('The Standard plan unlocks after ₹20,000 in total successful withdrawals.', { plan_id: ['x'] }, 422));
+    const user = userEvent.setup();
+    renderAt('/host-plans');
+
+    await user.click(await screen.findByRole('button', { name: /choose standard/i }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Switch to Standard' }));
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('unlocks after ₹20,000');
+  });
+
   beforeEach(() => { resetAppState(); });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 

@@ -124,10 +124,9 @@ describe('Home: Liked you section', () => {
   it("Today's Activity shows the total as \"N Liked You\" and links to /likes", async () => {
     vi.spyOn(customerApi, 'likesReceived').mockResolvedValue(likesPage([receivedLike(11, 'Aarohi')], { total: 12 }));
     renderApp('/home');
-    const activity = await screen.findByLabelText('Community activity');
-    const link = await within(activity).findByRole('link', { name: /12 Liked You/ });
+    const link = await screen.findByRole('link', { name: /12 Liked You/ });
     expect(link).toHaveAttribute('href', '/likes');
-    expect(within(activity).queryByText(/Favorites/i)).not.toBeInTheDocument();
+    expect(within(screen.getByLabelText('Community activity')).queryByText(/Favorites/i)).not.toBeInTheDocument();
   });
 
   it('renders the hero right away while likes are pending, with only the Liked You count as a skeleton', async () => {
@@ -140,22 +139,23 @@ describe('Home: Liked you section', () => {
     expect(activity).toHaveAttribute('aria-busy', 'true');
     expect(within(activity).getByText('Loading today’s activity')).toBeInTheDocument();
     expect(await within(activity).findByText(/Unread Chats/)).toBeInTheDocument();
-    expect(within(activity).queryByText(/\d+ Liked You/)).not.toBeInTheDocument();
+    // The count is a placeholder bone (inert, hidden from assistive technology), not a real link.
+    expect(within(activity).queryByRole('link', { name: /\d+ Liked You/ })).not.toBeInTheDocument();
+    expect(activity.querySelector('.sk-scope')).toBeInTheDocument();
     expect(document.getElementById('home-liked-you')).toHaveAttribute('aria-busy', 'true');
 
     pending.resolve(likesPage([receivedLike(11, 'Aarohi')], { total: 4 }));
-    expect(await within(activity).findByText('4 Liked You')).toBeInTheDocument();
-    expect(activity).toHaveAttribute('aria-busy', 'false');
+    expect(await screen.findByText('4 Liked You')).toBeInTheDocument();
+    expect(screen.getByLabelText('Community activity')).toHaveAttribute('aria-busy', 'false');
   });
 
   it('shows an unknown count, not 0, when the first likes request fails', async () => {
     vi.spyOn(customerApi, 'likesReceived').mockRejectedValue(new ApiRequestError('Server unavailable.', {}));
     renderApp('/home');
-    const activity = await screen.findByLabelText('Community activity');
-    const link = await within(activity).findByRole('link', { name: /Unknown number of Liked You/ });
+    const link = await screen.findByRole('link', { name: /Unknown number of Liked You/ });
     expect(link).toHaveAttribute('href', '/likes');
     expect(link.textContent).toContain('–');
-    expect(within(activity).queryByText(/0 Liked You/)).not.toBeInTheDocument();
+    expect(within(screen.getByLabelText('Community activity')).queryByText(/0 Liked You/)).not.toBeInTheDocument();
     const section = document.getElementById('home-liked-you') as HTMLElement;
     expect(await within(section).findByText('Likes could not be loaded.')).toBeInTheDocument();
     expect(within(section).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
@@ -166,8 +166,7 @@ describe('Home: Liked you section', () => {
   it("Today's Activity shows 0 Liked You when nobody liked me", async () => {
     vi.spyOn(customerApi, 'likesReceived').mockResolvedValue(likesPage([]));
     renderApp('/home');
-    const activity = await screen.findByLabelText('Community activity');
-    expect(await within(activity).findByRole('link', { name: /0 Liked You/ })).toHaveAttribute('href', '/likes');
+    expect(await screen.findByRole('link', { name: /0 Liked You/ })).toHaveAttribute('href', '/likes');
   });
 });
 
@@ -245,31 +244,32 @@ describe('/likes page', () => {
     expect(field).toHaveFocus();
   });
 
-  it('shows a page skeleton built like the loaded page and cards (same heading copy, search row, card parts, Explore shimmer)', async () => {
+  it('renders the real page and cards with placeholder data inside a skeleton scope while loading', async () => {
     const pending = deferred<ReturnType<typeof likesPage>>();
     vi.spyOn(customerApi, 'likesReceived').mockReturnValue(pending.promise);
     renderApp('/likes');
 
-    const skeletonPage = await screen.findByLabelText('Loading likes');
-    expect(skeletonPage).toHaveAttribute('aria-busy', 'true');
-    // Uses Explore's skeleton shimmer instead of its own, and the real heading text, so wrapping and height match.
-    expect(skeletonPage).toHaveClass('nc-likes-page', 'nc-explore-skeleton');
-    const skeletonHeading = skeletonPage.querySelector('.page-hero-row')?.textContent;
+    const status = await screen.findByText('Loading likes', { selector: '.sr-only' });
+    expect(status).toHaveAttribute('role', 'status');
+    const scope = document.querySelector('.sk-scope') as HTMLElement;
+    expect(scope).toHaveAttribute('aria-busy', 'true');
+    expect(scope).toHaveAttribute('inert');
+    // The real heading text and the real card markup, so wrapping, height and card parts match the loaded page.
+    const skeletonHeading = scope.querySelector('.page-hero-row')?.textContent;
     expect(skeletonHeading).toContain('Liked you');
-    expect(skeletonPage.querySelector('.nc-explore-filters > .nces-search')).toBeInTheDocument();
-    const cards = skeletonPage.querySelectorAll('.profile-grid > .nc-likes-card-skeleton');
+    expect(scope.querySelector('.nc-explore-filters .nc-explore-search')).toBeInTheDocument();
+    const cards = scope.querySelectorAll('.profile-grid > .nc-liked-you-card');
     expect(cards).toHaveLength(24);
     const card = cards[0];
     expect(card).toHaveClass('profile-tile', 'profile-card');
-    expect(Array.from(card.children).map((child) => child.className.split(' ')[0])).toEqual(['nc-explore-skeleton-block', 'gradient', 'topbadge', 'info']);
-    expect(skeletonPage.querySelector('.nc-likes-skeleton-block')).not.toBeInTheDocument();
+    expect(Array.from(card.children).map((child) => child.className.split(' ')[0])).toEqual(['pic-wrap', 'gradient', 'topbadge', 'info']);
 
     pending.resolve(likesPage([receivedLike(11, 'Meera Iyer')]));
     const real = (await screen.findByRole('button', { name: /^View Meera Iyer/ }));
     expect(real).toHaveClass('profile-tile', 'profile-card');
     expect(Array.from(real.children).map((child) => child.className.split(' ')[0])).toEqual(['pic-wrap', 'gradient', 'topbadge', 'info']);
     expect(document.querySelector('.page-hero-row')?.textContent).toBe(skeletonHeading);
-    expect(screen.queryByLabelText('Loading likes')).not.toBeInTheDocument();
+    expect(document.querySelector('.sk-scope')).not.toBeInTheDocument();
   });
 
   it('shows "Searching likes" skeletons in the results only, and the × button or Escape clears the search', async () => {
@@ -455,7 +455,8 @@ describe('/profile "My connections"', () => {
     const pending = deferred<ReturnType<typeof likesPage>>();
     const likes = vi.spyOn(customerApi, 'likesReceived').mockReturnValueOnce(pending.promise).mockImplementation(async () => likesPage([], { total }));
     renderApp('/profile');
-    expect(await screen.findByRole('link', { name: /— Liked you/ })).toHaveAttribute('href', '/likes');
+    // Until the count answers it is a placeholder bone, not a number or a dash.
+    await waitFor(() => expect(document.querySelector('a[href="/likes"] .sk-scope')).toBeInTheDocument());
     pending.resolve(likesPage([], { total }));
     expect(await screen.findByRole('link', { name: /^2 Liked you/ })).toBeInTheDocument();
     total = 3;

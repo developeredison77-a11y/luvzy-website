@@ -11,20 +11,19 @@ import { ageFromDateOfBirth } from '../utils/validation';
 import { reveal } from '../utils/reveal';
 import { bonusPercent, coinPackTiers } from '../utils/coinPacks';
 import { TextWithLinks, ENGLISH_LOCALE, englishText, formatDate, formatNumber, formatRelative, type MessageKey, type TranslateFn } from '../text';
-import { ApiRequestError, SESSION_ENDED_EVENT, holdSessionEnd, isAccountClosing, VERIFICATION_PENDING_EVENT, backendAssetUrl, customerApi, isUploadCancelled, showToast, type ActionToast, type BlockedProfile, type SafetyReportCategory, type BlockScope, type ActiveProfile, type CallPayload, type CallType, type ChatAllowance, type ChatConversation, type ChatMessageRecord, type Customer, type ExploreProfileRecord, type HomeProfile, type ReceivedLikeProfile, type HomeStory, type HomeStoryComment, type HomeStorySettings, type HostEarningsChart, type HostEarningsMetric, type HostPayoutAccount, type HostWithdrawalEligibility, type HostWithdrawalRecord, type InboxNotification, type NotificationTab, type CoinPackage, type CurrentHostPlan, type HostPlan, type SpotlightBooking, type SpotlightSettings, type WalletOrder, type WalletOrderStatus, type WalletInsightsSummary, type WalletTransaction, type CommunicationSettings } from '../services/customerApi';
+import { ApiRequestError, SESSION_ENDED_EVENT, holdSessionEnd, isAccountClosing, VERIFICATION_PENDING_EVENT, backendAssetUrl, customerApi, isUploadCancelled, showToast, type ActionToast, type BlockedProfile, type SafetyReportCategory, type BlockScope, type ActiveProfile, type CallPayload, type CallType, type ChatAllowance, type ChatConversation, type ChatParticipant, type ChatMessageRecord, type Customer, type ExploreProfileRecord, type HomeProfile, type ReceivedLikeProfile, type HomeStory, type HomeStoryComment, type HomeStorySettings, type HostEarningsChart, type HostEarningsMetric, type HostPayoutAccount, type HostWithdrawalEligibility, type HostWithdrawalRecord, type InboxNotification, type NotificationTab, type CoinPackage, type CurrentHostPlan, type HostPlan, type SpotlightBooking, type SpotlightSettings, type WalletOrder, type WalletOrderStatus, type WalletInsightsSummary, type WalletTransaction, type CommunicationSettings } from '../services/customerApi';
 import { notificationLinkToPath } from '../utils/notificationLinks';
 import { PLAY_STORE_URL, androidAppIntentUrl, isAndroid } from '../config/appLinks';
 import { loadRazorpay, checkoutLogo, CHECKOUT_THEME } from '../services/razorpay';
 import { connectRealtime, isRealtimeConnected, useRealtimeRefresh } from '../services/realtime';
-import PrivacyPolicyPage from './PrivacyPolicyPage';
-import TermsOfServicePage from './TermsOfServicePage';
-import HelpFAQPage from './HelpFAQPage';
-import { HostRatingsPage } from './HostRatingsPage';
-import ContactUsPage, { CONTACT_REFERENCE, type ContactPrefill } from './ContactUsPage';
+import type { ContactPrefill } from './ContactUsPage';
+import { CONTACT_REFERENCE } from './contactReference';
 import { ModalPortal } from './dialog';
 import { useDialogAccessibility } from './useDialogAccessibility';
-import CommunityGuidelinesPage from './CommunityGuidelinesPage';
-import DeleteAccountPage from './DeleteAccountPage';
+import { MaybeSkeleton, SkeletonScope } from './SkeletonScope';
+import { PageLoadingFallback, SessionChecking } from './PageLoadingFallback';
+import { clearSessionHint, useRestoringSession, writeSessionHint } from './sessionHint';
+import { SKELETON_EARNINGS_AMOUNT, SKELETON_EARNINGS_CHART, SKELETON_ELIGIBILITY_CHECKS, SKELETON_IMAGE, skeletonActiveProfiles, skeletonBlocked, skeletonCalls, skeletonChatMessages, skeletonCoinPacks, skeletonOrders, skeletonTransactions, skeletonConversation, skeletonConversations, skeletonLikes, skeletonMemberDetail, skeletonPeople, skeletonHostPlans, skeletonNotifications, skeletonPickRows, skeletonStoryGroups, skeletonWithdrawals } from './skeletonData';
 import './shared-site-chrome.css';
 import './chats.css';
 import './earnings.css';
@@ -32,14 +31,41 @@ import './safety-center.css';
 import './member-profile.css';
 import './verification-pending.css';
 
-const FeaturedSpotlightPage = lazy(() => import('./FeaturedSpotlightPage'));
+// Standalone pages load on demand so their code is not part of the main bundle.
+const PAGE_LOADERS = {
+  spotlight: () => import('./FeaturedSpotlightPage'),
+  privacy: () => import('./PrivacyPolicyPage'),
+  terms: () => import('./TermsOfServicePage'),
+  help: () => import('./HelpFAQPage'),
+  guidelines: () => import('./CommunityGuidelinesPage'),
+  deleteAccount: () => import('./DeleteAccountPage'),
+  ratings: () => import('./HostRatingsPage').then((module) => ({ default: module.HostRatingsPage })),
+  contact: () => import('./ContactUsPage'),
+};
+const FeaturedSpotlightPage = lazy(PAGE_LOADERS.spotlight);
+const PrivacyPolicyPage = lazy(PAGE_LOADERS.privacy);
+const TermsOfServicePage = lazy(PAGE_LOADERS.terms);
+const HelpFAQPage = lazy(PAGE_LOADERS.help);
+const CommunityGuidelinesPage = lazy(PAGE_LOADERS.guidelines);
+const DeleteAccountPage = lazy(PAGE_LOADERS.deleteAccount);
+const HostRatingsPage = lazy(PAGE_LOADERS.ratings);
+const ContactUsPage = lazy(PAGE_LOADERS.contact);
+/** Downloads the lazy pages' code once the app is idle, so their loading fallback practically never shows. Failures are ignored: the page loads on demand as before. */
+function prefetchLazyPages() {
+  const run = () => { for (const load of Object.values(PAGE_LOADERS)) void load().catch(() => undefined); };
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(run, { timeout: 4000 });
+  else window.setTimeout(run, 1500);
+}
+/** Shown while a lazy page's own code is on its way: a neutral page-shaped skeleton. */
+const pageLoadingFallback = <PageLoadingFallback />;
 const EXPLORE_PAGE_SIZE = 24;
+const noop = () => undefined;
 /** Home hero front card: a sample member of the profile type the viewer meets (boys see a woman, girls a man). */
 const HOME_HERO_FRONT_IMAGE: Record<'boy' | 'girl', string> = { boy: '/images/users/default/girl_portrait.webp', girl: '/images/users/default/boy_portrait.webp' };
 /** How many of the newest "Liked you" members the Home page shows. */
 const HOME_LIKED_YOU_COUNT = 6;
-const HOME_ACTIVE_PROFILE_SKELETON_COUNT = 3;
-const HOME_STORY_SKELETON_COUNT = 3;
+const HOME_ACTIVE_PROFILE_SKELETON_COUNT = 6;
+const HOME_STORY_SKELETON_COUNT = 6;
 const randomCallPlaceholder: Person = {
   id: 0, name: 'Your next connection', age: 0, city: '', bio: '', work: '', interests: [],
   photo: '', role: 'girl', distance: '',
@@ -236,7 +262,14 @@ const isStoriesAgeRestricted = (error: unknown) => error instanceof ApiRequestEr
 
 function App() {
   const t = englishText;
+  useEffect(() => { prefetchLazyPages(); }, []);
   const { signedIn, signIn, signOut, profile } = useDemoStore();
+  // Remember what kind of member is signed in, so the next page load can show the signed-in layout while the session is restored.
+  const authState = useDemoStore((state) => state.authStatus);
+  useEffect(() => {
+    if (authState === 'authenticated') writeSessionHint(profile.role);
+    else if (authState === 'anonymous') clearSessionHint();
+  }, [authState, profile.role]);
   // A girl waiting for verification (or who must accept the Host Terms) only sees that page: nothing that needs the member APIs runs for her.
   const verificationPending = signedIn && accountGated(profile);
   const memberActive = signedIn && !verificationPending;
@@ -406,8 +439,19 @@ function App() {
   }, [signOut, navigate]);
   useEffect(() => {
     if (location.hash) {
-      document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView({ behavior: 'instant' });
-      return;
+      const id = decodeURIComponent(location.hash.slice(1));
+      const scrollToTarget = () => {
+        const target = document.getElementById(id);
+        target?.scrollIntoView({ behavior: 'instant' });
+        return target !== null;
+      };
+      if (scrollToTarget()) return;
+      // A page that loads on demand draws its sections a moment later: scroll once the target appears.
+      const observer = new MutationObserver(() => { if (scrollToTarget()) stop(); });
+      const timer = window.setTimeout(() => stop(), 5000);
+      const stop = () => { observer.disconnect(); window.clearTimeout(timer); };
+      observer.observe(document.body, { childList: true, subtree: true });
+      return stop;
     }
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [location.hash, location.pathname]);
@@ -429,14 +473,14 @@ function App() {
             : null;
   return <div className="app-shell">
     <Header unreadChats={unreadChats} />
-    {standalonePage ? <div className="standalone-page">{standalonePage}</div> : <main id="main" className="wrap" tabIndex={-1}>
+    {standalonePage ? <div className="standalone-page"><Suspense fallback={pageLoadingFallback}>{standalonePage}</Suspense></div> : <main id="main" className="wrap" tabIndex={-1}>
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/welcome" element={<Navigate to="/" replace />} />
         <Route path="/login" element={<AuthPage mode="login" />} />
         <Route path="/register" element={<AuthPage mode="register" />} />
         <Route path="/home" element={<Protected><HomePage unreadChats={unreadChats} /></Protected>} />
-        <Route path="/featured-spotlight" element={<Protected><Suspense fallback={<section className="page spotlight-loading" role="status">{"Loading Featured Spotlight…"}</section>}><FeaturedSpotlightPage /></Suspense></Protected>} />
+        <Route path="/featured-spotlight" element={<Protected><Suspense fallback={pageLoadingFallback}><FeaturedSpotlightPage /></Suspense></Protected>} />
         <Route path="/u/:id" element={<Protected><HomeMemberProfilePage /></Protected>} />
         <Route path="/home/profile/:id" element={<Protected><HomeMemberProfilePage /></Protected>} />
         <Route path="/discover" element={<Navigate to="/explore" replace />} />
@@ -449,7 +493,7 @@ function App() {
         <Route path="/chats/:id" element={<Protected><ChatsPage /></Protected>} />
         <Route path="/calls" element={<Protected><CallsPage /></Protected>} />
         <Route path="/earnings" element={<Protected allowHostTermsLock><HostOnlyEarningsRoute /></Protected>} />
-        <Route path="/ratings" element={<Protected><HostOnlyRoute><HostRatingsPage /></HostOnlyRoute></Protected>} />
+        <Route path="/ratings" element={<Protected><HostOnlyRoute><Suspense fallback={pageLoadingFallback}><HostRatingsPage /></Suspense></HostOnlyRoute></Protected>} />
         <Route path="/wallet" element={<Protected><WalletPage /></Protected>} />
         <Route path="/coin-packages" element={<Navigate to="/wallet" replace />} />
         <Route path="/host-plans" element={<Protected><HostPlansPage /></Protected>} />
@@ -459,7 +503,7 @@ function App() {
         <Route path="/edit" element={<Protected><EditPage /></Protected>} />
         <Route path="/settings" element={<Protected><SettingsPage /></Protected>} />
         <Route path="/safety" element={<Protected><SafetyPage /></Protected>} />
-        <Route path="/contact-us/:reference?" element={<ContactUsPage />} />
+        <Route path="/contact-us/:reference?" element={<Suspense fallback={pageLoadingFallback}><ContactUsPage /></Suspense>} />
         <Route path="/verification-pending" element={<VerificationPendingRoute />} />
         <Route path="/account-deactivated" element={<AccountLockRoute lock="deactivated" />} />
         <Route path="/account-unverified" element={<AccountLockRoute lock="unverified" />} />
@@ -508,10 +552,14 @@ function PresenceConfirmDialog({ goingOnline, onConfirm, onCancel }: { goingOnli
 
 function Header({ unreadChats }: { unreadChats: number | null }) {
   const t = englishText;
-  const { signedIn: accountSignedIn, profile } = useDemoStore();
+  const { signedIn: accountSignedIn, profile: storeProfile } = useDemoStore();
+  // While a remembered session is being restored the signed-in header renders as placeholders (see sessionHint.ts), never the signed-out one.
+  const restoring = useRestoringSession();
+  const profile = restoring ? { ...storeProfile, role: restoring.role, name: 'Member', photo: undefined } : storeProfile;
   // A girl waiting for verification gets a plain header (logo and Sign out): no member links, wallet, bell or status.
   const waitingForVerification = accountSignedIn && accountGated(profile);
-  const signedIn = accountSignedIn && !waitingForVerification;
+  const memberReady = accountSignedIn && !waitingForVerification;
+  const signedIn = memberReady || restoring !== null;
   const presence = usePresence();
   const walletBalance = useWalletStore((state) => state.balance);
   const location = useLocation();
@@ -552,7 +600,7 @@ function Header({ unreadChats }: { unreadChats: number | null }) {
     };
   }, [walletAlertOpen]);
   useEffect(() => {
-    if (!signedIn) { setRealUnread(0); return; }
+    if (!memberReady) { setRealUnread(0); return; }
     let lastChecked = 0;
     let lastCount: number | null = null;
     const refresh = () => {
@@ -579,33 +627,33 @@ function Header({ unreadChats }: { unreadChats: number | null }) {
       window.clearInterval(fallback);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [signedIn]);
+  }, [memberReady]);
   const shownCoins = walletBalance ?? 0;
-  const shownCoinsLabel = walletBalance == null ? '—' : formatNumber(walletBalance);
+  const shownCoinsLabel = restoring ? '1,250' : walletBalance == null ? '—' : formatNumber(walletBalance);
   const role = profile.role;
   const [presenceVersion, setPresenceVersion] = useState(0);
   // The server can change her status too (an admin, or three missed calls in a row): re-read it when told.
   useRealtimeRefresh(['presence', 'account'], () => setPresenceVersion((version) => version + 1));
   useEffect(() => {
     // Presence lives on the server; girls read their current status once per sign-in and after a realtime hint.
-    if (!signedIn || role !== 'girl') return;
+    if (!memberReady || role !== 'girl') return;
     let current = true;
     void customerApi.home().then(({ profile: me }) => { if (current) useDemoStore.getState().setOnline(me.online); }).catch(() => undefined);
     return () => { current = false; };
-  }, [signedIn, role, presenceVersion]);
+  }, [memberReady, role, presenceVersion]);
   const letter = profile.name.trim().charAt(0).toUpperCase() || 'L';
   const landingHref = (section: string) => location.pathname === '/' ? `#${section}` : `/#${section}`;
   if (waitingForVerification) return <header className="top nc-verify-header" id="header">
-    <Link to={gatePath(profile)} className="logo luvzy-header-brand" aria-label={"LUVZY home"}><img className="luvzy-header-logo" src="/images/luvzy_logo.png" alt={"LUVZY · Meet, Talk, Connect"} /></Link>
+    <Link to={gatePath(profile)} className="logo luvzy-header-brand" aria-label={"LUVZY home"}><img className="luvzy-header-logo" src="/images/luvzy_logo.webp" width={606} height={169} alt={"LUVZY · Meet, Talk, Connect"} /></Link>
     <div className="top-right"><span className="nc-verify-header-pill">{profile.accountLock === 'deactivated' ? <Lock size={15} aria-hidden="true" /> : profile.accountLock === 'unverified' ? <ShieldAlert size={15} aria-hidden="true" /> : <Hourglass size={15} aria-hidden="true" />} {profile.accountLock === 'deactivated' ? "Account deactivated" : profile.accountLock === 'unverified' ? "Account unverified" : profile.verificationPending ? "Verification pending" : "Host Terms required"}</span><button type="button" className="nc-verify-header-signout" disabled={signingOut} onClick={() => void signOutNow()}><LogOut size={16} aria-hidden="true" />{signingOut ? "Signing out…" : "Sign out"}</button></div>
   </header>;
   return <header className="top" id="header">
     <Link to={signedIn ? '/home' : '/'} className="logo luvzy-header-brand" aria-label={"LUVZY home"}>
-      <img className="luvzy-header-logo" src="/images/luvzy_logo.png" alt={"LUVZY · Meet, Talk, Connect"} />
+      <img className="luvzy-header-logo" src="/images/luvzy_logo.webp" width={606} height={169} alt={"LUVZY · Meet, Talk, Connect"} />
     </Link>
-    {signedIn ? <nav className="top-nav" aria-label={"Main navigation"}>{menu.filter(([path]) => navLinkVisible(path, profile.role)).map(([path, label, Icon]) => <NavLink key={path} to={path} label={t(label)} icon={<Icon size={17} />} unreadCount={path === '/chats' ? unreadChats : null} />)}</nav> : <nav className="landing-nav" aria-label={"Landing page"}><a href={landingHref('how-it-works')}>{"How it works"}</a><a href={landingHref('why-luvzy')}>{"Why LUVZY"}</a><a href={landingHref('your-safety')}>{"Your safety"}</a><a href={landingHref('faqs')}>{"FAQs"}</a></nav>}
+    {signedIn ? <MaybeSkeleton skeleton={restoring !== null} label=""><nav className="top-nav" aria-label={"Main navigation"}>{menu.filter(([path]) => navLinkVisible(path, profile.role)).map(([path, label, Icon]) => <NavLink key={path} to={path} label={t(label)} icon={<Icon size={17} />} unreadCount={path === '/chats' ? unreadChats : null} />)}</nav></MaybeSkeleton> : <nav className="landing-nav" aria-label={"Landing page"}><a href={landingHref('how-it-works')}>{"How it works"}</a><a href={landingHref('why-luvzy')}>{"Why LUVZY"}</a><a href={landingHref('your-safety')}>{"Your safety"}</a><a href={landingHref('faqs')}>{"FAQs"}</a></nav>}
     <div className="top-right">
-      {signedIn ? <>
+      {signedIn ? <MaybeSkeleton skeleton={restoring !== null} label=""><>
         {profile.role === 'girl' ? <button className="nc-status-switch" role="switch" aria-checked={presence.online === true} aria-label={presence.online === null ? "Checking your status" : presence.online ? "You are online. Switch to go offline" : "You are offline. Switch to go online"} disabled={presence.online === null} onClick={() => setPresenceConfirmOpen(true)}><span className="nc-status-track" aria-hidden="true"><span className="nc-status-thumb" /></span><span className="nc-status-label">{presence.online === null ? "Checking…" : presence.online ? "Online" : "Offline"}</span></button> : walletBalance !== null && shownCoins < 100 ? <div className="nc-wallet-alert-wrap" ref={walletAlertRef}>
           <button type="button" className={`nc-header-wallet is-low${walletAlertOpen ? ' is-open' : ''}`} aria-label={t(walletAlertOpen ? 'common.wallet.low_balance_close_aria' : 'common.wallet.low_balance_open_aria', { coins: shownCoins })} aria-expanded={walletAlertOpen} aria-controls="nc-low-balance-popover" onClick={() => setWalletAlertOpen((open) => !open)}><Coins size={17} /> <span>{formatNumber(shownCoins)}</span><i aria-hidden="true">!</i></button>
           {walletAlertOpen && <section className="nc-low-balance-popover" id="nc-low-balance-popover" role="dialog" aria-labelledby="nc-low-wallet-title">
@@ -618,7 +666,7 @@ function Header({ unreadChats }: { unreadChats: number | null }) {
         <Link to="/notifications" className="round nc-notification-button" aria-label={t('common.notifications.bell_aria', { unread: realUnread })}><Bell size={19} />{realUnread > 0 && <span className="nc-notification-badge">{realUnread}</span>}</Link>
         <Link to="/profile" className="avatar-top" aria-label={"My profile"}>{profile.photo ? <img src={profile.photo} alt="" /> : letter}</Link>
         <button ref={menuToggleRef} type="button" className="nc-site-menu-toggle" aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"} aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}><SlidersHorizontal size={19} /></button>
-      </> : <><Link className="btn ghost landing-sign-in" to="/login">{"Sign in"}</Link><Link className="btn primary landing-join" to="/register">{"Join now"}</Link><button ref={menuToggleRef} type="button" className="landing-mobile-menu" aria-label={menuOpen ? "Close landing page menu" : "Open landing page menu"} aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}><SlidersHorizontal size={18} /></button></>}
+      </></MaybeSkeleton> : <><Link className="btn ghost landing-sign-in" to="/login">{"Sign in"}</Link><Link className="btn primary landing-join" to="/register">{"Join now"}</Link><button ref={menuToggleRef} type="button" className="landing-mobile-menu" aria-label={menuOpen ? "Close landing page menu" : "Open landing page menu"} aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}><SlidersHorizontal size={18} /></button></>}
     </div>
     {signedIn && menuOpen && <nav ref={siteMenuRef} className="nc-site-menu" aria-label={"All website sections"}>{allLinks.filter(([path]) => navLinkVisible(path, profile.role)).map(([path, label]) => path === '/wallet' && profile.role === 'girl' ? ['/host-plans', 'common.nav.host_plans'] as const : [path, label] as const).filter(([path]) => path !== '/featured-spotlight' || profile.role === 'boy').map(([path, label]) => <Link onClick={() => setMenuOpen(false)} key={path} to={path}>{t(label)}<ArrowRight size={14} /></Link>)}<Link to="/settings" onClick={() => setMenuOpen(false)}>{"Preferences"} <Settings size={15} /></Link><button type="button" className="nc-site-menu-logout" disabled={signingOut} onClick={() => void signOutNow().then((done) => { if (done) setMenuOpen(false); })}>{signingOut ? "Logging out…" : "Log out"} <LogOut size={15} aria-hidden="true" /></button></nav>}
 
@@ -635,29 +683,34 @@ function NavLink({ to, label, icon, unreadCount }: { to: string; label: string; 
 }
 
 function Footer() {
-  const { signedIn } = useDemoStore();
+  const accountSignedIn = useDemoStore((state) => state.signedIn);
+  const restoring = useRestoringSession();
+  const signedIn = accountSignedIn || restoring !== null;
   const { pathname } = useLocation();
   const landingHref = (section: string) => pathname === '/' ? `#${section}` : `/#${section}`;
   if (signedIn || ['/login', '/register'].includes(pathname)) {
-    return <footer className="auth-footer"><div className="auth-footer-inner"><Link to="/" className="auth-footer-logo" aria-label={"LUVZY home"}><img src="/images/luvzy_logo.png" alt="LUVZY" /></Link><p>{`© ${new Date().getFullYear()} LUVZY. All rights reserved.`}</p></div></footer>;
+    return <footer className="auth-footer"><div className="auth-footer-inner"><Link to="/" className="auth-footer-logo" aria-label={"LUVZY home"}><img src="/images/luvzy_logo.webp" width={606} height={169} alt="LUVZY" /></Link><p>{`© ${new Date().getFullYear()} LUVZY. All rights reserved.`}</p></div></footer>;
   }
-  return <footer className="landing-footer"><div className="landing-footer-inner"><div className="landing-footer-brand"><Link to="/" className="footer-wordmark"><img src="/images/luvzy_logo.png" alt="LUVZY" /></Link><p>{"More meaningful conversations, more personal connections, and more room to be yourself."}</p><span className="landing-adult-note"><Shield size={13} /> {"For adults 18 and above"}</span></div><div className="landing-footer-column"><strong>{"Explore"}</strong><a href={landingHref('how-it-works')}>{"How it works"}</a><a href={landingHref('why-luvzy')}>{"Features"}</a><a href={landingHref('your-safety')}>{"Safety"}</a></div><div className="landing-footer-column"><strong>{"Connect"}</strong><Link to="/register">{"Create account"}</Link><Link to="/login">{"Sign in"}</Link><Link to="/help">{"Help & FAQ"}</Link><Link to="/delete-account">{"Delete account"}</Link></div><div className="landing-footer-column"><strong>{"Information"}</strong><Link to="/privacy-policy">{"Privacy policy"}</Link><Link to="/terms">{"Terms of service"}</Link><Link to="/community-guidelines">{"Community Guidelines"}</Link></div><div className="landing-footer-bottom"><span>{`© ${new Date().getFullYear()} LUVZY. All rights reserved.`}</span><span>{"Some features, including calls and coin purchases, are available only when enabled."}</span></div></div></footer>;
+  return <footer className="landing-footer"><div className="landing-footer-inner"><div className="landing-footer-brand"><Link to="/" className="footer-wordmark"><img src="/images/luvzy_logo.webp" width={606} height={169} alt="LUVZY" /></Link><p>{"More meaningful conversations, more personal connections, and more room to be yourself."}</p><span className="landing-adult-note"><Shield size={13} /> {"For adults 18 and above"}</span></div><div className="landing-footer-column"><strong>{"Explore"}</strong><a href={landingHref('how-it-works')}>{"How it works"}</a><a href={landingHref('why-luvzy')}>{"Features"}</a><a href={landingHref('your-safety')}>{"Safety"}</a></div><div className="landing-footer-column"><strong>{"Connect"}</strong><Link to="/register">{"Create account"}</Link><Link to="/login">{"Sign in"}</Link><Link to="/help">{"Help & FAQ"}</Link><Link to="/delete-account">{"Delete account"}</Link></div><div className="landing-footer-column"><strong>{"Information"}</strong><Link to="/privacy-policy">{"Privacy policy"}</Link><Link to="/terms">{"Terms of service"}</Link><Link to="/community-guidelines">{"Community Guidelines"}</Link></div><div className="landing-footer-bottom"><span>{`© ${new Date().getFullYear()} LUVZY. All rights reserved.`}</span><span>{"Some features, including calls and coin purchases, are available only when enabled."}</span></div></div></footer>;
 }
 
 function BottomNav({ unreadChats }: { unreadChats: number | null }) {
   const t = englishText;
-  const { signedIn, profile } = useDemoStore();
+  const { signedIn: accountSignedIn, profile: storeProfile } = useDemoStore();
   const location = useLocation();
-  if (!signedIn || accountGated(profile)) return null;
+  // While a remembered session is being restored the member's tab bar renders as placeholders.
+  const restoring = useRestoringSession();
+  const profile = restoring ? { ...storeProfile, role: restoring.role } : storeProfile;
+  if (!(accountSignedIn || restoring) || accountGated(profile)) return null;
   const tabs = [['/home', 'common.nav.home', Home], ['/explore', 'common.nav.explore', Compass], ['/calls', 'common.nav.calls', Video], ['/chats', 'common.nav.chats', MessageCircle], ['/earnings', 'common.nav.earnings', Star]] as const;
-  return <nav className="bottom-nav" aria-label={"Mobile app navigation"}>{tabs.filter(([path]) => navLinkVisible(path, profile.role)).map(([path, label, Icon]) => <Link key={path} to={path} className={`bottom-btn ${location.pathname.startsWith(path) ? 'active' : ''}`} aria-label={path === '/chats' && (unreadChats ?? 0) > 0 ? t('common.nav.item_unread', { label: t(label), unread: unreadChats ?? 0 }) : undefined}><Icon size={19} /><span>{t(label)}</span>{path === '/chats' && (unreadChats ?? 0) > 0 && <span className="nc-chat-unread-badge" aria-hidden="true">{(unreadChats ?? 0) > 99 ? '99+' : unreadChats}</span>}</Link>)}</nav>;
+  return <nav className="bottom-nav" aria-label={"Mobile app navigation"}><MaybeSkeleton skeleton={restoring !== null} label="">{tabs.filter(([path]) => navLinkVisible(path, profile.role)).map(([path, label, Icon]) => <Link key={path} to={path} className={`bottom-btn ${location.pathname.startsWith(path) ? 'active' : ''}`} aria-label={path === '/chats' && (unreadChats ?? 0) > 0 ? t('common.nav.item_unread', { label: t(label), unread: unreadChats ?? 0 }) : undefined}><Icon size={19} /><span>{t(label)}</span>{path === '/chats' && (unreadChats ?? 0) > 0 && <span className="nc-chat-unread-badge" aria-hidden="true">{(unreadChats ?? 0) > 99 ? '99+' : unreadChats}</span>}</Link>)}</MaybeSkeleton></nav>;
 }
 
 /** `allowHostTermsLock`: a verified girl who has not accepted the current Host Terms may still open this page (Earnings only). A pending girl never may. */
 function Protected({ children, allowHostTermsLock = false }: { children: React.ReactNode; allowHostTermsLock?: boolean }) {
   const { signedIn, authStatus, profile } = useDemoStore();
   const location = useLocation();
-  if (authStatus === 'checking') return <p className="nc-auth-notice" role="status">{"Checking your session…"}</p>;
+  if (authStatus === 'checking') return <SessionChecking />;
   if (!signedIn) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   // A girl waiting for the team's verification, or who must accept the Host Terms, cannot use member pages yet.
   // A locked account never gets the Host Terms exception: it only has its lock page.
@@ -668,7 +721,7 @@ function Protected({ children, allowHostTermsLock = false }: { children: React.R
 /** Only a signed-in girl who waits for verification or must accept the Host Terms sees this page; everyone else goes where they belong. */
 function VerificationPendingRoute() {
   const { signedIn, authStatus, profile } = useDemoStore();
-  if (authStatus === 'checking') return <p className="nc-auth-notice" role="status">{"Checking your session…"}</p>;
+  if (authStatus === 'checking') return <SessionChecking />;
   if (!signedIn) return <Navigate to="/login" replace />;
   if (accountLocked(profile)) return <Navigate to={gatePath(profile)} replace />;
   return accountGated(profile) ? <VerificationPendingPage /> : <Navigate to="/home" replace />;
@@ -677,7 +730,7 @@ function VerificationPendingRoute() {
 /** Only a signed-in member with the matching account lock sees a lock page; a locked member with the other lock goes to hers, everyone else where they belong. */
 function AccountLockRoute({ lock }: { lock: AccountLock }) {
   const { signedIn, authStatus, profile } = useDemoStore();
-  if (authStatus === 'checking') return <p className="nc-auth-notice" role="status">{"Checking your session…"}</p>;
+  if (authStatus === 'checking') return <SessionChecking />;
   if (!signedIn) return <Navigate to="/login" replace />;
   if (profile.accountLock !== lock) return <Navigate to={accountGated(profile) ? gatePath(profile) : '/home'} replace />;
   return lock === 'deactivated' ? <DeactivatedAccountPage /> : <UnverifiedAccountPage />;
@@ -924,7 +977,7 @@ function Landing() {
   const { signedIn } = useDemoStore();
   if (signedIn) return <Navigate to="/home" replace />;
   return <section className="page landing-layout">
-    <div className="landing-section landing-hero-section"><div className="landing-inner"><div className="hero-landing"><div className="landing-copy"><span className="landing-eyebrow-pill"><Sparkles size={13} /> {"A MORE PERSONAL WAY TO MEET"}</span><h1><TextWithLinks k="auth.landing.hero_title" params={{ accent: <span><TextWithLinks k="auth.landing.hero_accent" params={{ br: <br className="desktop-break" /> }} /></span> }} /></h1><p>{"Meet people who match your vibe. Start with a conversation, explore a real connection, and take the next step when it feels right."}</p><div className="landing-actions"><Link className="btn primary" to="/register">{"Start connecting"} <ArrowRight size={16} /></Link><a className="btn outline" href="#how-it-works">{"See how it works"}</a></div><div className="landing-proof"><span><Shield size={13} /> {"For adults 18+"}</span><span><Heart size={13} /> {"Connect at your pace"}</span></div></div><div className="landing-photo"><img className="landing-hero-image" src="/images/main-model.webp" width={1024} height={1536} alt={"A smiling woman chatting on her phone, surrounded by message, call and heart icons"} loading="eager" fetchPriority="high" decoding="async" /><span className="landing-image-badge"><Sparkles size={12} /> {"Made for meaningful moments"}</span><span className="landing-photo-caption"><span className="eyebrow">{"✦ CONNECTIONS WORTH MAKING"}</span><strong>{"Meet people your way."}</strong><small>{"Explore · Connect · Message · Video intro"}</small></span><span className="landing-photo-heart" aria-hidden="true"><Heart size={17} /></span></div></div><div className="landing-value-strip"><span><Compass size={15} /> {"Explore people who feel like your kind"}</span><span><MessageCircle size={15} /> {"Make the first hello meaningful"}</span><span><Video size={15} /> {"Get closer with video introductions"}</span></div></div></div>
+    <div className="landing-section landing-hero-section"><div className="landing-inner"><div className="hero-landing"><div className="landing-copy"><span className="landing-eyebrow-pill"><Sparkles size={13} /> {"A MORE PERSONAL WAY TO MEET"}</span><h1><TextWithLinks k="auth.landing.hero_title" params={{ accent: <span><TextWithLinks k="auth.landing.hero_accent" params={{ br: <br className="desktop-break" /> }} /></span> }} /></h1><p>{"Meet people who match your vibe. Start with a conversation, explore a real connection, and take the next step when it feels right."}</p><div className="landing-actions"><Link className="btn primary" to="/register">{"Start connecting"} <ArrowRight size={16} /></Link><a className="btn outline" href="#how-it-works">{"See how it works"}</a></div><div className="landing-proof"><span><Shield size={13} /> {"For adults 18+"}</span><span><Heart size={13} /> {"Connect at your pace"}</span></div></div><div className="landing-photo"><img className="landing-hero-image" src="/images/main-model.webp" width={1024} height={1536} alt={"A smiling woman chatting on her phone"} loading="eager" fetchPriority="high" decoding="async" /><span className="landing-image-badge"><Sparkles size={12} /> {"Made for meaningful moments"}</span><span className="landing-photo-caption"><span className="eyebrow">{"✦ CONNECTIONS WORTH MAKING"}</span><strong>{"Meet people your way."}</strong><small>{"Explore · Connect · Message · Video intro"}</small></span><span className="landing-photo-heart" aria-hidden="true"><Heart size={17} /></span></div></div><div className="landing-value-strip"><span><Compass size={15} /> {"Explore people who feel like your kind"}</span><span><MessageCircle size={15} /> {"Make the first hello meaningful"}</span><span><Video size={15} /> {"Get closer with video introductions"}</span></div></div></div>
 
     <div className="landing-section landing-how-section" id="how-it-works"><div className="landing-inner"><div className="landing-section-heading centered"><span className="landing-overline">{"SIMPLE BY DESIGN"}</span><h2><TextWithLinks k="auth.landing.how_title" params={{ br: <br className="desktop-break" />, accent: <em>{"something special."}</em> }} /></h2><p>{"Real connections take more than a swipe. Explore, start talking, and see where your story goes."}</p></div><div className="landing-step-grid"><article className="landing-step"><span className="landing-icon"><Compass size={17} /></span><span className="landing-step-number">{"01 / EXPLORE"}</span><h3>{"Find your vibe"}</h3><p>{"Explore profiles, find interesting people, and notice the little things that catch your eye."}</p></article><article className="landing-step"><span className="landing-icon"><MessageCircle size={17} /></span><span className="landing-step-number">{"02 / CONNECT"}</span><h3>{"Start with a hello"}</h3><p>{"Show interest, open a conversation, and get to know someone without rushing the moment."}</p></article><article className="landing-step"><span className="landing-icon"><Video size={17} /></span><span className="landing-step-number">{"03 / GET CLOSER"}</span><h3>{"Make it more personal"}</h3><p>{"When you’re ready, take the conversation further with an in-app video introduction."}</p></article></div></div></div>
 
@@ -1267,7 +1320,7 @@ function HomePage({ unreadChats }: { unreadChats: number | null }) {
   const randomCall = <CallButton person={randomCallPlaceholder} featured label={"Start Random Call"} />;
   return <section className="page nc-home">
     {homeHeroLoading
-      ? <HomeCallHeroSkeleton name={profile.name} role={profile.role} />
+      ? <SkeletonScope label="Loading Home overview"><HomeCallHero skeleton profile={{ ...profile, photo: SKELETON_IMAGE }} targetType={profile.role === 'girl' ? 'boy' : 'girl'} onlineCount={128} likedYouCount={24} unreadChats={3} randomCall={randomCall} /></SkeletonScope>
       : <HomeCallHero profile={profile} targetType={profile.role === 'girl' ? 'boy' : 'girl'} onlineCount={activeSummary.online} likedYouCount={likedYou === null ? null : likedYou.total ?? 'unavailable'} unreadChats={unreadChats} randomCall={randomCall} />}
     <HomeActiveProfilesSection key={profile.role} targetType={profile.role === 'girl' ? 'boy' : 'girl'} onSummary={setActiveSummary} onSettled={markActiveSettled} />
     {profile.role === 'boy' && <section className="nc-random-call nc-random-call-home" aria-labelledby="home-random-title">
@@ -1278,7 +1331,7 @@ function HomePage({ unreadChats }: { unreadChats: number | null }) {
     </section>}
     <HomeStories />
     {spotlightLoading
-      ? <HomeSpotlightSkeleton canBook={profile.role === 'boy'} />
+      ? <SkeletonScope label="Loading featured spotlight"><HomeSpotlightPromotion enabled canBook={profile.role === 'boy'} /></SkeletonScope>
       : <>
         {/* Today's featured member stays on Home for everyone; boys are also invited to book their own day. */}
         {spotlightProfile && <HomeSpotlightProfile person={spotlightProfile} canCall={profile.role === 'boy'} timezone={spotlightSettings?.timezone ?? 'UTC'} invite={canBookSpotlight && !spotlightBooking && spotlightSettings?.visible === true && spotlightSettings.enabled} />}
@@ -1288,68 +1341,6 @@ function HomePage({ unreadChats }: { unreadChats: number | null }) {
       </>}
     <HomeLikedYou people={likedYou?.people ?? []} total={likedYou?.total ?? null} loading={likedYou === null} error={likedYouError} onRetry={loadLikedYou} />
   </section>;
-}
-
-function HomeSkeletonBlock({ className = '' }: { className?: string }) {
-  return <span aria-hidden="true" className={"nc-home-skeleton-block " + className} />;
-}
-
-function HomeCallHeroSkeleton({ name, role }: { name: string; role?: Role }) {
-  const t = englishText;
-  return <section className="nc-home-hero nc-home-hero-skeleton" aria-label={"Home overview"} aria-busy="true">
-    <span className="sr-only" role="status">{"Loading Home overview"}</span>
-    <div className="nc-home-hero-copy nc-home-hero-skeleton-copy" aria-hidden="true">
-      <span className="nc-home-hero-eyebrow nc-home-hero-skeleton-text">{"YOUR VIDEO DATING COMMUNITY"}</span>
-      <h1 className="nc-home-hero-skeleton-text"><TextWithLinks k="home.hero.greeting" params={{ name: <em>{t('home.hero.greeting_name', { name: name.split(' ')[0] })}</em> }} /></h1>
-      <p className="nc-home-hero-skeleton-text">{"Meet new people, start a video call, chat, and make real connections."}</p>
-      <div className="nc-home-hero-actions"><div className="nc-home-call-button nc-home-hero-skeleton-button"><Video size={18} />{"Start Random Call"}</div>{role !== 'girl' && <div className="nc-home-discover-button nc-home-hero-skeleton-button"><Compass size={18} />{"Explore People"}</div>}</div>
-    </div>
-    <div className="nc-home-hero-visual nc-home-hero-skeleton-visual" aria-hidden="true">
-      <div className="nc-home-hero-orbit" /><Heart className="nc-home-hero-heart" size={36} />
-      <div className="nc-home-hero-portrait nc-home-hero-portrait-back nc-home-hero-user-portrait"><HomeSkeletonBlock /></div>
-      <div className="nc-home-hero-portrait nc-home-hero-portrait-main"><HomeSkeletonBlock className="nc-home-hero-skeleton-photo" /><span><UsersRound size={17} /><i /></span></div>
-    </div>
-    <aside className="nc-today-activity nc-home-hero-skeleton-activity" aria-hidden="true" aria-busy="true">
-      <h2><Zap size={17} /><HomeSkeletonBlock className="ncs-activity-title" /></h2>
-      <div><i className="nc-activity-online" /><HomeSkeletonBlock className="nc-today-skeleton nc-today-skeleton-online" /></div>
-      <div><Heart size={17} /><HomeSkeletonBlock className="nc-today-skeleton nc-today-skeleton-favorites" /></div>
-      <div><MessageCircle size={17} /><HomeSkeletonBlock className="nc-today-skeleton nc-today-skeleton-chats" /></div>
-      <HomeSkeletonBlock className="ncs-activity-foot" />
-    </aside>
-  </section>;
-}
-
-function HomeActiveProfilesSkeleton({ targetType }: { targetType: Role }) {
-  const loadingLabel = targetType === 'boy' ? "Loading active boys" : "Loading active girls";
-  return <div className="nc-active-carousel nc-home-active-skeleton" aria-busy="true" aria-label={loadingLabel}>
-    <span className="sr-only" role="status">{loadingLabel}</span>
-    <div className="nc-dashboard-people nc-active-track nc-active-skeleton-track" aria-hidden="true">
-      {Array.from({ length: HOME_ACTIVE_PROFILE_SKELETON_COUNT }, (_, index) => <article className="nc-dashboard-person nc-active-skeleton-card" key={index}>
-        <div className="nc-dashboard-photo"><HomeSkeletonBlock className="nc-active-skeleton-photo" /><span className="nc-dashboard-online"><HomeSkeletonBlock className="nc-active-skeleton-status" /></span></div>
-        {targetType !== 'boy' && <HomeSkeletonBlock className="nc-active-skeleton-like" />}
-        <div className="nc-dashboard-person-info nc-active-skeleton-info"><span className="nc-active-skeleton-name-row"><HomeSkeletonBlock className="ncs-active-name" /><HomeSkeletonBlock className="nc-active-skeleton-verified" /></span></div>
-        <div className="nc-dashboard-person-actions nc-active-actions nc-active-skeleton-actions"><HomeSkeletonBlock className="ncs-active-action nc-active-skeleton-action-main" />{targetType === 'boy' ? <HomeSkeletonBlock className="ncs-active-action nc-active-skeleton-action-icon" /> : <><HomeSkeletonBlock className="ncs-active-action nc-active-skeleton-action-icon" /><HomeSkeletonBlock className="ncs-active-action nc-active-skeleton-action-icon" /></>}</div>
-      </article>)}
-    </div>
-  </div>;
-}
-
-function HomeStoriesSkeleton() {
-  return <>
-    <span className="sr-only" role="status">{"Loading stories"}</span>
-    {Array.from({ length: HOME_STORY_SKELETON_COUNT }, (_, index) => <div className={`nc-home-story-person nc-home-story-skeleton${index === 0 ? ' nc-home-story-create' : ''}`} key={index} aria-hidden="true">
-      <span className="nc-home-story-ring"><HomeSkeletonBlock className="ncs-story-avatar" />{index === 0 && <i className="nc-home-story-add" aria-hidden="true">+</i>}</span>
-      <strong><HomeSkeletonBlock className="ncs-story-label" /></strong>
-    </div>)}
-  </>;
-}
-
-function HomeFavoritesSkeleton() {
-  return <div className="nc-interested-grid nc-home-favorites-skeleton" aria-hidden="true">
-    <article className="nc-interest-card is-featured nc-interest-skeleton-card"><HomeSkeletonBlock className="nc-interest-skeleton-block" /></article>
-    <article className="nc-interest-card nc-interest-skeleton-card"><HomeSkeletonBlock className="nc-interest-skeleton-block" /></article>
-    <article className="nc-interest-card nc-interest-skeleton-card"><HomeSkeletonBlock className="nc-interest-skeleton-block" /></article>
-  </div>;
 }
 
 function HomeActiveProfilesSection({ targetType, onFavoriteChange, onSummary, onSettled }: { targetType: Role; onFavoriteChange?: () => void; onSummary: (summary: { online: number; featured: { name: string; photo: string | null } | null }) => void; onSettled?: () => void }) {
@@ -1399,7 +1390,10 @@ function HomeActiveProfilesSection({ targetType, onFavoriteChange, onSummary, on
   }, []);
   useEffect(() => {
     if (realtimeConnected) return;
-    const fallbackTimer = window.setInterval(() => { void loadActiveProfiles(); }, 15000);
+    const fallbackTimer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      void loadActiveProfiles();
+    }, 15000);
     return () => window.clearInterval(fallbackTimer);
   }, [realtimeConnected, loadActiveProfiles]);
   useEffect(() => {
@@ -1427,12 +1421,15 @@ function HomeActiveProfilesSection({ targetType, onFavoriteChange, onSummary, on
     if (track) track.scrollBy({ left: direction * track.clientWidth * 0.85, behavior: 'smooth' });
   };
 
-  return <section className="nc-connect-section" aria-labelledby="home-connect-title">
+  // While loading, this same section renders placeholder profiles inside a skeleton scope.
+  const shownProfiles = loading ? skeletonActiveProfiles(HOME_ACTIVE_PROFILE_SKELETON_COUNT) : activeProfiles;
+  const shownOnline = loading ? 24 : onlineCount;
+  const content = <>
     <div className="nc-connect-head">
       <div><span className="nc-connect-kicker"><i className="nc-connect-pulse" /> <TextWithLinks k="home.active.kicker" params={{ live: <b>{"LIVE"}</b> }} /></span><h2 id="home-connect-title">{targetType === 'boy' ? "Active Boys" : "Active Girls"}</h2><p>{"Explore adult members who are online now."}</p></div>
-      <div className="nc-connect-tools">{loading ? <span className="nc-connect-count nc-active-count-skeleton" aria-hidden="true"><HomeSkeletonBlock className="ncs-active-count" /></span> : <span className={`nc-connect-count${onlineCount === 0 ? ' is-empty' : ''}`}><i className="nc-activity-online" /> {t('home.active.count', { number: onlineCount })}</span>}{!loading && !error && onlineCount > 0 && <Link className="nc-interested-all nc-online-all" to="/online">{"View all online"} <ArrowRight size={17} aria-hidden="true" /></Link>}{activeProfiles.length > 1 && <div className="nc-active-scroll-controls" aria-label={"Scroll active profiles"}><button type="button" aria-label={"Show previous profiles"} onClick={() => scrollProfiles(-1)}><ArrowLeft size={17}/></button><button type="button" aria-label={"Show more profiles"} onClick={() => scrollProfiles(1)}><ArrowRight size={17}/></button></div>}</div>
+      <div className="nc-connect-tools"><span className={`nc-connect-count${shownOnline === 0 ? ' is-empty' : ''}`}><i className="nc-activity-online" /> {t('home.active.count', { number: shownOnline })}</span>{!error && shownOnline > 0 && <Link className="nc-interested-all nc-online-all" to="/online">{"View all online"} <ArrowRight size={17} aria-hidden="true" /></Link>}{shownProfiles.length > 1 && <div className="nc-active-scroll-controls" aria-label={"Scroll active profiles"}><button type="button" aria-label={"Show previous profiles"} onClick={() => scrollProfiles(-1)}><ArrowLeft size={17}/></button><button type="button" aria-label={"Show more profiles"} onClick={() => scrollProfiles(1)}><ArrowRight size={17}/></button></div>}</div>
     </div>
-    {loading ? <HomeActiveProfilesSkeleton targetType={targetType} /> : error ? <div className="nc-home-empty" role="alert"><p>{"Active profiles could not be loaded."}</p><button className="btn outline" type="button" onClick={() => void loadActiveProfiles()}>{"Try again"}</button></div> : activeProfiles.length ? <div className="nc-active-carousel"><div id="active-profiles-track" className="nc-dashboard-people nc-active-track" ref={trackRef} role="region" aria-label={targetType === 'boy' ? "Online boys profiles" : "Online girls profiles"} tabIndex={0}>{activeProfiles.map((person, index) => {
+    {error ? <div className="nc-home-empty" role="alert"><p>{"Active profiles could not be loaded."}</p><button className="btn outline" type="button" onClick={() => void loadActiveProfiles()}>{"Try again"}</button></div> : shownProfiles.length ? <div className="nc-active-carousel"><div id="active-profiles-track" className="nc-dashboard-people nc-active-track" ref={trackRef} role="region" aria-label={targetType === 'boy' ? "Online boys profiles" : "Online girls profiles"} tabIndex={0}>{shownProfiles.map((person, index) => {
       const contactOptions = [
         { mode: 'video' as const, enabled: person.video_call_enabled, rate: person.is_paid_host ? person.coins_per_minute_video ?? 0 : 0, label: "Video Call", Icon: Video },
         { mode: 'audio' as const, enabled: person.audio_call_enabled, rate: person.is_paid_host ? person.coins_per_minute_audio ?? 0 : 0, label: "Audio Call", Icon: Phone },
@@ -1465,22 +1462,14 @@ function HomeActiveProfilesSection({ targetType, onFavoriteChange, onSummary, on
       <div className="nc-active-empty-copy"><span className="nc-active-empty-kicker">{"A QUIET MOMENT"}</span><h3>{"No eligible profiles are online"}</h3><p>{"Adult members appear here when they’re online."}</p></div>
       <button className="nc-active-empty-refresh" type="button" onClick={() => void loadActiveProfiles()}><RefreshCw size={16}/> {"Check again"}</button>
     </div>}
+  </>;
+  return <section className="nc-connect-section" aria-labelledby="home-connect-title">
+    {loading ? <SkeletonScope label={targetType === 'boy' ? "Loading active boys" : "Loading active girls"}>{content}</SkeletonScope> : content}
   </section>;
 }
 
-function HomeSpotlightSkeleton({ canBook }: { canBook: boolean }) {
-  // Uses the real copy as transparent text so the card wraps and measures exactly like the loaded promotion.
-  const line = (text: string) => <span className="nc-home-skeleton-block nc-skeleton-text">{text}</span>;
-  return <section className="nc-spotlight-promotion nc-spotlight-skeleton" aria-busy="true" aria-label={"Loading featured spotlight"}>
-    <span className="sr-only" role="status">{"Loading featured spotlight"}</span>
-    <span className="spotlight-mark nc-home-skeleton-block" aria-hidden="true" />
-    <div aria-hidden="true"><span className="eyebrow">{line("FEATURED SPOTLIGHT")}</span><h2>{line("Your Moment in the Spotlight")}</h2><p>{line("Feature your profile and get noticed by more people.")}</p></div>
-    {canBook && <span className="btn nc-home-skeleton-block nc-spotlight-skeleton-button" aria-hidden="true">{"Get Featured"}</span>}
-  </section>;
-}
-
-function HomeSpotlightPromotion({ enabled }: { enabled: boolean }) {
-  return <section className="nc-spotlight-promotion"><span className="spotlight-mark"><Sparkles size={23} /></span><div><span className="eyebrow">{"FEATURED SPOTLIGHT"}</span><h2>{"Your Moment in the Spotlight"}</h2><p>{"Feature your profile and get noticed by more people."}</p></div>{enabled ? <Link to="/featured-spotlight" className="btn primary">{"Get Featured"} <ArrowRight size={17} /></Link> : <span className="spotlight-disabled-label">{"Bookings temporarily unavailable"}</span>}</section>;
+function HomeSpotlightPromotion({ enabled, canBook = true }: { enabled: boolean; canBook?: boolean }) {
+  return <section className="nc-spotlight-promotion"><span className="spotlight-mark"><Sparkles size={23} /></span><div><span className="eyebrow">{"FEATURED SPOTLIGHT"}</span><h2>{"Your Moment in the Spotlight"}</h2><p>{"Feature your profile and get noticed by more people."}</p></div>{!canBook ? null : enabled ? <Link to="/featured-spotlight" className="btn primary">{"Get Featured"} <ArrowRight size={17} /></Link> : <span className="spotlight-disabled-label">{"Bookings temporarily unavailable"}</span>}</section>;
 }
 
 function HomeSpotlightStatus({ booking, timezone, readOnly = false }: { booking: SpotlightBooking; timezone: string; readOnly?: boolean }) {
@@ -1578,22 +1567,23 @@ function likedYouReason(person: ReceivedLikeProfile) {
   return person.liked_you ? "♥ Liked you" : "✦ Interested in you";
 }
 
-function HomeLikedYou({ people, total, loading, error, onRetry }: { people: ReceivedLikeProfile[]; total: number | null; loading: boolean; error: boolean; onRetry: () => void }) {
+function HomeLikedYou({ people, total: loadedTotal, loading, error, onRetry }: { people: ReceivedLikeProfile[]; total: number | null; loading: boolean; error: boolean; onRetry: () => void }) {
   const t = englishText;
-  const featuredPeople = people.slice(0, HOME_LIKED_YOU_COUNT);
+  // While loading, this same section renders placeholder members inside a skeleton scope.
+  const total = loading ? 24 : loadedTotal;
+  const featuredPeople = (loading ? skeletonLikes(HOME_LIKED_YOU_COUNT) : people).slice(0, HOME_LIKED_YOU_COUNT);
   const isEmpty = !loading && !error && featuredPeople.length === 0;
-  return <section id="home-liked-you" className={`nc-interested${featuredPeople.length === 1 ? ' has-one' : featuredPeople.length === 2 ? ' has-two' : ''}${isEmpty ? ' is-empty' : ''}`} aria-labelledby="home-liked-you-title" aria-busy={loading}>
+  const content = <>
     <header className="nc-interested-header">
       <div className="nc-interested-heading">
         <span className="nc-interested-icon"><Heart size={23} fill="currentColor" /></span>
         <span className="nc-interested-divider" aria-hidden="true" />
         <div><h2 id="home-liked-you-title">{"Liked you"}</h2><p>{"People who liked you or showed interest in you."}</p></div>
-        {loading ? <HomeSkeletonBlock className="ncs-count" /> : total !== null && <span className="nc-interested-count">{t('home.liked_you.count', { count: total, total })}</span>}
+        {total !== null && <span className="nc-interested-count">{t('home.liked_you.count', { count: total, total })}</span>}
       </div>
-      {!loading && !error && (total ?? 0) > 0 && <Link className="nc-interested-all" to="/likes">{"View all likes"} <ArrowRight size={17} /></Link>}
-      {loading && <HomeSkeletonBlock className="nc-interested-all-skeleton" />}
+      {!error && (total ?? 0) > 0 && <Link className="nc-interested-all" to="/likes">{"View all likes"} <ArrowRight size={17} /></Link>}
     </header>
-    {loading ? <HomeFavoritesSkeleton /> : error && featuredPeople.length === 0 ? <div className="nc-home-empty" role="alert"><p>{"Likes could not be loaded."}</p><button className="btn outline" type="button" onClick={onRetry}>{"Try again"}</button></div> : featuredPeople.length === 0 ? <div className="nc-favorites-empty" role="status">
+    {error && featuredPeople.length === 0 ? <div className="nc-home-empty" role="alert"><p>{"Likes could not be loaded."}</p><button className="btn outline" type="button" onClick={onRetry}>{"Try again"}</button></div> : featuredPeople.length === 0 ? <div className="nc-favorites-empty" role="status">
       <svg className="nc-favorites-empty-art" viewBox="0 0 180 116" fill="none" aria-hidden="true">
         <defs>
           <linearGradient id="favorites-heart-fill" x1="61" y1="29" x2="115" y2="94" gradientUnits="userSpaceOnUse"><stop stopColor="#FF5BD6"/><stop offset="1" stopColor="#8B2BDD"/></linearGradient>
@@ -1616,6 +1606,9 @@ function HomeLikedYou({ people, total, loading, error, onRetry }: { people: Rece
         <span className="nc-interest-card-copy"><span className="nc-interest-you">{likedYouReason(person)}</span><strong>{person.age === null ? person.name : `${person.name}, ${person.age}`} {person.verified && <span aria-label={"Verified"}>✓</span>}</strong><small><MapPin size={14} /> {person.city || "India"} · {storyRelativeTime(person.received_at)}</small></span>
       </Link>)}
     </div>}
+  </>;
+  return <section id="home-liked-you" className={`nc-interested${featuredPeople.length === 1 ? ' has-one' : featuredPeople.length === 2 ? ' has-two' : ''}${isEmpty ? ' is-empty' : ''}`} aria-labelledby="home-liked-you-title" aria-busy={loading}>
+    {loading ? <SkeletonScope label="Loading likes">{content}</SkeletonScope> : content}
   </section>;
 }
 
@@ -1741,7 +1734,13 @@ function HomeStories() {
       setError('');
     }
     try {
-      const storySettings = await customerApi.homeStorySettings();
+      // The member's own stories do not depend on the story settings, so both requests start together.
+      const storySettingsPromise = customerApi.homeStorySettings();
+      const ownStoriesPromise = customerApi.myHomeStories();
+      // Both are awaited below unless the settings request throws or this load is superseded; without this
+      // handler a failure of the own-stories request in those cases would surface as an unhandled rejection.
+      ownStoriesPromise.catch(() => undefined);
+      const storySettings = await storySettingsPromise;
       if (generation !== storiesGeneration.current) return;
       // Keep the limits even if the feed fails, so the create dialog still checks file size and type.
       setSettings(storySettings);
@@ -1749,7 +1748,7 @@ function HomeStories() {
       setNotEligible(incomplete);
       const [feed, own] = await Promise.all([
         storySettings.enabled && !incomplete ? customerApi.homeStories(selectedFilter) : Promise.resolve({ data: [], next_cursor: null }),
-        customerApi.myHomeStories(),
+        ownStoriesPromise,
       ]);
       if (generation !== storiesGeneration.current) return;
       const merged = [...feed.data];
@@ -1913,6 +1912,7 @@ function HomeStories() {
 
   const processingNote = "Your story is being processed. It can no longer be cancelled; this dialog closes when it is ready.";
   const emptyStoryState = !loading && groups.length === 0;
+  const rowGroups = loading ? skeletonStoryGroups(HOME_STORY_SKELETON_COUNT) : otherGroups;
   return <section className={`nc-home-stories${emptyStoryState ? ' nc-home-stories--empty' : ''}`} aria-labelledby="home-stories-title">
     <div className="nc-home-stories-top">
       <div className="nc-home-stories-heading"><span className="nc-home-stories-icon"><Video size={22} /></span><div><span className="nc-home-stories-eyebrow">{emptyStoryState ? "YOUR DAILY MOMENTS" : "YOUR DAILY MOMENT"}</span><h2 id="home-stories-title">{"Stories"} <span aria-hidden="true">{emptyStoryState ? <Play size={17} fill="currentColor" /> : '▶'}</span></h2><p>{"Real moments, daily updates, and stories from people on Luvzy."}</p></div></div>
@@ -1934,7 +1934,7 @@ function HomeStories() {
       {notEligible ? null : <button className="nc-home-stories-create-empty" type="button" onClick={() => setCreateOpen(true)}><Plus size={22} />{"Create Your Story"}</button>}
       {error && !notEligible && <button className="nc-home-stories-retry" type="button" onClick={() => void loadStories(filter)}><RefreshCw size={15} />{"Try again"}</button>}
     </div> : <div className="nc-home-stories-row" aria-label={"Stories from Luvzy members"} aria-busy={loading}>
-      {loading ? <HomeStoriesSkeleton /> : <>{ownActive
+      {(() => { const rowItems = <>{ownActive
         ? <div className="nc-home-story-person nc-home-story-create has-active-story">
           <span className={`nc-home-story-ring${ownActive.stories.every((story) => story.viewed) ? ' seen' : ''}`}>
             <button className="nc-home-story-own-avatar nc-home-story-open" type="button" aria-label={"Watch your stories"} onClick={() => openGroup(ownActive.user.id)}>{ownActive.stories.at(-1) ? <StoryRingCover key={ownActive.stories.at(-1)!.id} story={ownActive.stories.at(-1)!} fallback={profile.photo ? <img src={profile.photo} alt="" /> : profile.name.slice(0, 1).toUpperCase()} /> : profile.photo ? <img src={profile.photo} alt="" /> : profile.name.slice(0, 1).toUpperCase()}</button>
@@ -1945,7 +1945,7 @@ function HomeStories() {
         : <button className="nc-home-story-person nc-home-story-create" type="button" onClick={() => setCreateOpen(true)} aria-label={"Create a story"}>
           <span className="nc-home-story-ring"><span className="nc-home-story-own-avatar">{profile.photo ? <img src={profile.photo} alt="" /> : profile.name.slice(0, 1).toUpperCase()}</span><i className="nc-home-story-add">+</i></span><strong>{"Your story"}</strong>{pendingCount > 0 && <small className="nc-home-story-pending">{t('stories.row.pending', { number: pendingCount })}</small>}
         </button>}
-      {!error && otherGroups.map((group) => <button ref={reveal} className="nc-home-story-person" type="button" onClick={() => openGroup(group.user.id)} key={group.user.id} aria-label={t('stories.row.watch_aria', { name: group.user.name })}>
+      {!error && rowGroups.map((group) => <button ref={reveal} className="nc-home-story-person" type="button" onClick={() => openGroup(group.user.id)} key={group.user.id} aria-label={t('stories.row.watch_aria', { name: group.user.name })}>
         <span className={`nc-home-story-ring${group.stories.every((story) => story.viewed) ? ' seen' : ''}`}>{(() => {
           const avatar = group.user.photo ? <PhotoOrFallback key={group.user.photo} src={group.user.photo} loading="lazy" fallback={<span className="nc-home-story-own-avatar">{group.user.name.slice(0, 1).toUpperCase()}</span>} /> : <span className="nc-home-story-own-avatar">{group.user.name.slice(0, 1).toUpperCase()}</span>;
           const latest = group.stories.at(-1);
@@ -1954,7 +1954,7 @@ function HomeStories() {
         {group.user.online && <span className="nc-home-story-online" aria-label={"Online"} />}
         {group.stories.some((story) => story.media_type === 'video') && <span className="nc-home-story-video" aria-label={"Video story"}><Video size={15} fill="currentColor" /></span>}
         <strong>{group.user.name}</strong>
-      </button>)}</>}
+      </button>)}</>; return loading ? <SkeletonScope label="Loading stories">{rowItems}</SkeletonScope> : rowItems; })()}
       {!loading && error && <div className="nc-home-stories-empty" role="alert"><span>{error}</span><button type="button" onClick={() => void loadStories(filter)}>{"Try again"}</button></div>}
       {!loading && !error && otherGroups.length === 0 && (filter === 'all' ? (pendingCount > 0 && <div className="nc-home-stories-empty-wrap">
         <small className="nc-home-stories-empty-pending">{"Your submission is waiting for review."}</small>
@@ -2431,16 +2431,17 @@ function HomeStoryViewer({ groups, initialUserId, settings, viewedIds, onClose, 
   </section></div>, document.body);
 }
 
-function HomeCallHero({ profile, targetType, onlineCount, likedYouCount, unreadChats, randomCall }: { profile: { name: string; photo?: string; role?: Role }; targetType: Role; onlineCount: number | null; likedYouCount: number | 'unavailable' | null; unreadChats: number | null; randomCall: React.ReactNode }) {
+/** `skeleton`: rendered inside a SkeletonScope with placeholder numbers, so it must not request the hero image. */
+function HomeCallHero({ profile, targetType, onlineCount, likedYouCount, unreadChats, randomCall, skeleton = false }: { profile: { name: string; photo?: string; role?: Role }; targetType: Role; onlineCount: number | null; likedYouCount: number | 'unavailable' | null; unreadChats: number | null; randomCall: React.ReactNode; skeleton?: boolean }) {
   const t = englishText;
-  const activityLoading = onlineCount === null || likedYouCount === null || unreadChats === null;
-  const activityLabel = (value: number | 'unavailable' | null, label: string, skeletonClass: string) => value === null
-    ? <><span className="sr-only">{label}</span><HomeSkeletonBlock className={`nc-today-skeleton ${skeletonClass}`} /></>
+  const activityLoading = skeleton || onlineCount === null || likedYouCount === null || unreadChats === null;
+  const activityLabel = (value: number | 'unavailable' | null, label: string) => value === null
+    ? <SkeletonScope tag="span" label={label}><strong>{t('home.hero.activity_value', { number: 24, label })}</strong></SkeletonScope>
     : value === 'unavailable' ? <strong><span aria-hidden="true">–</span><span className="sr-only">{"Unknown number of"}</span> {label}</strong> : <strong>{t('home.hero.activity_value', { number: value, label })}</strong>;
   return <section className="nc-home-hero" aria-labelledby="home-welcome-title">
     <div className="nc-home-hero-copy"><span className="nc-home-hero-eyebrow">{"YOUR VIDEO DATING COMMUNITY"}</span><h1 id="home-welcome-title"><TextWithLinks k="home.hero.greeting" params={{ name: <em>{t('home.hero.greeting_name', { name: profile.name.split(' ')[0] })}</em> }} /> </h1><p>{"Meet new people, start a video call, chat, and make real connections."}</p><div className="nc-home-hero-actions">{randomCall}{profile.role !== 'girl' && <Link className="nc-home-discover-button" to="/explore"><Compass size={18} /> {"Explore People"}</Link>}</div></div>
-    <div className="nc-home-hero-visual" aria-label={"Community profile preview"}><div className="nc-home-hero-orbit" /><Heart className="nc-home-hero-heart" size={36} /><div className="nc-home-hero-portrait nc-home-hero-portrait-back nc-home-hero-user-portrait">{profile.photo ? <PhotoOrFallback key={profile.photo} src={profile.photo} fallback={<span aria-hidden="true">{profile.name.trim().slice(0, 1).toUpperCase()}</span>} /> : <span aria-hidden="true">{profile.name.trim().slice(0, 1).toUpperCase()}</span>}</div><div className="nc-home-hero-portrait nc-home-hero-portrait-main"><img src={backendAssetUrl(HOME_HERO_FRONT_IMAGE[profile.role === 'girl' ? 'girl' : 'boy'])} alt="" /><span><UsersRound size={17} /><i /></span></div></div>
-    <aside className={`nc-today-activity${activityLoading ? ' is-loading' : ''}`} aria-label={"Community activity"} aria-busy={activityLoading}><h2><Zap size={17} /> {"Today’s Activity"}</h2>{activityLoading && <span className="sr-only" role="status">{"Loading today’s activity"}</span>}{profile.role === 'girl' ? <a><i className="nc-activity-online" /><span>{activityLabel(onlineCount, targetType === 'boy' ? "Boys Online" : "Girls Online", 'nc-today-skeleton-online')}</span></a> : <Link to="/explore"><i className="nc-activity-online" /><span>{activityLabel(onlineCount, targetType === 'boy' ? "Boys Online" : "Girls Online", 'nc-today-skeleton-online')}</span><ChevronRight size={16} /></Link>}<Link to="/likes"><Heart size={17} /><span>{activityLabel(likedYouCount, "Liked You", 'nc-today-skeleton-favorites')}</span><ChevronRight size={16} /></Link><Link to="/chats"><MessageCircle size={17} /><span>{activityLabel(unreadChats, t('home.hero.unread_chats', { count: unreadChats ?? 0 }), 'nc-today-skeleton-chats')}</span><ChevronRight size={16} /></Link><small>{"Activity from your community"}</small></aside>
+    <div className="nc-home-hero-visual" aria-label={"Community profile preview"}><div className="nc-home-hero-orbit" /><Heart className="nc-home-hero-heart" size={36} /><div className="nc-home-hero-portrait nc-home-hero-portrait-back nc-home-hero-user-portrait">{profile.photo ? <PhotoOrFallback key={profile.photo} src={profile.photo} fallback={<span aria-hidden="true">{profile.name.trim().slice(0, 1).toUpperCase()}</span>} /> : <span aria-hidden="true">{profile.name.trim().slice(0, 1).toUpperCase()}</span>}</div><div className="nc-home-hero-portrait nc-home-hero-portrait-main"><img src={skeleton ? SKELETON_IMAGE : backendAssetUrl(HOME_HERO_FRONT_IMAGE[profile.role === 'girl' ? 'girl' : 'boy'])} alt="" /><span><UsersRound size={17} /><i /></span></div></div>
+    <aside className={`nc-today-activity${activityLoading ? ' is-loading' : ''}`} aria-label={"Community activity"} aria-busy={activityLoading}><h2><Zap size={17} /> {"Today’s Activity"}</h2>{activityLoading && <span className="sr-only" role="status">{"Loading today’s activity"}</span>}{profile.role === 'girl' ? <a><i className="nc-activity-online" /><span>{activityLabel(onlineCount, targetType === 'boy' ? "Boys Online" : "Girls Online")}</span></a> : <Link to="/explore"><i className="nc-activity-online" /><span>{activityLabel(onlineCount, targetType === 'boy' ? "Boys Online" : "Girls Online")}</span><ChevronRight size={16} /></Link>}<Link to="/likes"><Heart size={17} /><span>{activityLabel(likedYouCount, "Liked You")}</span><ChevronRight size={16} /></Link><Link to="/chats"><MessageCircle size={17} /><span>{activityLabel(unreadChats, t('home.hero.unread_chats', { count: unreadChats ?? 0 }))}</span><ChevronRight size={16} /></Link><small>{"Activity from your community"}</small></aside>
   </section>;
 }
 
@@ -2483,7 +2484,8 @@ function directoryHeading(mode: 'explore' | 'matches' | 'online', matchesTab: Ma
 function ProfileDirectoryPage({ mode }: { mode: 'explore' | 'matches' | 'online' }) {
   const t = englishText;
   // A girl browsing boys gets no age or "Available for" filters.
-  const showMoreFilters = useDemoStore((state) => state.profile.role) !== 'girl';
+  const viewerRole = useDemoStore((state) => state.profile.role);
+  const showMoreFilters = viewerRole !== 'girl';
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   // Matches: "Matches" = people who like you back; "You liked" = everyone you liked or showed interest in.
@@ -2612,7 +2614,9 @@ function ProfileDirectoryPage({ mode }: { mode: 'explore' | 'matches' | 'online'
     }
   };
   loadMoreRef.current = loadMoreProfiles;
-  const visibleResults = result;
+  // The very first load renders this same page with placeholder cards, inside a skeleton scope.
+  const skeleton = loading && loadedKey === null;
+  const visibleResults = skeleton ? skeletonPeople(EXPLORE_PAGE_SIZE, viewerRole === 'girl' ? 'boy' : 'girl') : result;
   const totalResults = exploreMeta.total;
   const hasMoreResults = exploreMeta.current_page < exploreMeta.last_page;
   // Re-observed after every page: a fast scroll can leave the sentinel on screen while a page loads, and an observer
@@ -2626,12 +2630,11 @@ function ProfileDirectoryPage({ mode }: { mode: 'explore' | 'matches' | 'online'
     observer.observe(target);
     return () => observer.disconnect();
   }, [loading, loadingMore, hasMoreResults, moreError, exploreMeta.current_page]);
-  if (loading && loadedKey === null) return <ExplorePageSkeleton people={[]} mode={mode} />;
   // A new search or filter is running; a background refresh of the same search keeps the current results on screen.
-  const searching = loading && loadedKey !== searchKey;
+  const searching = !skeleton && loading && loadedKey !== searchKey;
   const clearSearch = () => { setQuery(''); searchInput.current?.focus(); };
   const heading = directoryHeading(mode, matchesTab);
-  return <section className="page nc-explore-page">
+  const page = <section className="page nc-explore-page">
     <header className="nc-explore-heading"><span className="nc-explore-heading-mark" /><div><span className="nc-explore-eyebrow">{heading.eyebrow}</span><h1>{heading.title}</h1><p>{heading.description}</p></div></header>
     {mode === 'matches' && <div className="nc-matches-tabs" role="tablist" aria-label={"Matches lists"}>
       <button type="button" role="tab" aria-selected={matchesTab === 'mutual'} className={matchesTab === 'mutual' ? 'active' : ''} onClick={() => setMatchesTab('mutual')}><HeartHandshake size={17} aria-hidden="true" />{"Matches"}</button>
@@ -2644,7 +2647,7 @@ function ProfileDirectoryPage({ mode }: { mode: 'explore' | 'matches' | 'online'
     </div>
     {mode !== 'matches' && showMoreFilters && moreFiltersOpen && <section id="nc-explore-more-panel" className="nc-explore-more-panel" aria-label={"More profile filters"}><div><strong>{"Available for"}</strong><div className="nc-explore-filter-options">{(['video', 'audio', 'chat'] as ContactAction[]).map((action) => <button key={action} type="button" className={actionFilters.includes(action) ? 'selected' : ''} aria-pressed={actionFilters.includes(action)} onClick={() => setActionFilters((current) => current.includes(action) ? current.filter((item) => item !== action) : [...current, action])}>{action === 'video' ? <Video size={16} /> : action === 'audio' ? <Phone size={16} /> : <MessageCircle size={16} />}{action === 'video' ? "Video call" : action === 'audio' ? "Audio call" : "Chat"}</button>)}</div></div><label><strong>{"Age range"}</strong><select value={ageRange} onChange={(event) => setAgeRange(event.target.value)}><option value="any">{"Any age"}</option><option value="18-24">18–24</option><option value="25-29">25–29</option><option value="30+">30+</option></select></label><button className="nc-explore-clear" type="button" onClick={() => { setActionFilters([]); setAgeRange('any'); setQuery(''); }}>{"Clear filters"}</button></section>}
     <span className="sr-only" role="status">{searching ? "Searching…" : loadedKey !== null && !requestError ? t(mode === 'matches' ? 'discovery.directory.found_matches' : 'discovery.directory.found_profiles', { count: totalResults }) : ''}</span>
-    {searching ? <div className={`nc-explore-grid${mode === 'matches' ? ' nc-matches-grid' : ''}`} aria-busy="true" aria-label={t(mode === 'matches' ? 'discovery.directory.searching_matches_aria' : 'discovery.directory.searching_profiles_aria')}><ExploreCardsSkeleton count={8} /></div> : requestError ? <Empty title={"Profiles could not be loaded"} text={requestError} action={<button className="nc-explore-clear" type="button" onClick={() => setRetryToken((value) => value + 1)}>{"Try again"}</button>} /> : visibleResults.length ? <div className={`nc-explore-grid${mode === 'matches' ? ' nc-matches-grid' : ''}`} aria-busy={loadingMore}>{visibleResults.map((person) => <ExploreProfileCard key={person.id} person={person} pending={pendingToggles.includes(person.id)} onToggle={(item) => void toggleInterest(item)} onOpen={() => navigate(memberPath(person), { state: { from: `/${mode}` } })} />)}{loadingMore && <ExploreCardsSkeleton count={EXPLORE_PAGE_SIZE} />}</div> : mode === 'matches' && !query.trim() ? <Empty title={matchesTab === 'mutual' ? "No matches yet" : "You haven’t liked anyone yet"} text={matchesTab === 'mutual' ? "When someone you like likes you back, they appear here. Like someone who already liked you to match straight away." : "Explore profiles and like someone to see them here."} action={matchesTab === 'mutual' ? <Link className="btn primary" to="/likes">{"See who liked you"}</Link> : <Link className="btn primary" to="/explore">{"Explore profiles"}</Link>} /> : mode === 'online' && !query.trim() && !actionFilters.length && ageRange === 'any' ? <Empty title={"Nobody is online right now"} text={"Members appear here as soon as they come online. Check back soon, or explore every profile."} action={<Link className="btn primary" to="/explore">{"Explore profiles"}</Link>} /> : <Empty title={mode === 'matches' ? "No matches found" : "No profiles found"} text={query.trim() ? t('discovery.directory.no_results_for', { query: query.trim() }) : "Try another search or clear a filter."} action={query ? <button className="nc-explore-clear" type="button" onClick={clearSearch}>{"Clear search"}</button> : undefined} />}
+    {searching ? <div className={`nc-explore-grid${mode === 'matches' ? ' nc-matches-grid' : ''}`} aria-busy="true" aria-label={t(mode === 'matches' ? 'discovery.directory.searching_matches_aria' : 'discovery.directory.searching_profiles_aria')}><ExploreSkeletonCards count={8} /></div> : requestError ? <Empty title={"Profiles could not be loaded"} text={requestError} action={<button className="nc-explore-clear" type="button" onClick={() => setRetryToken((value) => value + 1)}>{"Try again"}</button>} /> : visibleResults.length ? <div className={`nc-explore-grid${mode === 'matches' ? ' nc-matches-grid' : ''}`} aria-busy={loadingMore}>{visibleResults.map((person) => <ExploreProfileCard key={person.id} person={person} pending={pendingToggles.includes(person.id)} onToggle={(item) => void toggleInterest(item)} onOpen={() => navigate(memberPath(person), { state: { from: `/${mode}` } })} />)}{loadingMore && <ExploreSkeletonCards count={EXPLORE_PAGE_SIZE} />}</div> : mode === 'matches' && !query.trim() ? <Empty title={matchesTab === 'mutual' ? "No matches yet" : "You haven’t liked anyone yet"} text={matchesTab === 'mutual' ? "When someone you like likes you back, they appear here. Like someone who already liked you to match straight away." : "Explore profiles and like someone to see them here."} action={matchesTab === 'mutual' ? <Link className="btn primary" to="/likes">{"See who liked you"}</Link> : <Link className="btn primary" to="/explore">{"Explore profiles"}</Link>} /> : mode === 'online' && !query.trim() && !actionFilters.length && ageRange === 'any' ? <Empty title={"Nobody is online right now"} text={"Members appear here as soon as they come online. Check back soon, or explore every profile."} action={<Link className="btn primary" to="/explore">{"Explore profiles"}</Link>} /> : <Empty title={mode === 'matches' ? "No matches found" : "No profiles found"} text={query.trim() ? t('discovery.directory.no_results_for', { query: query.trim() }) : "Try another search or clear a filter."} action={query ? <button className="nc-explore-clear" type="button" onClick={clearSearch}>{"Clear search"}</button> : undefined} />}
     {!searching && hasMoreResults && <section ref={loadMoreSentinel} className="nc-explore-load-more" aria-label={"More profiles"}>
       <div className="nc-explore-load-count"><UsersRound size={27} aria-hidden="true" /><span><TextWithLinks k={mode === 'matches' ? 'discovery.directory.showing_matches' : 'discovery.directory.showing_profiles'} params={{ shown: <strong>{mode === 'matches' ? visibleResults.length : result.length}</strong>, total: <strong>{totalResults}</strong> }} /></span></div>
       <div className="nc-explore-load-progress" role="progressbar" aria-label={t(mode === 'matches' ? 'discovery.directory.matches_shown_aria' : 'discovery.directory.profiles_shown_aria')} aria-valuemin={0} aria-valuemax={totalResults} aria-valuenow={mode === 'matches' ? visibleResults.length : result.length}><span style={{ width: `${((mode === 'matches' ? visibleResults.length : result.length) / totalResults) * 100}%` }} /></div>
@@ -2654,6 +2657,7 @@ function ProfileDirectoryPage({ mode }: { mode: 'explore' | 'matches' | 'online'
         : <p role="status" className="nc-explore-load-count">{loadingMore ? "Loading more profiles…" : "Scroll to load more profiles"}</p>}
     </section>}
   </section>;
+  return skeleton ? <SkeletonScope label="Loading profiles">{page}</SkeletonScope> : page;
 }
 
 /**
@@ -2699,42 +2703,10 @@ function ExploreProfileCard({ person, onOpen, onToggle, pending }: { person: Per
   </article>;
 }
 
-function ExploreSkeletonBlock({ className = '', children }: { className?: string; children?: React.ReactNode }) {
-  return <span aria-hidden="true" className={`nc-explore-skeleton-block ${className}`}>{children}</span>;
-}
-
-/** Real text rendered invisibly with a shimmer behind it, so headings wrap and size exactly like the loaded page. */
-function ExploreSkeletonText({ children }: { children: React.ReactNode }) {
-  return <ExploreSkeletonBlock className="nces-text">{children}</ExploreSkeletonBlock>;
-}
-
-/** Same card as ExploreProfileCard (shared classes, size, radius, photo, badge, heart, name and button row), without content. */
-function ExploreCardsSkeleton({ count }: { count: number }) {
-  // Girls browse boys: an Interest button and a chat icon, no heart. Boys browse girls: heart, a Video Call pill, call and chat icons.
-  const showsBoys = useDemoStore((state) => state.profile.role) === 'girl';
-  return <>{Array.from({ length: count }, (_, index) => <article className="nc-dashboard-person nc-explore-person nc-explore-person-skeleton" key={`explore-skeleton-${index}`} aria-hidden="true">
-    <div className="nc-dashboard-photo"><ExploreSkeletonBlock className="nces-photo" /><span className="nc-dashboard-online"><ExploreSkeletonBlock className="nces-status" /></span></div>
-    {!showsBoys && <ExploreSkeletonBlock className="nces-like" />}
-    <div className="nc-dashboard-person-info"><ExploreSkeletonBlock className="nces-name" /></div>
-    <div className={`nc-dashboard-person-actions nc-active-actions nc-active-actions-${showsBoys ? 2 : 3}`}>
-      {showsBoys
-        ? <><ExploreSkeletonBlock className="nces-action nces-action-interest" /><ExploreSkeletonBlock className="nces-action nces-action-circle" /></>
-        : <><ExploreSkeletonBlock className="nces-action nces-action-pill" /><ExploreSkeletonBlock className="nces-action nces-action-circle" /><ExploreSkeletonBlock className="nces-action nces-action-circle" /></>}
-    </div>
-  </article>)}</>;
-}
-
-function ExplorePageSkeleton({ people: eligiblePeople, mode }: { people: Person[]; mode: 'explore' | 'matches' | 'online' }) {
-  const t = englishText;
-  const skeletonCount = eligiblePeople.length || EXPLORE_PAGE_SIZE;
-  const heading = directoryHeading(mode, 'mutual');
-  return <section className="page nc-explore-page nc-explore-skeleton" aria-busy="true" aria-label={t(mode === 'matches' ? 'discovery.directory.skeleton_matches_aria' : 'discovery.directory.skeleton_explore_aria')}>
-    <span className="sr-only" role="status">{"Loading profiles"}</span>
-    <header className="nc-explore-heading" aria-hidden="true"><span className="nc-explore-heading-mark" /><div><span className="nc-explore-eyebrow"><ExploreSkeletonText>{heading.eyebrow}</ExploreSkeletonText></span><h1><ExploreSkeletonText>{heading.title}</ExploreSkeletonText></h1><p><ExploreSkeletonText>{heading.description}</ExploreSkeletonText></p></div></header>
-    {mode === 'matches' && <div className="nc-matches-tabs" aria-hidden="true"><ExploreSkeletonBlock className="nces-tab" /><ExploreSkeletonBlock className="nces-tab" /><ExploreSkeletonBlock className="nces-tab-link" /></div>}
-    <div className="nc-explore-filters" aria-hidden="true"><ExploreSkeletonBlock className="nces-search" />{mode !== 'matches' && <ExploreSkeletonBlock className="nces-more" />}</div>
-    <div className={`nc-explore-grid${mode === 'matches' ? ' nc-matches-grid' : ''}`} aria-hidden="true"><ExploreCardsSkeleton count={skeletonCount} /></div>
-  </section>;
+/** Skeleton cards for a new search or the next page: the real card with placeholder members. */
+function ExploreSkeletonCards({ count }: { count: number }) {
+  const role = useDemoStore((state) => state.profile.role) === 'girl' ? 'boy' : 'girl';
+  return <SkeletonScope label="Loading profiles">{skeletonPeople(count, role).map((person) => <ExploreProfileCard key={person.id} person={person} pending={false} onOpen={noop} onToggle={noop} />)}</SkeletonScope>;
 }
 
 const INTEREST_ICONS: Record<string, typeof Heart> = {
@@ -2790,7 +2762,7 @@ function HomeMemberProfilePage() {
   const viewerRole = useDemoStore((state) => state.profile.role);
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const [detail, setDetail] = useState<Awaited<ReturnType<typeof customerApi.homeProfile>> | null>(null);
+  const [loadedDetail, setDetail] = useState<Awaited<ReturnType<typeof customerApi.homeProfile>> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -2837,7 +2809,8 @@ function HomeMemberProfilePage() {
     return () => { cancelled = true; };
   }, [id, pathname, refreshVersion, navigate]);
 
-  if (loading) return <section className="page" aria-busy="true"><p role="status">{"Loading profile…"}</p></section>;
+  // While loading, this same page renders a placeholder member inside a skeleton scope.
+  const detail = loading ? skeletonMemberDetail(viewerRole === 'girl' ? 'boy' : 'girl') : loadedDetail;
   if (!detail) return <section className="page"><button className="link" onClick={() => navigate('/home')}><ArrowLeft size={16} /> {"Back to Home"}</button><Empty title={"Profile unavailable"} text={error || "This profile is no longer available."} /></section>;
 
   const person = detail.data;
@@ -2875,7 +2848,7 @@ function HomeMemberProfilePage() {
     // Age is already shown in the heading ("Julia, 18"), so it is not repeated here.
   ].filter((fact): fact is { key: string; icon: React.ReactElement; label: string } => Boolean(fact));
 
-  return <section className="page nc-member-profile-page">
+  const page = <section className="page nc-member-profile-page">
     <button type="button" className="nc-member-profile-back" onClick={() => navigate(-1)}><ArrowLeft size={18} /> {"Back"}</button>
     <div className="nc-member-profile">
       <MemberProfilePhotos name={person.name} photos={person.photo ? [person.photo] : []} />
@@ -2897,6 +2870,7 @@ function HomeMemberProfilePage() {
     {reportOpen && <ReportMemberDialog member={{ id: person.id, name: person.name }} onClose={() => setReportOpen(false)} />}
     {blockOpen && <BlockChoiceDialog name={person.name} onConfirm={blockMember} onClose={() => setBlockOpen(false)} />}
   </section>;
+  return loading ? <SkeletonScope label="Loading profile">{page}</SkeletonScope> : page;
 }
 
 const reportCategories: Array<[SafetyReportCategory, MessageKey]> = [
@@ -2997,21 +2971,11 @@ function CallButton({ person, featured = false, compact = false, activeOption = 
   </>;
 }
 
-/** Heading copy of /likes; the loading skeleton renders the same text. */
+/** Heading copy of /likes. */
 const likesHeading = () => ({ eyebrow: "WHO LIKES YOU", title: "Liked you", description: "People who liked you or showed interest in you, newest first. Open a profile to like them back, chat or call." });
 
-function LikesProfileCardsSkeleton({ count }: { count: number }) {
-  return <>{Array.from({ length: count }, (_, index) => <div className="profile-tile profile-card nc-likes-card-skeleton" key={`likes-skeleton-${index}`} aria-hidden="true"><ExploreSkeletonBlock className="nc-likes-skeleton-photo" /><span className="gradient" /><span className="topbadge"><ExploreSkeletonBlock className="nc-likes-skeleton-reason" /></span><span className="info"><span className="nc-likes-skeleton-text"><ExploreSkeletonBlock className="nc-likes-skeleton-name" /><ExploreSkeletonBlock className="nc-likes-skeleton-work" /></span></span></div>)}</>;
-}
-
-function LikesPageSkeleton() {
-  const heading = likesHeading();
-  return <section className="page nc-likes-page nc-explore-skeleton" aria-busy="true" aria-label={"Loading likes"}>
-    <span className="sr-only" role="status">{"Loading likes"}</span>
-    <div className="page-hero-row" aria-hidden="true"><div><div className="eyebrow"><ExploreSkeletonText>{heading.eyebrow}</ExploreSkeletonText></div><h1><ExploreSkeletonText>{heading.title}</ExploreSkeletonText></h1><p><ExploreSkeletonText>{heading.description}</ExploreSkeletonText></p></div></div>
-    <div className="nc-explore-filters" aria-hidden="true"><ExploreSkeletonBlock className="nces-search" /></div>
-    <div className="profile-grid" aria-hidden="true"><LikesProfileCardsSkeleton count={EXPLORE_PAGE_SIZE} /></div>
-  </section>;
+function LikesSkeletonCards({ count }: { count: number }) {
+  return <SkeletonScope label="Loading likes">{skeletonLikes(count).map((person) => <LikedYouCard key={person.id} person={person} onClick={noop} />)}</SkeletonScope>;
 }
 
 function LikedYouCard({ person, onClick }: { person: ReceivedLikeProfile; onClick: () => void }) {
@@ -3141,7 +3105,9 @@ function LikesPage() {
   };
   loadMoreRef.current = loadMoreLikes;
   const hasMore = meta.current_page < meta.last_page;
-  const searching = loading && loadedQuery !== query.trim();
+  // The very first load renders this same page with placeholder cards, inside a skeleton scope.
+  const skeleton = loading && loadedQuery === null;
+  const searching = !skeleton && loading && loadedQuery !== query.trim();
   // Re-observed after every page, so a fast scroll that leaves the sentinel on screen still loads the next page.
   useEffect(() => {
     const target = loadMoreSentinel.current;
@@ -3152,19 +3118,33 @@ function LikesPage() {
     observer.observe(target);
     return () => observer.disconnect();
   }, [loading, loadingMore, hasMore, moreError, meta.current_page]);
-  if (loading && loadedQuery === null) return <LikesPageSkeleton />;
   const clearSearch = () => { setQuery(''); searchInput.current?.focus(); };
   const heading = likesHeading();
-  return <section className="page nc-likes-page"><SectionTitle eyebrow={heading.eyebrow} title={heading.title} description={heading.description} />
+  const displayedPeople = skeleton ? skeletonLikes(EXPLORE_PAGE_SIZE) : people;
+  const page = <section className="page nc-likes-page"><SectionTitle eyebrow={heading.eyebrow} title={heading.title} description={heading.description} />
     <div className="nc-explore-filters"><label className="nc-explore-search"><Search size={20} /><input ref={searchInput} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape' && query) { event.preventDefault(); clearSearch(); } }} placeholder={"Search by name or city..."} aria-label={"Search people who liked you"} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="search" />{searching && <span className="nc-explore-search-spinner" aria-hidden="true" />}{query && <button className="nc-explore-search-clear" type="button" aria-label={"Clear search"} onClick={clearSearch}><X size={16} /></button>}</label></div>
     <span className="sr-only" role="status">{searching ? "Searching…" : !error ? t('discovery.liked_you.found', { count: meta.total }) : ''}</span>
-    {searching ? <div className="profile-grid" aria-busy="true" aria-label={"Searching likes"}><LikesProfileCardsSkeleton count={8} /></div>
+    {searching ? <div className="profile-grid" aria-busy="true" aria-label={"Searching likes"}><LikesSkeletonCards count={8} /></div>
       : error ? <Empty title={"Likes could not be loaded"} text={error} action={<button className="btn primary" type="button" onClick={() => setRetryToken((token) => token + 1)}>{"Try again"}</button>} />
-      : people.length ? <div className="profile-grid" aria-busy={loadingMore}>{people.map((person) => <LikedYouCard key={person.id} person={person} onClick={() => navigate(memberPath(person), { state: { from: '/likes' } })} />)}{loadingMore && <LikesProfileCardsSkeleton count={EXPLORE_PAGE_SIZE} />}</div>
+      : displayedPeople.length ? <div className="profile-grid" aria-busy={loadingMore}>{displayedPeople.map((person) => <LikedYouCard key={person.id} person={person} onClick={() => navigate(memberPath(person), { state: { from: '/likes' } })} />)}{loadingMore && <LikesSkeletonCards count={EXPLORE_PAGE_SIZE} />}</div>
       : query.trim() ? <Empty title={"No one found"} text={t('discovery.liked_you.none_found_text', { query: query.trim() })} action={<button className="nc-explore-clear" type="button" onClick={clearSearch}>{"Clear search"}</button>} />
       : <Empty title={"No likes yet"} text={"When someone likes you or shows interest in you, they’ll appear here. A complete profile with a clear photo helps."} action={isGirl ? undefined : <Link className="btn primary" to="/explore">{"Explore people"}</Link>} />}
     {!searching && hasMore && <section ref={loadMoreSentinel} className="nc-explore-load-more" aria-label={"More people who liked you"}><div className="nc-explore-load-count"><UsersRound size={27} aria-hidden="true" /><span><TextWithLinks k="discovery.liked_you.showing" params={{ shown: <strong>{people.length}</strong>, total: <strong>{meta.total}</strong> }} /></span></div><div className="nc-explore-load-progress" role="progressbar" aria-label={"People shown"} aria-valuemin={0} aria-valuemax={meta.total} aria-valuenow={people.length}><span style={{ width: `${(people.length / Math.max(meta.total, 1)) * 100}%` }} /></div>{moreError ? <div role="alert" className="nc-explore-load-count"><span>{moreError}</span><button className="nc-explore-load-button" type="button" onClick={() => void loadMoreRef.current()}>{"Try again"}</button></div> : <p role="status" className="nc-explore-load-count">{loadingMore ? "Loading more…" : "Scroll to load more"}</p>}</section>}
   </section>;
+  return skeleton ? <SkeletonScope label="Loading likes">{page}</SkeletonScope> : page;
+}
+
+function ChatListRow({ conversation, selected, onChoose }: { conversation: ChatConversation; selected: boolean; onChoose: () => void }) {
+  const t = englishText;
+  return <button ref={reveal} type="button" className={`nc-chat-row${selected ? ' selected' : ''}`} onClick={onChoose}>
+            <span className="nc-chat-avatar">{conversation.participant.photo ? <img src={conversation.participant.photo} alt="" /> : <b>{conversation.participant.name.slice(0, 1).toUpperCase()}</b>}</span>
+            <span className="nc-chat-row-copy"><strong>{conversation.participant.name}</strong><span>{conversation.latest_message?.mine && <MessageTicks message={conversation.latest_message} />}{conversation.latest_message ? (conversation.latest_message.mine ? t('chat.list.latest_mine', { message: conversation.latest_message.body }) : conversation.latest_message.body) : "Start a conversation"}</span></span>
+            <span className="nc-chat-row-side"><time>{conversation.latest_message ? chatTimestamp(conversation.latest_message.created_at) : ''}</time>{conversation.unread_count > 0 && <b>{conversation.unread_count > 99 ? '99+' : conversation.unread_count}</b>}</span>
+  </button>;
+}
+
+function ChatMessageItem({ message, participant, day }: { message: ChatMessageRecord; participant: ChatParticipant; day: string | null }) {
+  return <>{day && <div className="nc-chat-day"><span>{day}</span></div>}<div className={`nc-chat-message ${message.mine ? 'mine' : ''}`}>{!message.mine && <Link className="nc-chat-message-avatar" to={memberPath(participant)} aria-label={`View ${participant.name}'s profile`}>{participant.photo ? <img src={participant.photo} alt="" /> : <span className="nc-chat-message-initial">{participant.name.slice(0, 1).toUpperCase()}</span>}</Link>}<p>{message.body}<time>{chatTimestamp(message.created_at)}{message.mine && <MessageTicks message={message} />}</time></p></div></>;
 }
 
 function ChatsPage() {
@@ -3219,6 +3199,8 @@ function ChatsPage() {
   const pendingSendRef = useRef<{ body: string; key: string } | null>(null);
   const listRequestRef = useRef(false);
   const listAgainRef = useRef(false);
+  // True once the first conversation list load has started, so only later search keystrokes wait for a pause in typing.
+  const listLoadedOnceRef = useRef(false);
   // A refresh queued while the page was open must not run after the member leaves it (it would mark messages read).
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -3290,7 +3272,12 @@ function ChatsPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    const debounce = window.setTimeout(() => { setLoadingList(true); void loadConversations(controller.signal); }, 250);
+    // Wait for a pause in typing before searching; the first list load goes straight away.
+    const debounce = window.setTimeout(() => {
+      listLoadedOnceRef.current = true;
+      setLoadingList(true);
+      void loadConversations(controller.signal);
+    }, listLoadedOnceRef.current ? 250 : 0);
     return () => { window.clearTimeout(debounce); controller.abort(); };
   }, [loadConversations]);
 
@@ -3357,12 +3344,12 @@ function ChatsPage() {
       setHasOlder(response.has_more);
       setBeforeId(response.next_before_id);
       const lastIncoming = response.data.filter((message) => !message.mine).at(-1);
-      if (lastIncoming) void customerApi.markChatRead(selectedId, lastIncoming.id).then(() => { void loadConversations(); announceChatRead(); }).catch(() => undefined);
+      if (lastIncoming) void customerApi.markChatRead(selectedId, lastIncoming.id).then(() => { void loadConversationsRef.current?.(); announceChatRead(); }).catch(() => undefined);
     }).catch((error) => {
       if (!controller.signal.aborted) setThreadError(error instanceof Error ? error.message : "Messages could not be loaded.");
     }).finally(() => { if (!controller.signal.aborted) setLoadingThread(false); });
     return () => controller.abort();
-  }, [selectedId, loadConversations]);
+  }, [selectedId]);
 
   useEffect(() => {
     const element = scrollRef.current;
@@ -3561,94 +3548,94 @@ function ChatsPage() {
 
   const filtered = conversations.filter((conversation) => filter === 'All' || conversation.unread_count > 0);
   const unreadTotal = conversations.reduce((sum, conversation) => sum + conversation.unread_count, 0);
-  const callPerson = selected ? {
-    id: selected.participant.id,
-    name: selected.participant.name,
-    age: selected.participant.age ?? 0,
-    ageKnown: selected.participant.age != null,
-    city: '', bio: '', work: '', interests: [], photo: selected.participant.photo ?? '',
-    role: selected.participant.role, distance: '',
+  // Opening a conversation that is still loading renders the same thread with a placeholder member inside a skeleton scope.
+  const wholeSkeleton = !selected && (loadingThread || (Boolean(routeParticipantId) && loadingList && !threadError));
+  const view = selected ?? (wholeSkeleton ? skeletonConversation(viewerRole === 'girl' ? 'boy' : 'girl') : null);
+  const skeletonBubbles = (loadingThread || wholeSkeleton) && !messages.length && view ? skeletonChatMessages(view.participant.id).map((message, index) => <ChatMessageItem key={message.id} message={message} participant={view.participant} day={index === 0 ? 'Today' : null} />) : null;
+  const callPerson = view ? {
+    id: view.participant.id,
+    name: view.participant.name,
+    age: view.participant.age ?? 0,
+    ageKnown: view.participant.age != null,
+    city: '', bio: '', work: '', interests: [], photo: view.participant.photo ?? '',
+    role: view.participant.role, distance: '',
   } satisfies Person : null;
   let previousDay = '';
 
   return <section className="page nc-chats-page">
     <header className="nc-chats-heading"><div><span className="eyebrow">{"SAY HELLO"}</span><h1>{"Chats"}</h1><p>{"Continue your conversations and connect instantly."}</p></div></header>
-    <div className={`nc-chat-workspace${selectedId !== null ? ' has-selected-chat' : ''}`}>
+    <div className={`nc-chat-workspace${selectedId !== null || wholeSkeleton ? ' has-selected-chat' : ''}`}>
       <aside className="nc-chat-sidebar">
         <div className="nc-chat-search"><Search size={19} /><input value={query} onChange={(event) => setQuery(event.currentTarget.value)} placeholder={"Search conversations..."} aria-label={"Search conversations"} /></div>
         <div className="nc-chat-filters" role="group" aria-label={"Filter conversations"}><button type="button" className={filter === 'All' ? 'active' : ''} aria-pressed={filter === 'All'} onClick={() => setFilter('All')}>{"All"}</button><button type="button" className={filter === 'Unread' ? 'active' : ''} aria-pressed={filter === 'Unread'} onClick={() => setFilter('Unread')}>{"Unread"}{unreadTotal > 0 && <span>{unreadTotal}</span>}</button></div>
         <div className="nc-chat-list" aria-live="polite">
-          {loadingList && !conversations.length && <div className="nc-chat-list-loading" role="status">{"Loading conversations…"}</div>}
+          {loadingList && !conversations.length && <SkeletonScope label="Loading conversations">{skeletonConversations(8, viewerRole === 'girl' ? 'boy' : 'girl').map((conversation) => <ChatListRow key={conversation.id} conversation={conversation} selected={false} onChoose={noop} />)}</SkeletonScope>}
           {listError && <div className="nc-chat-list-error" role="alert">{listError}<button type="button" onClick={() => void loadConversations()}>{"Try again"}</button></div>}
           {!loadingList && !listError && !filtered.length && <div className="nc-chat-empty-list">{query ? "No matching conversations." : filter === 'Unread' ? "You have no unread messages." : "Your conversations will appear here."}</div>}
-          {filtered.map((conversation) => <button ref={reveal} type="button" key={conversation.id} className={`nc-chat-row${selectedId === conversation.id ? ' selected' : ''}`} onClick={() => chooseConversation(conversation)}>
-            <span className="nc-chat-avatar">{conversation.participant.photo ? <img src={conversation.participant.photo} alt="" /> : <b>{conversation.participant.name.slice(0, 1).toUpperCase()}</b>}</span>
-            <span className="nc-chat-row-copy"><strong>{conversation.participant.name}</strong><span>{conversation.latest_message?.mine && <MessageTicks message={conversation.latest_message} />}{conversation.latest_message ? (conversation.latest_message.mine ? t('chat.list.latest_mine', { message: conversation.latest_message.body }) : conversation.latest_message.body) : "Start a conversation"}</span></span>
-            <span className="nc-chat-row-side"><time>{conversation.latest_message ? chatTimestamp(conversation.latest_message.created_at) : ''}</time>{conversation.unread_count > 0 && <b>{conversation.unread_count > 99 ? '99+' : conversation.unread_count}</b>}</span>
-          </button>)}
+          {filtered.map((conversation) => <ChatListRow key={conversation.id} conversation={conversation} selected={selectedId === conversation.id} onChoose={() => chooseConversation(conversation)} />)}
           {conversations.length > 0 && Math.ceil(conversations.length / 20) < conversationLastPage && <button type="button" className="nc-chat-load-older" disabled={loadingMoreConversations} onClick={() => void loadMoreConversations()}>{loadingMoreConversations ? "Loading…" : "Load more conversations"}</button>}
         </div>
       </aside>
       <section className="nc-chat-conversation">
-        {selected && callPerson ? <>
+        {view && callPerson ? <MaybeSkeleton skeleton={wholeSkeleton} label="Opening conversation"><>
           <header className="nc-chat-person">
             <button type="button" className="nc-chat-back" aria-label={"Back to conversations"} onClick={() => { setSelectedId(null); setDraft(''); navigate('/chats'); }}><ArrowLeft size={20} /></button>
-            <button type="button" className="nc-chat-person-info" aria-label={`Contact info for ${selected.participant.name}`} aria-haspopup="dialog" onClick={() => setContactFor(selected.id)}>
-              <span className="nc-chat-avatar">{selected.participant.photo ? <img src={selected.participant.photo} alt="" /> : <b>{selected.participant.name.slice(0, 1).toUpperCase()}</b>}</span>
-              <span className="nc-chat-person-name"><strong>{selected.participant.name}</strong><small>{"Private conversation"}</small></span>
+            <button type="button" className="nc-chat-person-info" aria-label={`Contact info for ${view.participant.name}`} aria-haspopup="dialog" onClick={() => setContactFor(view.id)}>
+              <span className="nc-chat-avatar">{view.participant.photo ? <img src={view.participant.photo} alt="" /> : <b>{view.participant.name.slice(0, 1).toUpperCase()}</b>}</span>
+              <span className="nc-chat-person-name"><strong>{view.participant.name}</strong><small>{"Private conversation"}</small></span>
             </button>
             <div className="nc-chat-person-actions">
-              {viewerRole === 'boy' && selected.participant.role === 'girl' && selected.participant.video_call_enabled && <CallButton person={{ ...callPerson, coinsPerMinute: selected.participant.video_coins_per_minute }} mode="video" chatAction />}
-              {viewerRole === 'boy' && selected.participant.role === 'girl' && selected.participant.audio_call_enabled && <CallButton person={{ ...callPerson, coinsPerMinute: selected.participant.audio_coins_per_minute }} mode="audio" chatAction />}
+              {viewerRole === 'boy' && view.participant.role === 'girl' && view.participant.video_call_enabled && <CallButton person={{ ...callPerson, coinsPerMinute: view.participant.video_coins_per_minute }} mode="video" chatAction />}
+              {viewerRole === 'boy' && view.participant.role === 'girl' && view.participant.audio_call_enabled && <CallButton person={{ ...callPerson, coinsPerMinute: view.participant.audio_coins_per_minute }} mode="audio" chatAction />}
             </div>
           </header>
           {/* Girls message for free with no limit, so they get no allowance line at all. */}
-          {!selected.messaging.unlimited && !selected.messaging.blocked && !selected.messaging.chat_off && <div className="nc-chat-allowance" role="status" aria-live="polite">
-            {selected.messaging.remaining === 0 ? <span className="is-limit">{chatChargeState(selected.messaging) === 'paused' ? "Coin spending is paused on your account." : chatChargeState(selected.messaging) === 'recharge' ? "Not enough coins to send your next message." : selected.messaging.extension && selected.messaging.wallet_balance < selected.messaging.extension.coins ? "Not enough coins to message this host." : "Messaging this host is unavailable right now."}</span> : selected.messaging.remaining === 1 ? <span className="is-low">{"Last message remaining."}</span> : selected.messaging.remaining !== null && selected.messaging.remaining <= selected.messaging.warning_threshold ? <span className="is-low">{t('chat.page.only_remaining', { count: selected.messaging.remaining })}</span> : <span className="is-normal">{t('chat.page.remaining', { count: selected.messaging.remaining ?? 0 })}</span>}
-            {selected.messaging.package && <span className="nc-chat-allowance-price">{` · ${selected.messaging.package.coins} coins per ${selected.messaging.package.messages} messages, charged when the last one is sent`}</span>}
+          {!view.messaging.unlimited && !view.messaging.blocked && !view.messaging.chat_off && <div className="nc-chat-allowance" role="status" aria-live="polite">
+            {view.messaging.remaining === 0 ? <span className="is-limit">{chatChargeState(view.messaging) === 'paused' ? "Coin spending is paused on your account." : chatChargeState(view.messaging) === 'recharge' ? "Not enough coins to send your next message." : view.messaging.extension && view.messaging.wallet_balance < view.messaging.extension.coins ? "Not enough coins to message this host." : "Messaging this host is unavailable right now."}</span> : view.messaging.remaining === 1 ? <span className="is-low">{"Last message remaining."}</span> : view.messaging.remaining !== null && view.messaging.remaining <= view.messaging.warning_threshold ? <span className="is-low">{t('chat.page.only_remaining', { count: view.messaging.remaining })}</span> : <span className="is-normal">{t('chat.page.remaining', { count: view.messaging.remaining ?? 0 })}</span>}
+            {view.messaging.package && <span className="nc-chat-allowance-price">{` · ${view.messaging.package.coins} coins per ${view.messaging.package.messages} messages, charged when the last one is sent`}</span>}
           </div>}
-          {(!selected.messaging.limit_reached || packStartBlocked(selected.messaging)) && chatChargeState(selected.messaging) !== null && !selected.messaging.blocked && !selected.messaging.chat_off && <div className="nc-chat-limit-panel" data-testid="chat-charge-note">
-            {chatChargeState(selected.messaging) === 'paused' ? <><strong>{"Coin spending is paused"}</strong><p>{"Coin spending is paused on your account while a payment is reviewed, so a message pack cannot be completed right now. Please contact support."}</p></> : <>
+          {(!view.messaging.limit_reached || packStartBlocked(view.messaging)) && chatChargeState(view.messaging) !== null && !view.messaging.blocked && !view.messaging.chat_off && <div className="nc-chat-limit-panel" data-testid="chat-charge-note">
+            {chatChargeState(view.messaging) === 'paused' ? <><strong>{"Coin spending is paused"}</strong><p>{"Coin spending is paused on your account while a payment is reviewed, so a message pack cannot be completed right now. Please contact support."}</p></> : <>
               <strong>{"Add coins to keep chatting"}</strong>
-              <p>{`You can send ${selected.messaging.messages_until_charge ?? 0} more messages. Your pack is charged ${selected.messaging.next_charge_coins} coins when its last message is sent, and you have ${selected.messaging.wallet_balance}.`}</p>
+              <p>{`You can send ${view.messaging.messages_until_charge ?? 0} more messages. Your pack is charged ${view.messaging.next_charge_coins} coins when its last message is sent, and you have ${view.messaging.wallet_balance}.`}</p>
               {paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>}
             </>}
           </div>}
-          {selected.messaging.limit_reached && !selected.messaging.unlimited && !packStartBlocked(selected.messaging) && !selected.messaging.blocked && !selected.messaging.chat_off && <div className="nc-chat-limit-panel">
-            <strong>{"Continue your conversation"}</strong><p>{selected.messaging.extension ? `Messages to this host cost ${selected.messaging.extension.coins} coins for every ${selected.messaging.extension.messages} messages, paid from your coin balance.` : chatChargeState(selected.messaging) === 'paused' ? "Coin spending is paused on your account while a payment is reviewed, so a message pack cannot be completed right now. Please contact support." : chatChargeState(selected.messaging) === 'recharge' ? `Your next message completes your pack and charges ${selected.messaging.next_charge_coins} coins. You have ${selected.messaging.wallet_balance}. Add coins to send it.` : "You’ve used your available messages with this host."}</p>
-            {selected.messaging.extension && selected.messaging.wallet_balance >= selected.messaging.extension.coins ? <button type="button" className="btn primary" onClick={() => { setExtensionError(''); setConfirmExtension(true); }}>{t('chat.page.get_package', { messages: selected.messaging.extension.messages, coins: selected.messaging.extension.coins })}</button> : selected.messaging.extension ? (paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>) : chatChargeState(selected.messaging) === 'recharge' ? (paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>) : chatChargeState(selected.messaging) === 'paused' ? null : <p>{"This host does not have an active message package available."}</p>}
-            {selected.messaging.extension && selected.messaging.wallet_balance < selected.messaging.extension.coins && <small>{paymentsEnabled ? t('chat.page.need_more_coins', { coins: selected.messaging.extension.coins - selected.messaging.wallet_balance }) : "Top-ups are not configured here. No coins were charged."}</small>}
+          {view.messaging.limit_reached && !view.messaging.unlimited && !packStartBlocked(view.messaging) && !view.messaging.blocked && !view.messaging.chat_off && <div className="nc-chat-limit-panel">
+            <strong>{"Continue your conversation"}</strong><p>{view.messaging.extension ? `Messages to this host cost ${view.messaging.extension.coins} coins for every ${view.messaging.extension.messages} messages, paid from your coin balance.` : chatChargeState(view.messaging) === 'paused' ? "Coin spending is paused on your account while a payment is reviewed, so a message pack cannot be completed right now. Please contact support." : chatChargeState(view.messaging) === 'recharge' ? `Your next message completes your pack and charges ${view.messaging.next_charge_coins} coins. You have ${view.messaging.wallet_balance}. Add coins to send it.` : "You’ve used your available messages with this host."}</p>
+            {view.messaging.extension && view.messaging.wallet_balance >= view.messaging.extension.coins ? <button type="button" className="btn primary" onClick={() => { setExtensionError(''); setConfirmExtension(true); }}>{t('chat.page.get_package', { messages: view.messaging.extension.messages, coins: view.messaging.extension.coins })}</button> : view.messaging.extension ? (paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>) : chatChargeState(view.messaging) === 'recharge' ? (paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>) : chatChargeState(view.messaging) === 'paused' ? null : <p>{"This host does not have an active message package available."}</p>}
+            {view.messaging.extension && view.messaging.wallet_balance < view.messaging.extension.coins && <small>{paymentsEnabled ? t('chat.page.need_more_coins', { coins: view.messaging.extension.coins - view.messaging.wallet_balance }) : "Top-ups are not configured here. No coins were charged."}</small>}
             {extensionError && <small role="alert">{extensionError}</small>}
           </div>}
-          {confirmExtension && selected.messaging.extension && !selected.messaging.blocked && !selected.messaging.chat_off && <div className="nc-chat-extension-confirm" role="dialog" aria-modal="true" aria-labelledby="nc-chat-extension-title">
-            <div><h2 id="nc-chat-extension-title">{"Confirm message package"}</h2><p>{t('chat.page.confirm_line', { messages: selected.messaging.extension.messages, name: selected.participant.name, coins: selected.messaging.extension.coins })}</p><small>{t('chat.page.balance_after', { coins: selected.messaging.wallet_balance - selected.messaging.extension.coins })}</small></div>
+          {confirmExtension && view.messaging.extension && !view.messaging.blocked && !view.messaging.chat_off && <div className="nc-chat-extension-confirm" role="dialog" aria-modal="true" aria-labelledby="nc-chat-extension-title">
+            <div><h2 id="nc-chat-extension-title">{"Confirm message package"}</h2><p>{t('chat.page.confirm_line', { messages: view.messaging.extension.messages, name: view.participant.name, coins: view.messaging.extension.coins })}</p><small>{t('chat.page.balance_after', { coins: view.messaging.wallet_balance - view.messaging.extension.coins })}</small></div>
             {extensionError && <p role="alert">{extensionError}</p>}
             <div><button type="button" className="btn outline" disabled={extensionBusy} onClick={() => setConfirmExtension(false)}>{"Cancel"}</button><button type="button" className="btn primary" disabled={extensionBusy} onClick={() => void purchaseExtension()}>{extensionBusy ? "Processing…" : "Confirm purchase"}</button></div>
           </div>}
           <div className="nc-chat-messages" ref={scrollRef} onScroll={(event) => { const element = event.currentTarget; keepAtBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 100; }}>
             {hasOlder && <button type="button" className="nc-chat-load-older" disabled={loadingOlder} onClick={() => void loadOlderMessages()}>{loadingOlder ? "Loading…" : "Load older messages"}</button>}
-            {loadingThread && !messages.length && <div className="nc-chat-empty">{"Loading messages…"}</div>}
-            {threadError && <div className="nc-chat-thread-error" role="alert">{threadError}<button type="button" onClick={() => void customerApi.chatMessages(selected.id, { limit: 50 }).then((page) => { setMessages(page.data); setHasOlder(page.has_more); setBeforeId(page.next_before_id); setThreadError(''); }).catch(() => undefined)}>{"Retry"}</button></div>}
-            {!loadingThread && !messages.length && !threadError && <div className="nc-chat-empty">{t('chat.page.say_hello', { name: selected.participant.name })}</div>}
+            {skeletonBubbles && (wholeSkeleton ? skeletonBubbles : <SkeletonScope label="Loading messages">{skeletonBubbles}</SkeletonScope>)}
+            {threadError && <div className="nc-chat-thread-error" role="alert">{threadError}<button type="button" onClick={() => void customerApi.chatMessages(view.id, { limit: 50 }).then((page) => { setMessages(page.data); setHasOlder(page.has_more); setBeforeId(page.next_before_id); setThreadError(''); }).catch(() => undefined)}>{"Retry"}</button></div>}
+            {!loadingThread && !messages.length && !threadError && <div className="nc-chat-empty">{t('chat.page.say_hello', { name: view.participant.name })}</div>}
             {messages.map((message) => {
               const day = formatDate(message.created_at, 'dateLong');
               const showDay = day !== previousDay;
               previousDay = day;
-              return <Fragment key={message.id}>{showDay && <div className="nc-chat-day"><span>{day}</span></div>}<div className={`nc-chat-message ${message.mine ? 'mine' : ''}`}>{!message.mine && <Link className="nc-chat-message-avatar" to={memberPath(selected.participant)} aria-label={`View ${selected.participant.name}'s profile`}>{selected.participant.photo ? <img src={selected.participant.photo} alt="" /> : <span className="nc-chat-message-initial">{selected.participant.name.slice(0, 1).toUpperCase()}</span>}</Link>}<p>{message.body}<time>{chatTimestamp(message.created_at)}{message.mine && <MessageTicks message={message} />}</time></p></div></Fragment>;
+              return <ChatMessageItem key={message.id} message={message} participant={view.participant} day={showDay ? day : null} />;
             })}
             <div aria-hidden="true" />
           </div>
           {sendError && <p className="nc-chat-send-error" role="alert">{sendError}</p>}
           {!sendError && <p className="nc-chat-safety-note"><ShieldCheck size={13} aria-hidden="true" /><span>{"For your safety, don't share phone numbers, email addresses, social handles or links."}</span></p>}
-          {selected.messaging.blocked === 'by_me' ? <div className="nc-chat-blocked-bar" role="status">
-            <span>{`You blocked messages from ${selected.participant.name}.`}</span>
+          {view.messaging.blocked === 'by_me' ? <div className="nc-chat-blocked-bar" role="status">
+            <span>{`You blocked messages from ${view.participant.name}.`}</span>
             <button type="button" className="btn outline" disabled={unblocking} onClick={() => void unblockMessages()}>{unblocking ? "Unblocking…" : "Unblock"}</button>
-          </div> : selected.messaging.blocked === 'by_them' ? <div className="nc-chat-blocked-bar" role="status"><span>{"You can't send messages in this chat."}</span></div> : selected.messaging.chat_off === 'by_them' ? <div className="nc-chat-blocked-bar" role="status"><span>{"Chat is turned off. You can read past messages."}</span></div> : selected.messaging.chat_off === 'by_me' ? <div className="nc-chat-blocked-bar" role="status"><span>{"You turned chat off. Turn it on in Settings to send messages."}</span><Link to="/settings" className="btn outline">{"Open Settings"}</Link></div> : <form noValidate className="nc-chat-compose" onSubmit={(event) => void submitMessage(event)}>
-            <input value={draft} onChange={(event) => setDraft(event.currentTarget.value)} maxLength={2000} placeholder={packStartBlocked(selected.messaging) ? "Coin spending is paused" : selected.messaging.limit_reached && !selected.messaging.unlimited ? (chatChargeState(selected.messaging) === 'recharge' || (selected.messaging.extension && selected.messaging.wallet_balance < selected.messaging.extension.coins) ? "Not enough coins" : "Messaging unavailable") : "Type a message..."} aria-label={"Type a message"} disabled={sending || (selected.messaging.limit_reached && !selected.messaging.unlimited) || packStartBlocked(selected.messaging)} />
-            <button type="submit" aria-label={"Send message"} disabled={!draft.trim() || sending || (selected.messaging.limit_reached && !selected.messaging.unlimited) || packStartBlocked(selected.messaging)}>{sending ? <Clock3 size={20} /> : <Send size={20} />}</button>
+          </div> : view.messaging.blocked === 'by_them' ? <div className="nc-chat-blocked-bar" role="status"><span>{"You can't send messages in this chat."}</span></div> : view.messaging.chat_off === 'by_them' ? <div className="nc-chat-blocked-bar" role="status"><span>{"Chat is turned off. You can read past messages."}</span></div> : view.messaging.chat_off === 'by_me' ? <div className="nc-chat-blocked-bar" role="status"><span>{"You turned chat off. Turn it on in Settings to send messages."}</span><Link to="/settings" className="btn outline">{"Open Settings"}</Link></div> : <form noValidate className="nc-chat-compose" onSubmit={(event) => void submitMessage(event)}>
+            <input value={draft} onChange={(event) => setDraft(event.currentTarget.value)} maxLength={2000} placeholder={packStartBlocked(view.messaging) ? "Coin spending is paused" : view.messaging.limit_reached && !view.messaging.unlimited ? (chatChargeState(view.messaging) === 'recharge' || (view.messaging.extension && view.messaging.wallet_balance < view.messaging.extension.coins) ? "Not enough coins" : "Messaging unavailable") : "Type a message..."} aria-label={"Type a message"} disabled={sending || (view.messaging.limit_reached && !view.messaging.unlimited) || packStartBlocked(view.messaging)} />
+            <button type="submit" aria-label={"Send message"} disabled={!draft.trim() || sending || (view.messaging.limit_reached && !view.messaging.unlimited) || packStartBlocked(view.messaging)}>{sending ? <Clock3 size={20} /> : <Send size={20} />}</button>
           </form>}
-          {contactFor === selected.id && <ChatContactPanel conversation={selected} messages={messages} onClose={() => setContactFor(null)} onUpdated={updateConversation} onBlockedEverywhere={blockedEverywhere} />}
-        </> : loadingThread ? <div className="nc-chat-welcome"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><h2>{"Opening conversation…"}</h2></div> : threadError ? <div className="nc-chat-welcome" role="alert"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><h2>{"Chat unavailable"}</h2><p>{threadError}</p><Link to={isGirl ? '/home' : '/explore'} className="btn outline">{isGirl ? "Back to Home" : "Back to Explore"}</Link></div> : <div className="nc-chat-welcome"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><span className="eyebrow">{"A LITTLE HELLO GOES A LONG WAY"}</span><h2>{"Your next conversation starts with a connection."}</h2><p>{isGirl ? "See who liked you or showed interest, and start a conversation when you’re ready." : "Explore people, find someone you’d like to know, and start a conversation when you’re ready."}</p>{isGirl ? <Link to="/likes" className="btn primary"><Heart size={16} /> {"See who liked you"}</Link> : <Link to="/explore" className="btn primary"><Search size={16} /> {"Explore people"}</Link>}<small className="nc-chat-welcome-note">{"Your messages are private to this conversation."}</small></div>}
+          {contactFor === view.id && <ChatContactPanel conversation={view} messages={messages} onClose={() => setContactFor(null)} onUpdated={updateConversation} onBlockedEverywhere={blockedEverywhere} />}
+        </></MaybeSkeleton> : threadError ? <div className="nc-chat-welcome" role="alert"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><h2>{"Chat unavailable"}</h2><p>{threadError}</p><Link to={isGirl ? '/home' : '/explore'} className="btn outline">{isGirl ? "Back to Home" : "Back to Explore"}</Link></div> : <div className="nc-chat-welcome"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><span className="eyebrow">{"A LITTLE HELLO GOES A LONG WAY"}</span><h2>{"Your next conversation starts with a connection."}</h2><p>{isGirl ? "See who liked you or showed interest, and start a conversation when you’re ready." : "Explore people, find someone you’d like to know, and start a conversation when you’re ready."}</p>{isGirl ? <Link to="/likes" className="btn primary"><Heart size={16} /> {"See who liked you"}</Link> : <Link to="/explore" className="btn primary"><Search size={16} /> {"Explore people"}</Link>}<small className="nc-chat-welcome-note">{"Your messages are private to this conversation."}</small></div>}
       </section>
     </div>
   </section>;
@@ -4001,7 +3988,9 @@ function CallsPage() {
   };
   const now = Date.now();
   const rangeStart = period === 'all' ? 0 : now - Number(period) * 24 * 60 * 60 * 1000;
-  const periodCalls = calls.filter((call) => new Date(call.created_at).getTime() >= rangeStart);
+  // While loading, this same page renders placeholder calls inside a skeleton scope.
+  const skeleton = loading && !calls.length && !error;
+  const periodCalls = (skeleton ? skeletonCalls(5, profile.role === 'girl' ? 'boy' : 'girl') : calls).filter((call) => new Date(call.created_at).getTime() >= rangeStart);
   const missedCount = periodCalls.filter((call) => call.status === 'missed').length;
   const videoCalls = periodCalls.filter((call) => call.type === 'video').length;
   const audioCalls = periodCalls.filter((call) => call.type === 'audio').length;
@@ -4013,7 +4002,7 @@ function CallsPage() {
     .filter((call) => call.peer.name.toLowerCase().includes(query.trim().toLowerCase()))
     .sort((a, b) => sort === 'newest' ? b.created_at.localeCompare(a.created_at) : a.created_at.localeCompare(b.created_at));
 
-  return <section className="page nc-calls-page">
+  const page = <section className="page nc-calls-page">
     <header className="nc-call-activity-hero">
       <div className="nc-call-activity-copy"><span className="nc-call-activity-eyebrow">{"CALL ACTIVITY"}</span><h1>{"Calls"}</h1><p>{"Your call history, missed calls, and call activity in one place."}</p></div>
       <div className="nc-call-hero-art" aria-hidden="true"><span className="nc-call-art-heart nc-call-art-heart-one"><Heart size={23} fill="currentColor" /></span><span className="nc-call-art-video"><Video size={58} strokeWidth={1.6} /></span><span className="nc-call-art-phone"><Phone size={27} /></span><span className="nc-call-art-heart nc-call-art-heart-two"><Heart size={18} fill="currentColor" /></span></div>
@@ -4038,7 +4027,6 @@ function CallsPage() {
     </div>
 
     {error && !calls.length ? <div className="nc-call-activity-empty" role="alert"><span><Phone size={25} /></span><strong>{"Call history unavailable"}</strong><p>{error}</p><button type="button" className="btn outline" onClick={() => { setLoading(true); void loadPage(1).finally(() => setLoading(false)); }}>{"Try again"}</button></div>
-      : loading && !calls.length ? <div className="nc-call-activity-empty" role="status"><span><Phone size={25} /></span><strong>{"Loading calls…"}</strong><p>{"Fetching your call activity."}</p></div>
       : visibleCalls.length ? <div className="nc-call-activity-list" aria-label={"Call history"}>{visibleCalls.map((call) => {
       const personName = call.peer.name;
       const personPhoto = call.peer.photo ?? fallbackProfilePhoto(personName, call.peer.role);
@@ -4060,6 +4048,7 @@ function CallsPage() {
     {profile.role !== 'girl' && <p className="nc-call-activity-note">{"Call history · Coins are charged per started minute."}</p>}
     {selected && <ModalPortal onClick={() => setSelected(null)}><section className="dialog-card" role="dialog" aria-modal="true" aria-labelledby="call-detail-title" onClick={(event) => event.stopPropagation()}><button className="modal-close" aria-label={"Close call details"} onClick={() => setSelected(null)}><X /></button><h2 id="call-detail-title">{t(selected.type === 'video' ? 'calls.page.detail_title_video' : 'calls.page.detail_title_audio', { name: selected.peer.name })}</h2><p>{selected.status === 'ended' ? t('calls.page.detail_duration', { minutes: Math.floor(selected.duration_seconds / 60), seconds: selected.duration_seconds % 60, cost: callCostText(selected, t) }) : t('calls.page.detail_status', { status: callStatusView(selected).label, direction: selected.direction === 'incoming' ? "Incoming" : "Outgoing" })}</p><p className="call-disclaimer">{callEndReasonText(selected.end_reason, t) ?? t(selected.direction === 'incoming' ? 'calls.page.detail_note_incoming' : 'calls.page.detail_note_outgoing', { time: formatCallTimestamp(selected.created_at, t) })}</p><button className="btn outline" onClick={() => { void removeCall(selected); setSelected(null); }}>{"Remove from history"}</button></section></ModalPortal>}
   </section>;
+  return skeleton ? <SkeletonScope label="Loading calls">{page}</SkeletonScope> : page;
 }
 
 
@@ -4146,11 +4135,13 @@ function EarningsPage() {
     { label: "This Week", metric: statistics?.this_week },
     { label: "This Month", metric: statistics?.this_month },
   ];
-  const chartValues = chart?.points.map((point) => point.earnings_amount == null ? null : Number(point.earnings_amount)) ?? [];
+  // While loading, this same page renders placeholder amounts, bars and rows inside a skeleton scope.
+  const chartView = chartLoading ? SKELETON_EARNINGS_CHART : chart;
+  const chartValues = chartView?.points.map((point) => point.earnings_amount == null ? null : Number(point.earnings_amount)) ?? [];
   const chartMaximum = Math.max(...chartValues.filter((value): value is number => value !== null && Number.isFinite(value)), 0);
   const canWithdraw = eligibility?.is_eligible === true && payoutAccount?.verification_status === 'verified';
   const pendingWithdrawalStatuses = ['pending', 'under_review', 'approved', 'processing'];
-  const recent = showAllWithdrawals ? withdrawals : withdrawals.slice(0, 3);
+  const recent = loading ? skeletonWithdrawals(3) : showAllWithdrawals ? withdrawals : withdrawals.slice(0, 3);
   const toggleWithdrawalForm = () => { setFormMode('withdrawal'); setFormError(''); setFieldErrors({}); setFormOpen((open) => !open || formMode !== 'withdrawal'); };
   const openPayoutForm = () => { setFormMode('payout'); setFormError(''); setFieldErrors({}); setFormOpen(true); };
   const fieldError = (name: string) => fieldErrors[name]?.[0];
@@ -4252,27 +4243,28 @@ function EarningsPage() {
     return key ? t(key) : status.replace(/_/g, ' ').replace(/\b\w/g, (character) => character.toUpperCase());
   };
 
-  return <section className="page nc-earnings-page">
+  const page = <section className="page nc-earnings-page">
     <header className="earnings-heading"><div><span className="nc-kicker">{"YOUR REWARDS"}</span><h1>{"Earnings"}</h1><p>{"Track your eligible balance, withdrawal requests, and earnings data."}</p><Link className="btn outline earnings-ratings-link" to="/ratings"><Star size={16} aria-hidden="true" /> {"Your ratings"}</Link></div><div className="earnings-hero-art" aria-hidden="true"><span className="earnings-coin coin-one">★</span><span className="earnings-coin coin-two">★</span><span className="earnings-moneybag">★</span></div></header>
     {pageError && <p className="form-error" role="alert">{pageError}</p>}
     {notice && <p role="status">{notice}</p>}
     <div className="earnings-dashboard">
       <div className="earnings-main-column">
         <div className="earnings-summary-grid">
-          <section className="earnings-balance-card"><div className="earnings-card-title"><Wallet size={23} /><h2>{"Withdrawal Balance"}</h2></div><strong className="earnings-balance">{loading ? "Loading…" : formatRupees(overview?.withdrawable_balance)}</strong>{overview?.pending_earnings != null && Number(overview.pending_earnings) > 0 && <div className="earnings-coin-balance earnings-pending-balance" data-testid="earnings-pending">{`Pending: ${formatRupees(overview.pending_earnings)}`}{overview.pending_next_release_at && ` · next release ${formatDate(overview.pending_next_release_at)}`}{overview.earnings_hold_days ? ` · earnings are held ${overview.earnings_hold_days} ${overview.earnings_hold_days === 1 ? 'day' : 'days'} before they can be withdrawn` : ''}</div>}<div className="earnings-coin-balance">{overview?.reserved_withdrawals != null ? t('earnings.balance.reserved', { amount: formatRupees(overview.reserved_withdrawals) }) : overview?.earnings_data_available ? "Finalized earnings data available" : "Interaction earnings data unavailable"}</div><div className="earnings-balance-actions"><button className="earnings-primary-action" disabled={!canWithdraw || busy} onClick={toggleWithdrawalForm}><ArrowRight size={17} /> {"Request Withdrawal"}</button><button className="earnings-secondary-action" type="button" disabled={loading || !!pageError} onClick={openPayoutForm}><Landmark size={17} /> {"Payout Account"}</button></div></section>
-          <div className="earnings-stat-stack">{metricCards.map(({ label, metric }) => <article className="earnings-stat-card" key={label}><span className="earnings-stat-icon"><CalendarDays size={18} /></span><div><small>{label}</small><strong>{loading ? "Loading…" : formatRupees(metric?.amount)}</strong></div><b>{metric?.growth_percentage == null ? '—' : `${metric.growth_percentage > 0 ? '↑ ' : ''}${metric.growth_percentage}%`}</b></article>)}</div>
+          <section className="earnings-balance-card"><div className="earnings-card-title"><Wallet size={23} /><h2>{"Withdrawal Balance"}</h2></div><strong className="earnings-balance">{loading ? SKELETON_EARNINGS_AMOUNT : formatRupees(overview?.withdrawable_balance)}</strong>{overview?.pending_earnings != null && Number(overview.pending_earnings) > 0 && <div className="earnings-coin-balance earnings-pending-balance" data-testid="earnings-pending">{`Pending: ${formatRupees(overview.pending_earnings)}`}{overview.pending_next_release_at && ` · next release ${formatDate(overview.pending_next_release_at)}`}{overview.earnings_hold_days ? ` · earnings are held ${overview.earnings_hold_days} ${overview.earnings_hold_days === 1 ? 'day' : 'days'} before they can be withdrawn` : ''}</div>}<div className="earnings-coin-balance">{overview?.reserved_withdrawals != null ? t('earnings.balance.reserved', { amount: formatRupees(overview.reserved_withdrawals) }) : overview?.earnings_data_available ? "Finalized earnings data available" : "Interaction earnings data unavailable"}</div><div className="earnings-balance-actions"><button className="earnings-primary-action" disabled={!canWithdraw || busy} onClick={toggleWithdrawalForm}><ArrowRight size={17} /> {"Request Withdrawal"}</button><button className="earnings-secondary-action" type="button" disabled={loading || !!pageError} onClick={openPayoutForm}><Landmark size={17} /> {"Payout Account"}</button></div></section>
+          <div className="earnings-stat-stack">{metricCards.map(({ label, metric }) => <article className="earnings-stat-card" key={label}><span className="earnings-stat-icon"><CalendarDays size={18} /></span><div><small>{label}</small><strong>{loading ? SKELETON_EARNINGS_AMOUNT : formatRupees(metric?.amount)}</strong></div><b>{metric?.growth_percentage == null ? '—' : `${metric.growth_percentage > 0 ? '↑ ' : ''}${metric.growth_percentage}%`}</b></article>)}</div>
         </div>
-        <section className="earnings-chart-card"><div className="earnings-section-heading"><h2><ChartNoAxesColumn size={22} /> {"Earnings Overview"}</h2><span className="earnings-period-label">{"Last 7 Days"}</span></div><div className="earnings-chart" role="img" aria-label={chart?.earnings_data_available ? t(CHART_ARIA_KEYS[range]) : "Earnings chart data unavailable"}><div className="earnings-y-axis">{[6, 5, 4, 3, 2, 1, 0].map((line) => <span key={line}>{chartMaximum > 0 ? formatCompactRupees(chartMaximum * line / 6) : line === 0 ? formatCompactRupees(0) : '—'}</span>)}</div><div className="earnings-plot">{[6, 5, 4, 3, 2, 1, 0].map((line) => <i key={line} style={{ bottom: `${(line / 6) * 100}%` }} />)}<div className="earnings-bars">{(chart?.points ?? []).map((point) => { const value = point.earnings_amount == null ? null : Number(point.earnings_amount); return <div className={`earnings-bar-column${value != null && chartMaximum > 0 && value === chartMaximum ? ' highlighted' : ''}`} key={point.date}><span className="earnings-bar" style={{ height: `${value != null && chartMaximum > 0 ? Math.max(0, value / chartMaximum * 100) : 0}%` }} /><small>{point.label}</small></div>; })}</div></div></div><p className="earnings-chart-caption">{chartError || (chartLoading ? "Loading earnings chart…" : chart?.earnings_data_available ? t('earnings.chart.caption', { currency, total: formatRupees(chart.total_earnings) }) : "Finalized interaction earnings are not available yet. No sample values are shown.")}</p></section>
+        <MaybeSkeleton skeleton={chartLoading && !loading} label="Loading earnings chart"><section className="earnings-chart-card"><div className="earnings-section-heading"><h2><ChartNoAxesColumn size={22} /> {"Earnings Overview"}</h2><span className="earnings-period-label">{"Last 7 Days"}</span></div><div className="earnings-chart" role="img" aria-label={chart?.earnings_data_available ? t(CHART_ARIA_KEYS[range]) : "Earnings chart data unavailable"}><div className="earnings-y-axis">{[6, 5, 4, 3, 2, 1, 0].map((line) => <span key={line}>{chartMaximum > 0 ? formatCompactRupees(chartMaximum * line / 6) : line === 0 ? formatCompactRupees(0) : '—'}</span>)}</div><div className="earnings-plot">{[6, 5, 4, 3, 2, 1, 0].map((line) => <i key={line} style={{ bottom: `${(line / 6) * 100}%` }} />)}<div className="earnings-bars">{(chartView?.points ?? []).map((point) => { const value = point.earnings_amount == null ? null : Number(point.earnings_amount); return <div className={`earnings-bar-column${value != null && chartMaximum > 0 && value === chartMaximum ? ' highlighted' : ''}`} key={point.date}><span className="earnings-bar" style={{ height: `${value != null && chartMaximum > 0 ? Math.max(0, value / chartMaximum * 100) : 0}%` }} /><small>{point.label}</small></div>; })}</div></div></div><p className="earnings-chart-caption">{chartError || (chartLoading ? t('earnings.chart.caption', { currency, total: SKELETON_EARNINGS_AMOUNT }) : chart?.earnings_data_available ? t('earnings.chart.caption', { currency, total: formatRupees(chart.total_earnings) }) : "Finalized interaction earnings are not available yet. No sample values are shown.")}</p></section></MaybeSkeleton>
       </div>
       <aside className="earnings-side-column">
         <section className="earnings-quick-card"><div className="earnings-card-title"><Wallet size={23} /><h2>{"Quick Withdraw"}</h2></div><p>{payoutAccount ? `${payoutAccount.bank_name} · ${payoutAccount.masked_account_number} · ${displayStatus(payoutAccount.verification_status)}` : "Add a payout account to request a withdrawal."}</p><button className="earnings-quick-button" disabled={loading || !!pageError || busy} onClick={canWithdraw ? toggleWithdrawalForm : openPayoutForm}>{canWithdraw ? "Request Withdrawal" : payoutAccount ? "Manage Payout Account" : "Add Payout Account"} <ArrowRight size={18} /></button>{formOpen && <div className="earnings-inline-form">{formMode === 'payout' ? <><h3>{payoutAccount ? "Update payout account" : "Add payout account"}</h3><p>{"Account details are encrypted and shown masked. Any changed details need manual verification."}</p><form noValidate onSubmit={(event) => void savePayoutAccount(event)}>{earningsField('account_holder_name', "Account holder name", <input type="text" {...fieldProps('account_holder_name')} autoComplete="name" maxLength={120} required />)}{earningsField('bank_name', "Bank name", <input type="text" {...fieldProps('bank_name')} autoComplete="organization" maxLength={120} required />)}{earningsField('account_number', "Account number", <span className="earnings-secret-field"><input type={showAccountNumber ? 'text' : 'password'} {...fieldProps('account_number')} inputMode="numeric" autoComplete="off" maxLength={18} required /><button type="button" className="earnings-secret-toggle" aria-label={showAccountNumber ? "Hide account number" : "Show account number"} title={showAccountNumber ? "Hide account number" : "Show account number"} aria-pressed={showAccountNumber} onClick={() => setShowAccountNumber((shown) => !shown)}>{showAccountNumber ? <EyeOff size={17} /> : <Eye size={17} />}</button></span>)}{earningsField('ifsc_code', "IFSC code", <input type="text" {...fieldProps('ifsc_code')} autoComplete="off" maxLength={11} required />)}{formError && <p className="form-error" role="alert">{formError}</p>}<button type="submit" disabled={busy}>{busy ? "Saving…" : "Save Payout Account"}</button></form></> : <><h3>{"Request a withdrawal"}</h3><p>{"Requests are reviewed manually. Funds are reserved after submission; approval does not initiate a bank transfer."}</p><form noValidate onSubmit={(event) => void submitWithdrawal(event)}>{earningsField('amount', "Amount in rupees", <input type="number" {...fieldProps('amount')} min={eligibility?.minimum_withdrawal ?? undefined} max={eligibility?.maximum_withdrawal ?? undefined} step="0.01" required disabled={!canWithdraw} />)}<label>{"Verified payout account"}<input type="text" value={payoutAccount ? `${payoutAccount.bank_name} · ${payoutAccount.masked_account_number}` : "No payout account"} readOnly /></label><label className={`earnings-consent${fieldError('confirm') ? ' is-invalid' : ''}`}><input type="checkbox" name="confirm" required disabled={!canWithdraw} aria-invalid={fieldError('confirm') ? true : undefined} aria-describedby={fieldError('confirm') ? 'earnings-confirm-error' : undefined} onChange={() => clearFieldError('confirm')} /> {"I confirm this withdrawal request is for my verified payout account."}</label>{fieldError('confirm') && <small id="earnings-confirm-error" className="nc-field-error" role="alert">{fieldError('confirm')}</small>}{formError && <p className="form-error" role="alert">{formError}</p>}<button type="button" className="earnings-secondary-action" onClick={openPayoutForm}>{"Manage Payout Account"}</button><button type="submit" disabled={!canWithdraw || busy}>{busy ? "Submitting…" : "Submit Withdrawal Request"}</button></form></>}</div>}</section>
-        <section className="earnings-eligibility-card"><div className="earnings-section-heading"><h2><Shield size={20} /> {"Withdrawal Eligibility"}</h2><CircleHelp size={17} /></div>{eligibility?.pending_balance != null && Number(eligibility.pending_balance) > 0 && <p className="earnings-pending-note" data-testid="eligibility-pending">{`${formatRupees(eligibility.pending_balance)} is still pending and cannot be withdrawn yet`}{eligibility.pending_next_release_at ? ` (next release ${formatDate(eligibility.pending_next_release_at)})` : ''}.</p>}{loading ? <p>{"Loading eligibility…"}</p> : <ul>{eligibility?.checks.map((check) => <li key={check.key}>{check.passed ? <Check size={17} /> : <AlertTriangle size={17} />} {check.label} <b className={check.passed ? 'met' : 'unmet'}>{check.passed ? "Met" : "Not met"}</b></li>)}</ul>}</section>
-        <section className="earnings-recent-card" id="recent-withdrawals"><div className="earnings-section-heading"><h2><Clock3 size={20} /> {"Recent Withdrawals"}</h2><a href="#recent-withdrawals" onClick={(event) => { event.preventDefault(); setShowAllWithdrawals((show) => !show); }}>{showAllWithdrawals ? "Show Recent" : "View All"}</a></div>{recent.length ? <><div className="earnings-recent-list">{recent.map((item) => { const date = item.requested_at ? new Date(item.requested_at) : null; const pending = pendingWithdrawalStatuses.includes(item.status); return <article ref={reveal} key={item.id}><span className="earnings-bank-icon"><Landmark size={18} /></span><span><strong>{formatRupees(item.amount)}</strong><small>{date && !Number.isNaN(date.getTime()) ? localizedDateFormat(DATE_TIME_2DIGIT).format(date) : "Date unavailable"}</small></span><b className={pending ? 'pending' : item.status === 'failed' ? 'failed' : 'completed'}>{item.status === 'failed' ? "Payout failed — funds returned" : displayStatus(item.status)}</b>{item.status === 'completed' && item.settlement_reference && <small className="earnings-settlement">{`Ref ${item.settlement_reference}`}{item.completed_at && ` · ${formatDate(item.completed_at)}`}</small>}</article>; })}</div>{showAllWithdrawals && withdrawalPage.current_page < withdrawalPage.last_page && <button className="earnings-secondary-action" type="button" disabled={busy} onClick={() => void loadMoreWithdrawals()}>{busy ? "Loading…" : "Load More Withdrawals"}</button>}</> : <div className="earnings-no-withdrawals"><span><Clock3 size={18} /></span><strong>{loading ? "Loading withdrawals…" : "No withdrawals yet"}</strong><small>{loading ? "Fetching your request history." : "Your withdrawal requests will appear here."}</small></div>}</section>
+        <section className="earnings-eligibility-card"><div className="earnings-section-heading"><h2><Shield size={20} /> {"Withdrawal Eligibility"}</h2><CircleHelp size={17} /></div>{eligibility?.pending_balance != null && Number(eligibility.pending_balance) > 0 && <p className="earnings-pending-note" data-testid="eligibility-pending">{`${formatRupees(eligibility.pending_balance)} is still pending and cannot be withdrawn yet`}{eligibility.pending_next_release_at ? ` (next release ${formatDate(eligibility.pending_next_release_at)})` : ''}.</p>}<ul>{(loading ? SKELETON_ELIGIBILITY_CHECKS : eligibility?.checks)?.map((check) => <li key={check.key}>{check.passed ? <Check size={17} /> : <AlertTriangle size={17} />} {check.label} <b className={check.passed ? 'met' : 'unmet'}>{check.passed ? "Met" : "Not met"}</b></li>)}</ul></section>
+        <section className="earnings-recent-card" id="recent-withdrawals"><div className="earnings-section-heading"><h2><Clock3 size={20} /> {"Recent Withdrawals"}</h2><a href="#recent-withdrawals" onClick={(event) => { event.preventDefault(); setShowAllWithdrawals((show) => !show); }}>{showAllWithdrawals ? "Show Recent" : "View All"}</a></div>{recent.length ? <><div className="earnings-recent-list">{recent.map((item) => { const date = item.requested_at ? new Date(item.requested_at) : null; const pending = pendingWithdrawalStatuses.includes(item.status); return <article ref={reveal} key={item.id}><span className="earnings-bank-icon"><Landmark size={18} /></span><span><strong>{formatRupees(item.amount)}</strong><small>{date && !Number.isNaN(date.getTime()) ? localizedDateFormat(DATE_TIME_2DIGIT).format(date) : "Date unavailable"}</small></span><b className={pending ? 'pending' : item.status === 'failed' ? 'failed' : 'completed'}>{item.status === 'failed' ? "Payout failed — funds returned" : displayStatus(item.status)}</b>{item.status === 'completed' && item.settlement_reference && <small className="earnings-settlement">{`Ref ${item.settlement_reference}`}{item.completed_at && ` · ${formatDate(item.completed_at)}`}</small>}</article>; })}</div>{showAllWithdrawals && withdrawalPage.current_page < withdrawalPage.last_page && <button className="earnings-secondary-action" type="button" disabled={busy} onClick={() => void loadMoreWithdrawals()}>{busy ? "Loading…" : "Load More Withdrawals"}</button>}</> : <div className="earnings-no-withdrawals"><span><Clock3 size={18} /></span><strong>{"No withdrawals yet"}</strong><small>{"Your withdrawal requests will appear here."}</small></div>}</section>
       </aside>
     </div>
     {formError && !formOpen && <p className="form-error" role="alert">{formError}</p>}
     <p className="nc-earn-demo-note">{"Interaction earnings and chart values appear when finalized earnings data is available. Withdrawal requests require eligibility and manual review."}</p>
   </section>;
+  return loading ? <SkeletonScope label="Loading earnings">{page}</SkeletonScope> : page;
 }
 
 /** Withdrawal request and payout account statuses the API sends. */
@@ -4302,11 +4294,14 @@ function CoinPackArt({ imageUrl, tier }: { imageUrl?: string | null; tier: numbe
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   let custom: string | null = null;
-  if (imageUrl) { try { const u = new URL(imageUrl); if (u.protocol === 'http:' || u.protocol === 'https:') custom = u.href; } catch { /* invalid URL: tier art */ } }
+  // The skeleton's placeholder pack uses a built-in transparent image: no tier art is requested for it.
+  const placeholderPack = imageUrl === SKELETON_IMAGE;
+  if (placeholderPack) custom = imageUrl;
+  else if (imageUrl) { try { const u = new URL(imageUrl); if (u.protocol === 'http:' || u.protocol === 'https:') custom = u.href; } catch { /* invalid URL: tier art */ } }
   const showingCustom = custom !== null && !failed;
   const src = showingCustom ? custom! : tierSrc;
   // While the upload loads, the tier art shows behind it (removed once loaded, so a transparent upload never shows it).
-  const placeholder = showingCustom && !loaded ? { backgroundImage: `url(${tierSrc})`, backgroundSize: 'contain', backgroundRepeat: 'no-repeat', backgroundPosition: 'center' } : undefined;
+  const placeholder = showingCustom && !loaded && !placeholderPack ? { backgroundImage: `url(${tierSrc})`, backgroundSize: 'contain', backgroundRepeat: 'no-repeat', backgroundPosition: 'center' } : undefined;
   return <img className="nc-coin-tile-art" src={src} alt="" aria-hidden="true" width={160} height={120} loading="lazy" decoding="async" style={placeholder} onLoad={showingCustom ? () => setLoaded(true) : undefined} onError={showingCustom ? () => setFailed(true) : undefined} />;
 }
 
@@ -4335,6 +4330,11 @@ const WALLET_ORDER_STATUS: Record<WalletOrderStatus, { label: string; tone: 'is-
 };
 
 /** ₹ from paise, e.g. 240 → "₹2.40". */
+/** Whole rupees for thresholds: "₹20,000" (paise only when there are some). */
+function rupeesThreshold(paise: number) {
+  return `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+}
+
 function rupeesFromPaise(paise: number) {
   return `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
@@ -4357,6 +4357,7 @@ function HostPlansPage() {
   const role = useDemoStore((state) => state.profile.role);
   const [plans, setPlans] = useState<HostPlan[] | null>(null);
   const [current, setCurrent] = useState<CurrentHostPlan | null>(null);
+  const [lifetimeWithdrawn, setLifetimeWithdrawn] = useState<number | null>(null);
   const [error, setError] = useState('');
   // 403: the account is not (yet) a host, e.g. no plan existed at sign-up or the team switched earning off.
   const [notHost, setNotHost] = useState(false);
@@ -4373,7 +4374,7 @@ function HostPlansPage() {
     const controller = new AbortController();
     setError('');
     void Promise.all([customerApi.hostPlans(controller.signal), customerApi.currentHostPlan(controller.signal)])
-      .then(([list, mine]) => { setPlans(list.data); setCurrent(mine.data); setNotHost(false); })
+      .then(([list, mine]) => { setPlans(list.data); setCurrent(mine.data); setLifetimeWithdrawn(list.lifetime_withdrawn_minor ?? mine.data.lifetime_withdrawn_minor ?? null); setNotHost(false); })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
         if (cause instanceof ApiRequestError && cause.status === 403) { setNotHost(true); return; }
@@ -4399,6 +4400,7 @@ function HostPlansPage() {
     try {
       const response = await customerApi.selectHostPlan(choosing.id);
       setCurrent(response.data);
+      if (response.data.lifetime_withdrawn_minor !== undefined) setLifetimeWithdrawn(response.data.lifetime_withdrawn_minor);
       const next = response.data.next_change_at ? new Date(response.data.next_change_at) : null;
       const planName = response.data.plan?.name ?? choosing.name;
       setNotice(next
@@ -4414,26 +4416,31 @@ function HostPlansPage() {
     }
   };
 
+  // While loading, the page renders placeholder plans inside a skeleton scope.
+  const shownPlans = plans ?? (error ? null : skeletonHostPlans(3));
+  // Plans that unlock by withdrawals, lowest first, for the rule note.
+  const unlockSteps = (plans ?? []).filter((plan) => (plan.minimum_lifetime_withdrawal_minor ?? 0) > 0).sort((a, b) => (a.minimum_lifetime_withdrawal_minor ?? 0) - (b.minimum_lifetime_withdrawal_minor ?? 0));
+  const freePlan = (plans ?? []).find((plan) => (plan.minimum_lifetime_withdrawal_minor ?? 0) === 0);
   return <section className="page nc-wallet-page nc-host-plans-page">
     <header className="nc-wallet-head">
       <div><span className="eyebrow">{"YOUR EARNINGS"}</span><h1>{"Host Plans"}</h1><p>{share ? t('host_plans.page.subtitle_percent', { percent: `${Number(share)}%` }) : "Choose what members pay to chat and call with you. You earn your share of every chat pack and call minute."}</p></div>
     </header>
 
-    <div className="wallet-balance nc-wallet-hero">
+    <MaybeSkeleton skeleton={current === null && !error} label="Loading your plan"><div className="wallet-balance nc-wallet-hero">
       <div className="nc-wallet-coin-art" aria-hidden="true"><span className="nc-wallet-coin back" /><span className="nc-wallet-coin mid" /><span className="nc-wallet-coin front"><Crown size={44} strokeWidth={2.2} /></span><span className="nc-wallet-orbit" /></div>
       <div className="nc-wallet-hero-copy">
         <span className="nc-wallet-hero-label"><Crown size={20} aria-hidden="true" /> {"Your plan"}</span>
-        <p className="nc-wallet-hero-amount"><strong>{current === null ? '—' : current.plan?.name ?? "No plan"}</strong> {current?.plan && current.selected_at === null && <span>{"default"}</span>}</p>
-        <p className="nc-wallet-hero-note">{current === null ? "Loading your plan…" : locked ? <TextWithLinks k="host_plans.plan.locked_note" params={{ date: <strong>{planChangeDate(nextChange!)}</strong>, contact: <Link to="/contact-us" state={hostPlanContactState(current.plan?.name, current.next_change_at)}>{"Contact us"}</Link> }} /> : t('host_plans.plan.can_change', { count: interval })} <Link to="/earnings">{"See your earnings"}</Link></p>
+        <p className="nc-wallet-hero-amount"><strong>{current === null ? (error ? '—' : "Standard") : current.plan?.name ?? "No plan"}</strong> {current?.plan && current.selected_at === null && current.plan.is_default && <span>{"default"}</span>}</p>
+        <p className="nc-wallet-hero-note">{current === null ? (error ? "" : t('host_plans.plan.can_change', { count: interval })) : locked ? <TextWithLinks k="host_plans.plan.locked_note" params={{ date: <strong>{planChangeDate(nextChange!)}</strong>, contact: <Link to="/contact-us" state={hostPlanContactState(current.plan?.name, current.next_change_at)}>{"Contact us"}</Link> }} /> : t('host_plans.plan.can_change', { count: interval })} <Link to="/earnings">{"See your earnings"}</Link></p>
       </div>
-    </div>
+    </div></MaybeSkeleton>
 
     {notice && <p className="nc-wallet-info" role="status"><Check size={18} aria-hidden="true" /><span>{notice}</span></p>}
     {error && <div className="privacy-box" role="alert"><span>{error} </span><button type="button" className="btn outline" onClick={() => setRetryToken((token) => token + 1)}>{"Try again"}</button></div>}
-    {plans === null && !error && <div className="nc-wallet-grid" aria-label={"Loading host plans"} aria-busy="true">{[0, 1, 2].map((index) => <div key={index} className="nc-wallet-pack is-skeleton"><i /><i /><i /></div>)}</div>}
     {plans !== null && !plans.length && <p className="muted-line" role="status">{"No host plans are available right now."}</p>}
-    {plans !== null && plans.length > 0 && <div className="nc-wallet-grid">{plans.map((plan) => {
+    {shownPlans && shownPlans.length > 0 && <MaybeSkeleton skeleton={plans === null} label="Loading host plans"><div className="nc-wallet-grid">{shownPlans.map((plan) => {
       const isCurrent = plan.id === currentId;
+      const unlocked = plan.eligible !== false;
       const earn = plan.earnings_paise;
       return <article ref={reveal} className={`nc-wallet-pack nc-host-plan${isCurrent ? ' popular is-current' : ''}`} key={plan.id} aria-label={isCurrent ? t('host_plans.card.aria_current', { name: plan.name }) : t('host_plans.card.aria', { name: plan.name })}>
         {isCurrent && <span className="nc-pack-ribbon" aria-hidden="true"><Check size={16} /></span>}
@@ -4447,11 +4454,17 @@ function HostPlansPage() {
         </dl>
         {isCurrent
           ? <button type="button" className="btn outline nc-pack-buy" disabled>{"Current plan"}</button>
-          : <button type="button" className="btn primary nc-pack-buy" disabled={current === null} onClick={() => { setSaveError(''); setNotice(''); if (locked) setWaitNotice(plan); else setChoosing(plan); }}>{t('host_plans.plan.choose', { name: plan.name })} <ArrowRight size={18} aria-hidden="true" /></button>}
-        {!isCurrent && locked && <small>{t('host_plans.plan.switch_on', { date: planChangeDate(nextChange!) })}</small>}
+          : !unlocked
+            ? <button type="button" className="btn outline nc-pack-buy" disabled aria-label={`${plan.name} is locked`}><Lock size={16} aria-hidden="true" /> {"Locked"}</button>
+            : <button type="button" className="btn primary nc-pack-buy" disabled={current === null} onClick={() => { setSaveError(''); setNotice(''); if (locked) setWaitNotice(plan); else setChoosing(plan); }}>{t('host_plans.plan.choose', { name: plan.name })} <ArrowRight size={18} aria-hidden="true" /></button>}
+        {!isCurrent && !unlocked && <small className="nc-host-plan-unlock">{`Unlocks after ${rupeesThreshold(plan.minimum_lifetime_withdrawal_minor ?? 0)} withdrawn`}</small>}
+        {!isCurrent && unlocked && locked && <small>{t('host_plans.plan.switch_on', { date: planChangeDate(nextChange!) })}</small>}
       </article>;
-    })}</div>}
+    })}</div></MaybeSkeleton>}
 
+    <MaybeSkeleton skeleton={plans === null && !error} label="Loading plan rules"><p className="nc-wallet-info nc-host-plan-rule"><Info size={18} aria-hidden="true" /><span>{plans === null || !unlockSteps.length
+      ? "Higher plans unlock as your total successful withdrawals grow."
+      : `${freePlan?.name ?? 'The first plan'} is open to everyone. ${unlockSteps.map((plan) => `${plan.name} unlocks after ${rupeesThreshold(plan.minimum_lifetime_withdrawal_minor ?? 0)}`).join(' and ')} in total successful withdrawals.`}{lifetimeWithdrawn !== null && <strong>{` You have withdrawn ${rupeesThreshold(lifetimeWithdrawn)} so far.`}</strong>}</span></p></MaybeSkeleton>
     <p className="nc-wallet-info"><Info size={18} aria-hidden="true" /><span>{"Members pay in coins at your plan's rates. Your share is added to Earnings as ₹ after every chat pack and call minute; withdraw it from the Earnings page."}</span></p>
     {choosing && <HostPlanConfirmDialog plan={choosing} interval={interval} saving={saving} error={saveError} contactState={hostPlanContactState(current?.plan?.name, current?.next_change_at, choosing.name)} onConfirm={() => void choose()} onCancel={() => { if (!saving) setChoosing(null); }} />}
     {waitNotice && nextChange && <HostPlanWaitDialog nextChange={nextChange} contactState={hostPlanContactState(current?.plan?.name, current?.next_change_at, waitNotice.name)} onClose={() => setWaitNotice(null)} />}
@@ -4716,7 +4729,11 @@ function CoinPackagesPage() {
     await loadOrders(orderPage.current + 1);
     setOrdersLoadingMore(false);
   };
-  const shownOrders = ordersExpanded ? orders : orders.slice(0, WALLET_HISTORY_PREVIEW);
+  // While loading, each block renders placeholder rows inside a skeleton scope.
+  const ordersSkeleton = ordersLoading && !orders.length;
+  const txSkeleton = transactionsLoading && !transactions.length;
+  const shownPacks = packs ?? (packsError ? null : skeletonCoinPacks(6));
+  const shownOrders = ordersSkeleton ? skeletonOrders(WALLET_HISTORY_PREVIEW) : ordersExpanded ? orders : orders.slice(0, WALLET_HISTORY_PREVIEW);
   const hasMoreOrders = orderPage.current < orderPage.last;
   const canViewAllOrders = !ordersExpanded && (orders.length > WALLET_HISTORY_PREVIEW || hasMoreOrders);
   const viewAllOrders = async () => {
@@ -4724,7 +4741,7 @@ function CoinPackagesPage() {
     if (hasMoreOrders) await loadMoreOrders();
   };
   const orderAmount = (item: WalletOrder) => item.currency === 'INR' ? rupeesFromPaise(item.amount_minor) : `${item.price} ${item.currency}`;
-  const shownTransactions = historyExpanded ? transactions : transactions.slice(0, WALLET_HISTORY_PREVIEW);
+  const shownTransactions = txSkeleton ? skeletonTransactions(WALLET_HISTORY_PREVIEW) : historyExpanded ? transactions : transactions.slice(0, WALLET_HISTORY_PREVIEW);
   const hasMoreHistory = transactionPage.current < transactionPage.last;
   const canViewAll = !historyExpanded && (transactions.length > WALLET_HISTORY_PREVIEW || hasMoreHistory);
   const viewAll = async () => {
@@ -4748,14 +4765,13 @@ function CoinPackagesPage() {
     </header>
 
     <div className="nc-coin-topbar">
-      <div className="wallet-balance nc-coin-balance"><Coins size={20} aria-hidden="true" /><strong>{balance === null ? '—' : balance.toLocaleString('en-IN')}</strong><span>{"coins"}</span></div>
+      <div className="wallet-balance nc-coin-balance"><Coins size={20} aria-hidden="true" /><strong>{balance === null ? (transactionsLoading ? <SkeletonScope tag="span" label="Loading balance">{'12,500'}</SkeletonScope> : '—') : balance.toLocaleString('en-IN')}</strong><span>{"coins"}</span></div>
       <span className="nc-sample-badge">{checkoutBadge}</span>
     </div>
 
-    {packs === null && !packsError && <div className="nc-coin-grid" aria-label={"Loading coin packs"} aria-busy="true">{[0, 1, 2].map((index) => <div key={index} className="nc-coin-tile is-skeleton"><i /><i /><i /><i /></div>)}</div>}
     {packsError && <div className="privacy-box" role="alert"><span>{packsError} </span><button type="button" className="btn outline" onClick={() => void loadPacks()}>{"Try again"}</button></div>}
     {packs !== null && !packs.length && <p className="muted-line" role="status">{"No coin packs are available right now."}</p>}
-    {packs !== null && packs.length > 0 && <div className="nc-coin-grid">{packs.map((pack) => {
+    {shownPacks && shownPacks.length > 0 && <MaybeSkeleton skeleton={packs === null} label="Loading coin packs"><div className="nc-coin-grid">{shownPacks.map((pack) => {
       const percent = bonusPercent(pack.coins, pack.bonus_coins);
       const bonusLine = pack.bonus_coins > 0 ? (percent >= 1 ? `${percent}% More` : `+${formatNumber(pack.bonus_coins)} bonus`) : '';
       const total = formatNumber(pack.total_coins);
@@ -4768,30 +4784,30 @@ function CoinPackagesPage() {
         <CoinPackArt key={pack.image_url ?? ""} imageUrl={pack.image_url} tier={packTiers.get(pack.id) ?? 1} />
         <button type="button" className="nc-coin-tile-buy" disabled={busyPackId !== null || payments === null} aria-busy={busy} aria-label={busy ? undefined : `Buy ${total} coins for ${price}`} onClick={() => void buy(pack)}>{busy ? (payments?.dummy_enabled ? "Adding coins…" : "Opening checkout…") : price}</button>
       </article>;
-    })}</div>}
+    })}</div></MaybeSkeleton>}
 
     <p className="nc-wallet-info" role="status"><Info size={18} aria-hidden="true" /><span>{infoText}</span></p>
 
     <section className="nc-wallet-insights" aria-label={"Wallet insights"}>
       <div className="nc-wallet-insights-title"><span className="nc-wallet-insight-icon"><ChartNoAxesColumn size={20} aria-hidden="true" /></span><span><strong>{"Wallet Insights"}</strong><small>{"A quick look at your coin activity."}</small></span></div>
-      <div className="nc-wallet-insight"><span className="nc-wallet-insight-icon"><Coins size={18} aria-hidden="true" /></span><span><strong>{balance === null ? '—' : balance.toLocaleString('en-IN')}</strong><small>{"Current balance"}</small></span></div>
-      <div className="nc-wallet-insight"><span className="nc-wallet-insight-icon"><Plus size={18} aria-hidden="true" /></span><span><strong>{summary === null ? '—' : `+${summary.total_added.toLocaleString('en-IN')}`}</strong><small>{"Total added"}</small></span></div>
-      <div className="nc-wallet-insight"><span className="nc-wallet-insight-icon"><Layers3 size={18} aria-hidden="true" /></span><span><strong>{summary === null ? '—' : summary.transactions.toLocaleString('en-IN')}</strong><small>{"Total transactions"}</small></span></div>
+      <div className="nc-wallet-insight"><span className="nc-wallet-insight-icon"><Coins size={18} aria-hidden="true" /></span><span><strong>{balance === null ? (transactionsLoading ? <SkeletonScope tag="span" label="Loading balance">{'12,500'}</SkeletonScope> : '—') : balance.toLocaleString('en-IN')}</strong><small>{"Current balance"}</small></span></div>
+      <div className="nc-wallet-insight"><span className="nc-wallet-insight-icon"><Plus size={18} aria-hidden="true" /></span><span><strong>{summary === null ? (transactionsLoading ? <SkeletonScope tag="span" label="Loading total added">{'+25,000'}</SkeletonScope> : '—') : `+${summary.total_added.toLocaleString('en-IN')}`}</strong><small>{"Total added"}</small></span></div>
+      <div className="nc-wallet-insight"><span className="nc-wallet-insight-icon"><Layers3 size={18} aria-hidden="true" /></span><span><strong>{summary === null ? (transactionsLoading ? <SkeletonScope tag="span" label="Loading transactions">{'48'}</SkeletonScope> : '—') : summary.transactions.toLocaleString('en-IN')}</strong><small>{"Total transactions"}</small></span></div>
     </section>
 
     <section className="nc-wallet-history" aria-labelledby="wallet-history-title">
       <div className="nc-wallet-history-head"><h2 id="wallet-history-title"><Clock3 size={22} aria-hidden="true" /> {"Transaction History"}</h2>{canViewAll && <button type="button" className="nc-wallet-view-all" disabled={transactionsLoadingMore} onClick={() => void viewAll()}>{"View all"} <ArrowRight size={16} aria-hidden="true" /></button>}{historyExpanded && transactions.length > WALLET_HISTORY_PREVIEW && <button type="button" className="nc-wallet-view-all" onClick={() => setHistoryExpanded(false)}>{"Show less"}</button>}</div>
-      {transactions.length ? <><div className="nc-wallet-history-list">{shownTransactions.map((item) => <article ref={reveal} key={item.id}><span className="nc-wallet-insight-icon"><Coins size={18} aria-hidden="true" /></span><span className="nc-wallet-history-copy"><strong>{item.description}</strong><small>{formatTransactionDate(item.created_at)}{item.balance_after !== null ? <> <span aria-hidden="true">·</span> {t('wallet.history.balance', { balance: formatNumber(item.balance_after) })}</> : ''}</small></span><b className={item.direction === 'credit' ? 'is-credit' : 'is-debit'}>{item.direction === 'credit' ? '+' : '−'}{t('wallet.pack.total_coins', { coins: formatNumber(item.coins) })}</b></article>)}</div>{historyExpanded && hasMoreHistory && <button className="nc-wallet-load-more" type="button" disabled={transactionsLoadingMore} onClick={() => void loadMoreTransactions()}>{transactionsLoadingMore ? "Loading…" : "Load more"}</button>}</>
-        : <div className="nc-wallet-history-empty" role={transactionsError ? 'alert' : 'status'}><span className="nc-wallet-insight-icon"><Clock3 size={18} aria-hidden="true" /></span><span><strong>{transactionsLoading ? "Loading transactions…" : transactionsError ? "Transactions unavailable" : "No transactions yet"}</strong><small>{transactionsLoading ? "Fetching your wallet activity." : transactionsError || "Coin purchases and spending will appear here."}</small></span>{transactionsError && !transactionsLoading && <button className="nc-wallet-view-all" type="button" onClick={() => { setTransactionsLoading(true); void loadTransactions(1).finally(() => setTransactionsLoading(false)); }}>{"Try again"}</button>}</div>}
+      {transactions.length || txSkeleton ? <><MaybeSkeleton skeleton={txSkeleton} label="Loading transactions"><div className="nc-wallet-history-list">{shownTransactions.map((item) => <article ref={reveal} key={item.id}><span className="nc-wallet-insight-icon"><Coins size={18} aria-hidden="true" /></span><span className="nc-wallet-history-copy"><strong>{item.description}</strong><small>{formatTransactionDate(item.created_at)}{item.balance_after !== null ? <> <span aria-hidden="true">·</span> {t('wallet.history.balance', { balance: formatNumber(item.balance_after) })}</> : ''}</small></span><b className={item.direction === 'credit' ? 'is-credit' : 'is-debit'}>{item.direction === 'credit' ? '+' : '−'}{t('wallet.pack.total_coins', { coins: formatNumber(item.coins) })}</b></article>)}</div></MaybeSkeleton>{historyExpanded && hasMoreHistory && <button className="nc-wallet-load-more" type="button" disabled={transactionsLoadingMore} onClick={() => void loadMoreTransactions()}>{transactionsLoadingMore ? "Loading…" : "Load more"}</button>}</>
+        : <div className="nc-wallet-history-empty" role={transactionsError ? 'alert' : 'status'}><span className="nc-wallet-insight-icon"><Clock3 size={18} aria-hidden="true" /></span><span><strong>{transactionsError ? "Transactions unavailable" : "No transactions yet"}</strong><small>{transactionsError || "Coin purchases and spending will appear here."}</small></span>{transactionsError && !transactionsLoading && <button className="nc-wallet-view-all" type="button" onClick={() => { setTransactionsLoading(true); void loadTransactions(1).finally(() => setTransactionsLoading(false)); }}>{"Try again"}</button>}</div>}
     </section>
 
     <section className="nc-wallet-history nc-wallet-orders" aria-labelledby="wallet-orders-title">
       <div className="nc-wallet-history-head"><h2 id="wallet-orders-title"><CreditCard size={22} aria-hidden="true" /> {"Payment history"}</h2>{canViewAllOrders && <button type="button" className="nc-wallet-view-all" disabled={ordersLoadingMore} onClick={() => void viewAllOrders()}>{"View all"} <ArrowRight size={16} aria-hidden="true" /></button>}{ordersExpanded && orders.length > WALLET_HISTORY_PREVIEW && <button type="button" className="nc-wallet-view-all" onClick={() => setOrdersExpanded(false)}>{"Show less"}</button>}</div>
-      {orders.length ? <><div className="nc-wallet-history-list">{shownOrders.map((item) => {
+      {orders.length || ordersSkeleton ? <><MaybeSkeleton skeleton={ordersSkeleton} label="Loading payment history"><div className="nc-wallet-history-list">{shownOrders.map((item) => {
         const status = WALLET_ORDER_STATUS[item.status] ?? { label: item.status, tone: 'is-pending' as const };
         return <article ref={reveal} key={item.id}><span className="nc-wallet-insight-icon"><CreditCard size={18} aria-hidden="true" /></span><span className="nc-wallet-history-copy"><strong>{item.package_name}</strong><small>{t('wallet.pack.total_coins', { coins: formatNumber(item.coins) })} <span aria-hidden="true">·</span> {orderAmount(item)} <span aria-hidden="true">·</span> {formatTransactionDate(item.paid_at ?? item.created_at)}</small>{item.status === 'failed' && item.failure_reason && <small>{item.failure_reason}</small>}</span><b className={status.tone}>{status.label}</b></article>;
-      })}</div>{ordersExpanded && hasMoreOrders && <button className="nc-wallet-load-more" type="button" disabled={ordersLoadingMore} onClick={() => void loadMoreOrders()}>{ordersLoadingMore ? "Loading…" : "Load more"}</button>}</>
-        : <div className="nc-wallet-history-empty" role={ordersError ? 'alert' : 'status'}><span className="nc-wallet-insight-icon"><CreditCard size={18} aria-hidden="true" /></span><span><strong>{ordersLoading ? "Loading payment history…" : ordersError ? "Payment history unavailable" : "No payments yet"}</strong><small>{ordersLoading ? "Fetching your coin purchases." : ordersError || "Your coin purchase payments will appear here."}</small></span>{ordersError && !ordersLoading && <button className="nc-wallet-view-all" type="button" onClick={() => { setOrdersLoading(true); void loadOrders(1).finally(() => setOrdersLoading(false)); }}>{"Try again"}</button>}</div>}
+      })}</div></MaybeSkeleton>{ordersExpanded && hasMoreOrders && <button className="nc-wallet-load-more" type="button" disabled={ordersLoadingMore} onClick={() => void loadMoreOrders()}>{ordersLoadingMore ? "Loading…" : "Load more"}</button>}</>
+        : <div className="nc-wallet-history-empty" role={ordersError ? 'alert' : 'status'}><span className="nc-wallet-insight-icon"><CreditCard size={18} aria-hidden="true" /></span><span><strong>{ordersError ? "Payment history unavailable" : "No payments yet"}</strong><small>{ordersError || "Your coin purchase payments will appear here."}</small></span>{ordersError && !ordersLoading && <button className="nc-wallet-view-all" type="button" onClick={() => { setOrdersLoading(true); void loadOrders(1).finally(() => setOrdersLoading(false)); }}>{"Try again"}</button>}</div>}
     </section>
   </section>;
 }
@@ -4970,8 +4986,10 @@ function NotificationsPage() {
     setTab(next);
   };
 
+  // While loading, the list renders placeholder notifications inside a skeleton scope.
+  const skeleton = busy && !items.length;
   const groups: Array<[string, InboxNotification[]]> = [];
-  for (const item of items) {
+  for (const item of skeleton ? skeletonNotifications(6) : items) {
     const label = notificationDayLabel(item.created_at);
     const group = groups.at(-1);
     if (group && group[0] === label) group[1].push(item);
@@ -4992,7 +5010,7 @@ function NotificationsPage() {
 
         <div className="nc-notif-toolbar">
           <div className="nc-notif-tabs" role="tablist" aria-label={"Notification types"}>
-            {NOTIFICATION_TABS.map(([value, label, Icon]) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={`nc-notif-tab ${tab === value ? 'active' : ''}`} onClick={() => chooseTab(value)}>{Icon && <Icon size={17} aria-hidden="true" />}<span>{t(label)}{counts[value] !== undefined ? ` (${counts[value]})` : ''}</span></button>)}
+            {NOTIFICATION_TABS.map(([value, label, Icon]) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={`nc-notif-tab ${tab === value ? 'active' : ''}`} onClick={() => chooseTab(value)}>{Icon && <Icon size={17} aria-hidden="true" />}<span>{t(label)}{counts[value] !== undefined ? ` (${counts[value]})` : skeleton ? <SkeletonScope tag="span" label="">{' (00)'}</SkeletonScope> : ''}</span></button>)}
           </div>
           <div className="nc-notif-tools">
             <button type="button" className="nc-notif-mark" disabled={unreadCount === 0} title={unreadCount === 0 ? "Everything is read" : undefined} onClick={() => void markAllRead(items.filter((item) => !item.read_at).map((item) => item.id), false)}><Check size={16} /> {"Mark all as read"}</button>
@@ -5007,8 +5025,7 @@ function NotificationsPage() {
         </div>
 
         {error && <div role="alert" className="privacy-box"><Shield size={16} /><span>{error} <Link to="/login">{"Sign in"}</Link></span></div>}
-        {busy && !items.length ? <div className="nc-notif-list" aria-label={"Loading notifications"} aria-busy="true">{[0, 1, 2].map((index) => <div key={index} className="nc-notif-item is-skeleton"><span className="nc-notif-icon" /><span className="nc-notif-skeleton-lines"><i /><i /></span></div>)}</div>
-          : items.length ? <div className="nc-notif-list">{groups.map(([label, groupItems]) => <section key={label} className="nc-notif-group" aria-label={label}>
+        {skeleton || items.length ? <MaybeSkeleton skeleton={skeleton} label="Loading notifications"><div className="nc-notif-list">{groups.map(([label, groupItems]) => <section key={label} className="nc-notif-group" aria-label={label}>
             <h2 className="nc-notif-day"><span>{label}</span></h2>
             {groupItems.map((item) => {
               const isNew = fresh.has(item.id);
@@ -5029,7 +5046,7 @@ function NotificationsPage() {
             })}
           </section>)}
             {page < lastPage && <button type="button" className="btn outline nc-notif-load-more" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Loading…" : "Show older notifications"}</button>}
-          </div>
+          </div></MaybeSkeleton>
           : !error && <div className="nc-notif-empty"><span className="nc-notif-icon is-system"><Bell size={22} /></span><p>{t(NOTIFICATION_EMPTY[tab])}</p></div>}
       </div>
 
@@ -5049,13 +5066,15 @@ function ProfilePage() {
   const [aboutMe, setAboutMe] = useState<HomeProfile | null>(null);
   const [matchesCount, setMatchesCount] = useState<number | null>(null);
   const [likedYouCount, setLikedYouCount] = useState<number | null>(null);
+  // Both counts have answered (or failed): a count that is still missing then shows a dash instead of a placeholder.
+  const [countsSettled, setCountsSettled] = useState(false);
   // Matches are people who like you back (the Matches page's first tab).
   const loadMatches = useCallback(() => customerApi.exploreProfiles({ query: '', city: 'All', interest: 'All', ageRange: 'any', actions: [] }, 1, undefined, 'mutual', 1).then(({ meta }) => setMatchesCount(meta.total)).catch(() => undefined), []);
   useEffect(() => {
     let current = true;
     void customerApi.home().then(({ profile: me }) => { if (current) setAboutMe(me ?? null); }).catch(() => undefined);
-    void loadMatches();
-    void customerApi.likesReceived(1, 1).then(({ meta }) => { if (current) setLikedYouCount(meta.total); }).catch(() => undefined);
+    const likes = customerApi.likesReceived(1, 1).then(({ meta }) => { if (current) setLikedYouCount(meta.total); }).catch(() => undefined);
+    void Promise.all([loadMatches(), likes]).then(() => { if (current) setCountsSettled(true); });
     return () => { current = false; };
   }, [loadMatches]);
   const [photoUrl, setPhotoUrl] = useState<string | null>(profile.photo ?? null);
@@ -5164,20 +5183,20 @@ function ProfilePage() {
       <div className="nc-profile-stack">
         <section className="nc-profile-panel" aria-labelledby="nc-profile-about-title">
           <header className="nc-profile-panel-head"><span className="nc-profile-panel-icon" aria-hidden="true"><FileText size={22} /></span><h2 id="nc-profile-about-title">{"About me"}</h2><Link to="/edit" className="nc-profile-panel-edit" aria-label={"Edit about me"}><Pencil size={20} /></Link></header>
-          <p className="nc-profile-bio">{aboutMe === null ? "Loading…" : aboutMe.bio || "Add a short introduction so people get to know you."}</p>
+          <p className="nc-profile-bio">{aboutMe === null ? <SkeletonScope tag="span" label="Loading your introduction">{"Coffee lover and weekend traveller. Looking to meet kind, genuine people and make real connections."}</SkeletonScope> : aboutMe.bio || "Add a short introduction so people get to know you."}</p>
           <div className="nc-profile-facts">
             {age && <span><CalendarDays size={20} aria-hidden="true" />{t('profile.my_profile.age', { count: age })}</span>}
             {city && <span><MapPin size={20} aria-hidden="true" />{city}</span>}
             {role && <span><UserRound size={20} aria-hidden="true" />{role === 'girl' ? "Girl" : "Boy"}</span>}
           </div>
-          {(aboutMe?.interests ?? []).length > 0 && <div className="chips nc-profile-interests">{aboutMe!.interests.map((item) => <span className="chip" key={item}>{item}</span>)}</div>}
+          {aboutMe === null ? <div className="chips nc-profile-interests"><SkeletonScope label="Loading your interests">{['Travel', 'Music', 'Movies', 'Cooking'].map((item) => <span className="chip" key={item}>{item}</span>)}</SkeletonScope></div> : aboutMe.interests.length > 0 && <div className="chips nc-profile-interests">{aboutMe.interests.map((item) => <span className="chip" key={item}>{item}</span>)}</div>}
         </section>
 
         <section className="nc-profile-panel" aria-labelledby="nc-profile-connections-title">
           <header className="nc-profile-panel-head"><span className="nc-profile-panel-icon" aria-hidden="true"><Heart size={22} /></span><h2 id="nc-profile-connections-title">{"My connections"}</h2></header>
           <div className="nc-profile-connections">
-            <Link to="/likes"><span className="nc-profile-panel-icon" aria-hidden="true"><Heart size={22} /></span><span><strong>{t('profile.page.liked_you_count', { total: likedYouCount ?? '—' })}</strong><small>{"People who liked you or showed interest"}</small></span><ArrowRight size={20} aria-hidden="true" /></Link>
-            <Link to="/matches"><span className="nc-profile-panel-icon" aria-hidden="true"><UsersRound size={22} /></span><span><strong>{t('profile.page.matches_count', { total: matchesCount ?? '—' })}</strong><small>{"People who like you back"}</small></span><ArrowRight size={20} aria-hidden="true" /></Link>
+            <Link to="/likes"><span className="nc-profile-panel-icon" aria-hidden="true"><Heart size={22} /></span><span><strong>{likedYouCount === null ? (countsSettled ? t('profile.page.liked_you_count', { total: '—' }) : <SkeletonScope tag="span" label="Loading likes">{t('profile.page.liked_you_count', { total: 24 })}</SkeletonScope>) : t('profile.page.liked_you_count', { total: likedYouCount })}</strong><small>{"People who liked you or showed interest"}</small></span><ArrowRight size={20} aria-hidden="true" /></Link>
+            <Link to="/matches"><span className="nc-profile-panel-icon" aria-hidden="true"><UsersRound size={22} /></span><span><strong>{matchesCount === null ? (countsSettled ? t('profile.page.matches_count', { total: '—' }) : <SkeletonScope tag="span" label="Loading matches">{t('profile.page.matches_count', { total: 12 })}</SkeletonScope>) : t('profile.page.matches_count', { total: matchesCount })}</strong><small>{"People who like you back"}</small></span><ArrowRight size={20} aria-hidden="true" /></Link>
           </div>
         </section>
       </div>
@@ -5278,13 +5297,14 @@ function EditPage() {
   }
   const description = "Update your details, introduce yourself and show what you’re interested in.";
   const hero = <header className="nc-profile-hero nc-edit-hero"><div><span className="eyebrow">{"YOUR PROFILE"}</span><h1>{"Edit profile"}</h1><p>{description}</p></div><span className="nc-profile-hero-heart" aria-hidden="true"><Heart size={120} strokeWidth={1.4} /></span></header>;
-  if (!stored) return <section className="page nc-profile-page nc-edit-page">{hero}{loadError ? <Empty title={"Profile could not be loaded"} text={loadError} action={<button className="btn primary" type="button" onClick={() => setRetryToken((token) => token + 1)}>{"Try again"}</button>} /> : <p className="muted-line" role="status">{"Loading your profile…"}</p>}</section>;
+  if (!stored && loadError) return <section className="page nc-profile-page nc-edit-page">{hero}<Empty title={"Profile could not be loaded"} text={loadError} action={<button className="btn primary" type="button" onClick={() => setRetryToken((token) => token + 1)}>{"Try again"}</button>} /></section>;
 
-  const choices = [...new Set([...interests, ...stored.interests])];
+  // While the profile loads, this same form renders empty inside a skeleton scope.
+  const choices = [...new Set([...interests, ...(stored?.interests ?? [])])];
   const name = me?.name || profile.name;
   const role = me?.role ?? profile.role;
   const age = role === 'boy' ? null : ageFromDateOfBirth(dateOfBirth) ?? me?.age ?? null;
-  const photo = me?.photo ?? profile.photo ?? null;
+  const photo = stored ? me?.photo ?? profile.photo ?? null : SKELETON_IMAGE;
   // Completeness follows what is in the form right now, so it moves as the member types.
   const checklist: Array<[string, boolean]> = [
     ["Add your name", Boolean(name.trim())],
@@ -5295,7 +5315,7 @@ function EditPage() {
   ];
   const percent = Math.round((checklist.filter(([, done]) => done).length / checklist.length) * 100);
 
-  return <section className="page nc-profile-page nc-edit-page">
+  const page = <section className="page nc-profile-page nc-edit-page">
     {hero}
     <div className="nc-edit-layout">
       <form className="nc-profile-panel nc-edit-form" onSubmit={(event) => void save(event)} noValidate>
@@ -5357,6 +5377,7 @@ function EditPage() {
       <Link to="/help"><span className="nc-profile-panel-icon" aria-hidden="true"><Headphones size={22} /></span><span><strong>{"Need help?"}</strong><small>{"Visit Help & FAQ for quick support."}</small></span></Link>
     </section>
   </section>;
+  return stored ? page : <SkeletonScope label="Loading your profile">{page}</SkeletonScope>;
 }
 
 type SettingsSection = 'general' | 'notifications' | 'privacy' | 'account' | 'coins' | 'help' | 'about';
@@ -5683,7 +5704,7 @@ function SafetyPage() {
       <section className="safety-panel safety-blocked" id="blocked-profiles" tabIndex={-1} aria-labelledby="blocked-profiles-title">
         <header className="safety-panel-head"><Ban size={26} aria-hidden="true" /><div><h2 id="blocked-profiles-title">{"Blocked profiles"}</h2><p>{"Profiles you block won’t be able to view your profile, message you, or call you."}</p></div></header>
         <div className="safety-blocked-body">
-          {loading ? <p className="muted-line" role="status">{"Loading blocked profiles…"}</p>
+          {loading ? <SkeletonScope label="Loading blocked profiles"><div className="safety-blocked-list">{blockedRows(skeletonBlocked(BLOCKED_PREVIEW_COUNT))}</div></SkeletonScope>
             : error ? <p className="muted-line" role="alert">{error} <button className="link" type="button" onClick={() => setRefreshToken((token) => token + 1)}>{"Try again"}</button></p>
             : blocked.length ? <>
               <div className="safety-blocked-list">{blockedRows(blocked.slice(0, BLOCKED_PREVIEW_COUNT))}</div>
@@ -5779,6 +5800,15 @@ const SAFETY_PICKER_COPY: Record<Exclude<SafetyReportKind, 'story'>, { title: Me
 };
 
 /** Lets a member pick who to report from their own chats and calls; stories are reported from the story itself. */
+function SafetyPickRow({ item, onPick }: { item: SafetyReportCandidate; onPick: (target: { id: number; name: string; context: string }) => void }) {
+  const t = englishText;
+  return <button type="button" className="safety-pick-row" aria-label={t('safety.picker.row_aria', { name: item.name, detail: item.detail })} onClick={() => onPick({ id: item.id, name: item.name, context: item.context })}>
+        <SafetyAvatar name={item.name} photo={item.photo} />
+        <span className="safety-blocked-name"><strong>{item.name}{item.age ? `, ${item.age}` : ''}</strong><small>{item.detail}</small></span>
+        <ChevronRight size={16} aria-hidden="true" />
+  </button>;
+}
+
 function SafetyReportPicker({ kind, onPick, onClose }: { kind: SafetyReportKind; onPick: (target: { id: number; name: string; context: string }) => void; onClose: () => void }) {
   const t = englishText;
   const [candidates, setCandidates] = useState<SafetyReportCandidate[]>([]);
@@ -5830,13 +5860,9 @@ function SafetyReportPicker({ kind, onPick, onClose }: { kind: SafetyReportKind;
     <button className="modal-close" aria-label={"Close"} onClick={onClose}><X /></button>
     <h2 id="report-picker-title">{t(copy.title)}</h2>
     <p>{t(copy.text)}</p>
-    {loading ? <p className="muted-line" role="status">{"Loading…"}</p>
+    {loading ? <SkeletonScope label="Loading"><div className="safety-dialog-list">{skeletonPickRows(5).map((item) => <SafetyPickRow key={item.id} item={item} onPick={noop} />)}</div></SkeletonScope>
       : error ? <p className="muted-line" role="alert">{error} <button className="link" type="button" onClick={() => setRetry((value) => value + 1)}>{"Try again"}</button></p>
-      : candidates.length ? <div className="safety-dialog-list">{candidates.map((item, index) => <button key={`${item.id}-${index}`} type="button" className="safety-pick-row" aria-label={t('safety.picker.row_aria', { name: item.name, detail: item.detail })} onClick={() => onPick({ id: item.id, name: item.name, context: item.context })}>
-        <SafetyAvatar name={item.name} photo={item.photo} />
-        <span className="safety-blocked-name"><strong>{item.name}{item.age ? `, ${item.age}` : ''}</strong><small>{item.detail}</small></span>
-        <ChevronRight size={16} aria-hidden="true" />
-      </button>)}</div>
+      : candidates.length ? <div className="safety-dialog-list">{candidates.map((item, index) => <SafetyPickRow key={`${item.id}-${index}`} item={item} onPick={onPick} />)}</div>
       : <p className="muted-line">{t(copy.empty)}</p>}
   </section></ModalPortal>;
 }

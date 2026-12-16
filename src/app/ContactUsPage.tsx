@@ -13,13 +13,14 @@ import { ModalPortal } from './dialog';
 import { useDialogAccessibility } from './useDialogAccessibility';
 import './contact-us.css';
 import { reveal } from '../utils/reveal';
+import { CONTACT_REFERENCE } from './contactReference';
+import { MaybeSkeleton, SkeletonScope } from './SkeletonScope';
+import { skeletonSupportRequests } from './skeletonData';
 
 export const SUBJECT_MIN = 3;
 export const SUBJECT_MAX = 120;
 export const MESSAGE_MIN = 10;
 export const MESSAGE_MAX = 2000;
-/** A request's public reference, as in /contact-us/SR-7K3Q9M2A (the server's SupportConversation::REFERENCE_PATTERN). */
-export const CONTACT_REFERENCE = /^SR-[2-9A-HJKMNP-Z]{8}$/;
 /** Fallback while realtime is down; one request per tick, so the member's API rate limit is not used up. */
 const POLL_MS = 5_000;
 
@@ -335,7 +336,9 @@ export default function ContactUsPage() {
   const subjectInvalid = Boolean(errors.subject && touched.subject);
   const messageInvalid = Boolean(errors.message && touched.message);
   const counts = { all: requests?.length ?? 0, open: requests?.filter((item) => item.status === 'open').length ?? 0, resolved: requests?.filter((item) => item.status === 'resolved').length ?? 0 };
-  const shown = requests?.filter((item) => filter === 'all' || item.status === filter) ?? [];
+  // While the list loads, it renders placeholder requests inside a skeleton scope.
+  const listLoading = requests === null && !listError;
+  const shown = listLoading ? skeletonSupportRequests(4) : requests?.filter((item) => filter === 'all' || item.status === filter) ?? [];
   const threadStatus = thread ? statusLabel({ status: thread.status, replied: thread.messages.at(-1)?.mine === false }) : null;
   const threadTopic = thread ? topicLabel(thread.topic) : null;
 
@@ -383,10 +386,9 @@ export default function ContactUsPage() {
             </div>}
           </div>
           {listError && <p className="form-error" role="alert">{listError} <button type="button" className="nc-contact-link" onClick={() => void loadRequests()}>{"Try again"}</button></p>}
-          {requests === null && !listError && <p className="nc-contact-muted" aria-busy="true">{"Loading your requests…"}</p>}
           {requests?.length === 0 && <div className="nc-contact-empty"><Headphones size={30} aria-hidden="true" /><strong>{"No requests yet"}</strong><p>{"When you send us a message, it shows up here with our replies."}</p></div>}
           {requests && requests.length > 0 && !shown.length && <p className="nc-contact-muted">{filter === 'resolved' ? "No resolved requests." : "No open requests."}</p>}
-          {shown.length > 0 && <ul className="nc-contact-request-list">{shown.map((item) => {
+          {shown.length > 0 && <MaybeSkeleton skeleton={listLoading} label="Loading your requests"><ul className="nc-contact-request-list">{shown.map((item) => {
             const [label, tone] = statusLabel(item);
             const topicName = topicLabel(item.topic);
             return <li ref={reveal} key={item.reference}><button type="button" className={item.unread_count > 0 ? 'has-unread' : ''} onClick={() => openRequest(item.reference)} aria-label={item.unread_count ? t('help.contact.item_aria_unread', { subject: item.subject, status: label, count: item.unread_count }) : t('help.contact.item_aria', { subject: item.subject, status: label })}>
@@ -402,11 +404,11 @@ export default function ContactUsPage() {
                 </span>
               </span>
             </button></li>;
-          })}</ul>}
+          })}</ul></MaybeSkeleton>}
         </> : <>
           <button type="button" className="nc-contact-back" onClick={() => openRequest(null)}><ArrowLeft size={16} aria-hidden="true" /> {"All requests"}</button>
           {threadError && <p className="form-error" role="alert">{threadError}</p>}
-          {!thread && !threadError && <p className="nc-contact-muted" aria-busy="true">{"Loading the request…"}</p>}
+          {!thread && !threadError && <SkeletonScope label="Loading the request"><div className="nc-contact-thread-head"><h2 className="nc-contact-thread-title">{"Question about my coins"}</h2><span className="nc-contact-status">{"Open"}</span><p className="nc-contact-thread-meta">{"SR-ABCD1234 · Coins · 1 Jan, 10:00"}</p></div><ol className="nc-contact-messages">{[['Hi, my coins were not added after the payment.', true], ['Thanks for writing to us. We are checking this for you.', false], ['Please share your payment reference.', false]].map(([body, mine], index) => <li key={index} className={`nc-contact-message ${mine ? 'is-mine' : 'is-team'}`}>{!mine && <strong>{"LUVZY Support"}</strong>}<p>{body as string}</p><small>{"10:00"}</small></li>)}</ol></SkeletonScope>}
           {thread && threadStatus && <>
             <div className="nc-contact-thread-head">
               <h2 id="nc-contact-requests-title" className="nc-contact-thread-title">{thread.subject}</h2>

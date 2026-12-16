@@ -37,7 +37,12 @@ describe('call history', () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderApp('/calls');
 
-    const list = await screen.findByLabelText('Call history');
+    // While loading, the same list shows inert placeholder rows; wait for the real calls.
+    const list = await waitFor(() => {
+      const found = screen.getByLabelText('Call history');
+      expect(within(found).getByText('Dev')).toBeInTheDocument();
+      return found;
+    });
     expect(within(list).getAllByRole('article')).toHaveLength(4);
     expect(within(list).getByText(/Duration: 7 min/)).toHaveTextContent('560 coins');
     expect(within(list).getByText(/Duration: 3 min/)).toHaveTextContent('₹12.00');

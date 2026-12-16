@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { TextWithLinks, englishLocale, englishText } from '../text';
-import { LegalDocumentNotices, LegalSkeletonCards, LegalSkeletonText } from './LegalDocumentParts';
+import { LegalDocumentNotices } from './LegalDocumentParts';
+import { MaybeSkeleton } from './SkeletonScope';
+import { SKELETON_LEGAL_SECTIONS } from './skeletonData';
 import { useLegalDocument, type PrivacyDocument } from './useLegalDocument';
 import './privacy-policy.css';
 
@@ -8,7 +10,10 @@ export default function PrivacyPolicyPage() {
   const t = englishText;
   const doc = useLegalDocument<PrivacyDocument>('privacy-policy');
   const content = doc.data;
+  // While the document loads, the same cards render placeholder sections inside a skeleton scope.
+  const loadingDoc = doc.status === 'loading';
   const policySections = content?.sections;
+  const shownSections = policySections ?? (loadingDoc ? SKELETON_LEGAL_SECTIONS as NonNullable<typeof policySections> : undefined);
   const { locale, direction } = englishLocale();
   const [selectedId, setActiveId] = useState('');
   const activeId = selectedId || policySections?.[0]?.id || '';
@@ -37,7 +42,7 @@ export default function PrivacyPolicyPage() {
           <p className="lead">{"Your connections matter. So does your information. Here’s how LUVZY handles the details you share, the conversations you have, and the choices you make."}</p>
           <div className="hero-meta">
             <span>{"Privacy policy"}</span><span className="meta-dot" aria-hidden="true" />
-            {content ? <span>{t('help.legal_page.privacy_last_updated', { date: content.meta.lastUpdated })}</span> : <span><LegalSkeletonText width="inline" /></span>}<span className="meta-dot" aria-hidden="true" />
+            <MaybeSkeleton skeleton={!content} label=""><span>{t('help.legal_page.privacy_last_updated', { date: content?.meta.lastUpdated ?? '1 January 2026' })}</span></MaybeSkeleton><span className="meta-dot" aria-hidden="true" />
             <span>{"18+ only"}</span>
           </div>
         </div>
@@ -63,13 +68,12 @@ export default function PrivacyPolicyPage() {
         <aside className="toc" aria-label={"Privacy policy contents"}>
           <h2>{"ON THIS PAGE"}</h2>
           <nav className="toc-links" aria-label={"Policy sections"} {...doc.attrs}>
-            {policySections?.map((section) => <a href={`#${section.id}`} key={section.id} className={activeId === section.id ? 'active' : undefined} aria-current={activeId === section.id ? 'location' : undefined}>{section.title}</a>)}
+            <MaybeSkeleton skeleton={loadingDoc && !policySections} label="">{shownSections?.map((section) => <a href={`#${section.id}`} key={section.id} className={activeId === section.id ? 'active' : undefined} aria-current={activeId === section.id ? 'location' : undefined}>{section.title}</a>)}</MaybeSkeleton>
           </nav>
         </aside>
 
         <div className="policy-content" aria-busy={doc.status === 'loading'} {...doc.attrs}>
-          {doc.status === 'loading' && <LegalSkeletonCards cardClass="policy-card" />}
-          {policySections?.map((section, index) => <section key={section.id} className="policy-card" id={section.id} aria-labelledby={`policy-title-${section.id}`}>
+          <MaybeSkeleton skeleton={loadingDoc && !policySections}>{shownSections?.map((section, index) => <section key={section.id} className="policy-card" id={section.id} aria-labelledby={`policy-title-${section.id}`}>
             <span className="section-label">{t('help.legal_page.section_label', { number: String(index + 1).padStart(2, '0') })}</span>
             <h2 id={`policy-title-${section.id}`}>{section.title}</h2>
             {section.paragraphs?.map((paragraph, paragraphIndex) => <p key={paragraphIndex}>{paragraph}</p>)}
@@ -82,7 +86,7 @@ export default function PrivacyPolicyPage() {
             </div>}
             {section.note && <aside className="policy-note"><strong>{"Important:"}</strong> {section.note}</aside>}
             {section.reviewNote && <aside className="policy-note policy-review-note"><strong>{"Draft review:"}</strong> {section.reviewNote}</aside>}
-          </section>)}
+          </section>)}</MaybeSkeleton>
 
           <section className="contact-panel" id="privacy-contact-panel" lang={locale} dir={direction}>
             <div><h2>{"Need help with your privacy?"}</h2><p>{"Get in touch with the verified LUVZY privacy contact after contact details have been configured for your launch."}</p></div>

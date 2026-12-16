@@ -792,10 +792,10 @@ html[data-platform="mobile"] .wrap{padding-bottom:calc(92px + env(safe-area-inse
 .nc-call-rate-card{background:#33204d;border-radius:18px;border:1px solid #ab7ce174;padding:14px 16px;margin:14px 0}.nc-call-rate-card strong{font-size:20px;color:#fff}.nc-call-rate-card p{margin:6px 0 0;font-size:12px;color:#d1bcde}.nc-coin-warning{background:#75461545;border:1px solid #febc4a7a;color:#ffe1a2;border-radius:13px;padding:11px 12px;font-size:12px;line-height:1.5;margin:12px 0}.nc-coin-critical{background:#742f484d;border-color:#fa799f9c;color:#ffd4df}.nc-call-coin-hud{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:10px;padding:8px 11px;border-radius:14px;background:#4e246a9c;color:white;font-size:12px;font-weight:750}.nc-call-coin-hud span{color:#ffdc96}.nc-call-coins-panel{margin-top:15px;background:#1d1535;border:1px solid #a982df6b;border-radius:15px;padding:12px}.nc-call-coins-panel button{margin:4px 4px 4px 0}.nc-call-warning{color:#ffdbb6;font-size:12px;font-weight:700;margin:10px 0;line-height:1.4}.nc-withdraw-history{margin-top:18px;display:grid;gap:8px}.nc-withdraw-history-row{background:#241535;border:1px solid #8355af5a;border-radius:12px;padding:11px 14px;display:flex;justify-content:space-between;gap:10px}.nc-withdraw-history-row small{font-size:11px;color:#c3abd6}
 .nc-withdraw-eligibility{display:grid;gap:7px;margin:14px 0;color:#d8cae6;font-size:12px}.nc-withdraw-eligibility span{display:flex;gap:6px;align-items:center}.nc-withdraw-eligibility .passed{color:#a6f7bd}.nc-withdraw-eligibility .failed{color:#ffd3b3}
 .nc-form-error{min-height:18px;color:#ffadb7;font-size:12px;margin:5px 0}
-main.nc-loading{pointer-events:none!important;user-select:none;cursor:wait}main.nc-loading .nc-skel{position:relative!important;color:transparent!important;text-shadow:none!important;-webkit-text-fill-color:transparent!important;isolation:isolate;border-radius:max(6px, min(15px, 1vw))}
-main.nc-loading .nc-skel::after{content:"";position:absolute!important;inset:0!important;z-index:9!important;border-radius:inherit!important;background:linear-gradient(105deg,#453154 10%,#72578c 42%,#453154 68%)!important;background-size:220% 100%!important;animation:ncShimmer 1.25s linear infinite!important;opacity:.92;pointer-events:none}
-main.nc-loading .nc-skel img,main.nc-loading .nc-skel svg{opacity:0!important}
-@keyframes ncShimmer{to{background-position-x:-220%}}
+main.nc-loading{pointer-events:none!important;user-select:none;cursor:wait}
+
+
+
 @media(min-width:850px){.nc-wallet-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:480px){.nc-wallet-pack{padding:15px;border-radius:18px}.nc-wallet-pack h2{font-size:21px}.nc-wallet-pack .nc-pack-price{font-size:25px}.nc-random-actions{flex-direction:column}.nc-random-call{display:block!important}.nc-random-card{margin:14px 0 9px}.nc-wallet-head{padding:16px}.nc-wallet-grid{gap:10px}}
 
@@ -805,7 +805,7 @@ main.nc-loading .nc-skel img,main.nc-loading .nc-skel svg{opacity:0!important}
 
 .nc-header-wallet{padding:8px 10px;border-radius:20px;background:#342052;color:#ffe1aa;border:1px solid #b98cee66;font-size:12px;font-weight:800;white-space:nowrap;cursor:pointer}
 @media(max-width:360px){html[data-platform="mobile"] .luvzy-header-logo,html[data-platform="web"] .luvzy-header-logo{width:98px!important;max-width:98px!important;height:auto!important}html[data-platform="mobile"] .top,html[data-platform="web"] .top{padding-inline:8px!important;gap:4px!important}.nc-header-wallet{padding:6px 5px;font-size:10px}.nc-status-switch{gap:3px!important;padding:5px!important}.nc-status-switch .nc-status-dot{display:none}}
-@media(prefers-reduced-motion:reduce){.nc-status-switch,.nc-status-thumb,.nc-status-track,.nc-random-shuffle,.nc-wallet-pack{transition:none!important}main.nc-loading .nc-skel::after{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.nc-status-switch,.nc-status-thumb,.nc-status-track,.nc-random-shuffle,.nc-wallet-pack{transition:none!important}}
 
 
 /* LUVZY v22 — responsive navigation, accessible notification badge and full-screen stories */

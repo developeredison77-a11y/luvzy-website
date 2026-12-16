@@ -13,6 +13,11 @@ export type HeaderMode = 'production' | 'development';
 const AGORA_HTTPS = ['https://*.agora.io', 'https://*.agoraio.cn', 'https://*.sd-rtn.com'];
 const AGORA_WSS = ['wss://*.agora.io', 'wss://*.agoraio.cn', 'wss://*.sd-rtn.com'];
 
+/** Vite fingerprints asset file names, so a file under /assets/ never changes contents. */
+const ASSETS_CACHE = 'public, max-age=31536000, immutable';
+/** The HTML shell must be revalidated so a new deploy is picked up immediately. */
+const HTML_CACHE = 'no-cache';
+
 function origin(value: string | undefined): string | null {
   try { return value ? new URL(value).origin : null; } catch { return null; }
 }
@@ -70,10 +75,22 @@ export function securityHeaders(env: HeaderEnv, mode: HeaderMode): Record<string
 
 /** Netlify / Cloudflare Pages `_headers` file body. */
 export function headersFile(headers: Record<string, string>): string {
-  return `/*\n${Object.entries(headers).map(([name, value]) => `  ${name}: ${value}`).join('\n')}\n`;
+  const security = Object.entries(headers).map(([name, value]) => `  ${name}: ${value}`).join('\n');
+  return [
+    `/*\n${security}`,
+    `/assets/*\n  Cache-Control: ${ASSETS_CACHE}`,
+    `/\n  Cache-Control: ${HTML_CACHE}`,
+    `/index.html\n  Cache-Control: ${HTML_CACHE}`,
+  ].join('\n\n') + '\n';
 }
 
 /** nginx `add_header` lines for a server block that serves dist/. */
 export function nginxSnippet(headers: Record<string, string>): string {
-  return `${Object.entries(headers).map(([name, value]) => `add_header ${name} "${value.replace(/"/g, '\\"')}" always;`).join('\n')}\n`;
+  const addHeaders = (indent = '') => Object.entries(headers).map(([name, value]) => `${indent}add_header ${name} "${value.replace(/"/g, '\\"')}" always;`).join('\n');
+  // nginx drops every inherited add_header in a location that declares one, so each location repeats the security set.
+  return [
+    addHeaders(),
+    `location /assets/ {\n${addHeaders('  ')}\n  add_header Cache-Control "${ASSETS_CACHE}" always;\n}`,
+    `location = /index.html {\n${addHeaders('  ')}\n  add_header Cache-Control "${HTML_CACHE}" always;\n}`,
+  ].join('\n\n') + '\n';
 }

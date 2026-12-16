@@ -54,6 +54,23 @@ describe('security headers', () => {
     expect(headersFile(headers)).toMatch(/^\/\*\n {2}Content-Security-Policy: /);
     expect(nginxSnippet(headers)).toContain('add_header X-Frame-Options "DENY" always;');
   });
+  it('caches hashed assets forever and keeps the HTML shell revalidated', () => {
+    const headers = securityHeaders(env, 'production');
+    const file = headersFile(headers);
+    expect(file).toContain('/assets/*\n  Cache-Control: public, max-age=31536000, immutable');
+    expect(file).toContain('/\n  Cache-Control: no-cache');
+    expect(file).toContain('/index.html\n  Cache-Control: no-cache');
+
+    const nginx = nginxSnippet(headers);
+    expect(nginx).toContain('location /assets/ {');
+    expect(nginx).toContain('add_header Cache-Control "public, max-age=31536000, immutable" always;');
+    expect(nginx).toContain('location = /index.html {');
+    expect(nginx).toContain('add_header Cache-Control "no-cache" always;');
+    // nginx drops inherited add_header lines in a nested location, so every security header is repeated there.
+    for (const name of Object.keys(headers)) {
+      expect(nginx.match(new RegExp(`add_header ${name} `, 'g'))).toHaveLength(3);
+    }
+  });
 });
 
 describe('open-app intent and registration state', () => {

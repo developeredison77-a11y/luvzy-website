@@ -20,9 +20,10 @@ describe('chat pay-on-completion states', () => {
   it('says the pack is charged when its last message is sent and shows no recharge note when affordable', async () => {
     setupChat(chatConversation({ remaining: 40, package: { messages: 20, coins: 10 }, next_charge_coins: 10, messages_until_charge: 19, can_afford_next_charge: true, spending_paused: false }));
     renderApp('/chats/3');
-    expect(await screen.findByText(/10 coins per 20 messages, charged when the last one is sent/)).toBeInTheDocument();
+    // The thread first renders inert placeholders (which also carry an allowance line); wait for the real composer.
+    expect(await screen.findByRole('textbox', { name: 'Type a message' })).toBeEnabled();
+    expect(screen.getByText(/10 coins per 20 messages, charged when the last one is sent/)).toBeInTheDocument();
     expect(screen.queryByTestId('chat-charge-note')).not.toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Type a message' })).toBeEnabled();
   });
 
   it('asks for coins while earlier messages of the pack stay open', async () => {

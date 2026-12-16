@@ -12,18 +12,3 @@ export function LegalDocumentNotices({ doc }: { doc: Pick<LegalDocumentState<unk
     </div>}
   </div>;
 }
-
-/** A grey bar that stands in for text while a document loads. */
-export function LegalSkeletonText({ width = 'full' }: { width?: 'full' | 'wide' | 'short' | 'inline' }) {
-  return <span className={`legal-skeleton legal-skeleton-${width}`} aria-hidden="true" />;
-}
-
-/** Placeholder cards that reuse the page's own card class, so the loaded text replaces them without a layout jump. */
-export function LegalSkeletonCards({ cardClass, count = 3 }: { cardClass: string; count?: number }) {
-  return <>
-    <span className="legal-skeleton-label" role="status">{"Loading…"}</span>
-    {Array.from({ length: count }, (_, index) => <section key={index} className={cardClass} aria-hidden="true">
-      <LegalSkeletonText width="short" /><LegalSkeletonText width="wide" /><LegalSkeletonText /><LegalSkeletonText /><LegalSkeletonText width="wide" />
-    </section>)}
-  </>;
-}

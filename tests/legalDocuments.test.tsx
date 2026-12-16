@@ -40,8 +40,9 @@ describe('legal document pages render from the document endpoint', () => {
     renderTerms();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Respect first.Connections always.');
     expect(screen.getByRole('status')).toHaveTextContent('Loading…');
-    expect(document.querySelectorAll('.terms-card[aria-hidden="true"]').length).toBeGreaterThan(0);
-    expect(screen.queryByText(/^Updated/)).not.toBeInTheDocument();
+    // The real cards render placeholder text inside an inert skeleton scope, and the date is a placeholder bone.
+    expect(document.querySelectorAll('.sk-scope .terms-card').length).toBeGreaterThan(0);
+    expect(document.querySelector('.terms-meta .sk-scope')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Terms sections' })).toBeInTheDocument();
     await act(async () => { reply.resolve(legalBody('terms-of-service', terms())); });
     expect(await screen.findByRole('heading', { level: 2, name: 'Agreement' })).toBeInTheDocument();

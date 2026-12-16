@@ -274,7 +274,7 @@ describe('Explore search', () => {
 });
 
 
-/** Class names of an element's children, the structural fingerprint a skeleton must share with the loaded card. */
+/** Tag names of an element's children, the structural fingerprint the placeholder card shares with the loaded card. */
 const childShape = (node: Element | null) => Array.from(node?.children ?? []).map((child) => child.tagName.toLowerCase());
 const hasAll = (node: Element | null, classes: string[]) => classes.every((name) => node?.classList.contains(name));
 
@@ -290,41 +290,39 @@ describe('Explore and Matches loading skeleton', () => {
   beforeEach(() => { resetAppState(); });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-  it('renders skeleton cards with the loaded card\'s own classes and button row, then swaps to the real card', async () => {
+  it('renders the real card with placeholder data inside a skeleton scope, then swaps to the loaded card', async () => {
     signIn('boy');
     const pending = deferred<ExploreProfilesResponse>();
     vi.spyOn(customerApi, 'exploreProfiles').mockReturnValue(pending.promise);
     renderApp('/explore');
 
     const skeletonCards = await waitFor(() => {
-      const found = document.querySelectorAll('.nc-explore-page .nc-explore-grid > article');
+      const found = document.querySelectorAll('.sk-scope .nc-explore-page .nc-explore-grid > article');
       expect(found.length).toBe(24);
       return Array.from(found);
     });
     const skeleton = skeletonCards[0];
-    // Same card, photo, online chip, heart, info and action row as ExploreProfileCard, so size, radius and button shape come from the same CSS.
-    expect(hasAll(skeleton, ['nc-dashboard-person', 'nc-explore-person', 'nc-explore-person-skeleton'])).toBe(true);
+    // The scope is inert and announced once; the cards are ExploreProfileCard itself, so every class and the button row are the loaded ones.
+    const scope = document.querySelector('.sk-scope') as HTMLElement;
+    expect(scope).toHaveAttribute('aria-busy', 'true');
+    expect(scope).toHaveAttribute('inert');
+    expect(screen.getByText('Loading profiles', { selector: '.sr-only' })).toHaveAttribute('role', 'status');
+    expect(hasAll(skeleton, ['nc-dashboard-person', 'nc-explore-person'])).toBe(true);
     expect(skeleton.querySelector('.nc-dashboard-photo .nc-dashboard-online')).toBeInTheDocument();
-    expect(skeleton.querySelector('.nc-dashboard-person-info')).toBeInTheDocument();
     const skeletonActions = skeleton.querySelector('.nc-dashboard-person-actions');
     expect(hasAll(skeletonActions, ['nc-active-actions', 'nc-active-actions-3'])).toBe(true);
-    // A pill and two circles, never the old square 14px buttons.
-    expect(skeletonActions?.querySelectorAll('.nces-action-pill')).toHaveLength(1);
-    expect(skeletonActions?.querySelectorAll('.nces-action-circle')).toHaveLength(2);
-    expect(skeleton.querySelector('.nces-action-interest')).not.toBeInTheDocument();
-    expect(document.querySelector('.nc-explore-card, .nc-explore-card-skeleton')).not.toBeInTheDocument();
+    // Placeholder photos load nothing from the network.
+    expect(skeleton.querySelector('img')?.getAttribute('src')).toMatch(/^data:image\//);
 
     pending.resolve(page([fullGirl(1, 'Meera Iyer')]));
     const real = (await screen.findByRole('button', { name: /^View Meera Iyer/ })).closest('article');
     expect(real).toHaveClass('nc-dashboard-person', 'nc-explore-person');
     expect(real?.parentElement?.className).toBe(skeleton.parentElement?.className);
-    // The loaded card has the same top-level parts, and an action row of the same class, count and order (video pill, then two icons).
-    expect(childShape(real)).toEqual(['button', 'button', 'div', 'div']);
-    expect(childShape(skeleton)).toEqual(['div', 'span', 'div', 'div']);
+    expect(childShape(real)).toEqual(childShape(skeleton));
     const realActions = real?.querySelector('.nc-dashboard-person-actions');
     expect(hasAll(realActions, ['nc-active-actions', 'nc-active-actions-3'])).toBe(true);
     expect(realActions?.children).toHaveLength(skeletonActions?.children.length ?? -1);
-    expect(document.querySelector('.nc-explore-person-skeleton')).not.toBeInTheDocument();
+    expect(document.querySelector('.sk-scope')).not.toBeInTheDocument();
   });
 
   it('shows the Interest button and a chat icon, with no heart, for a girl browsing boys', async () => {
@@ -334,14 +332,13 @@ describe('Explore and Matches loading skeleton', () => {
     renderApp('/online');
 
     const skeleton = await waitFor(() => {
-      const found = document.querySelector('.nc-explore-person-skeleton');
+      const found = document.querySelector('.sk-scope .nc-explore-person');
       expect(found).toBeInTheDocument();
       return found as HTMLElement;
     });
     expect(hasAll(skeleton.querySelector('.nc-dashboard-person-actions'), ['nc-active-actions-2'])).toBe(true);
-    expect(skeleton.querySelectorAll('.nces-action-interest')).toHaveLength(1);
-    expect(skeleton.querySelectorAll('.nces-action-circle')).toHaveLength(1);
-    expect(skeleton.querySelector('.nces-like')).not.toBeInTheDocument();
+    expect(skeleton.querySelectorAll('.nc-active-interest-action')).toHaveLength(1);
+    expect(skeleton.querySelector('.nc-dashboard-like')).not.toBeInTheDocument();
 
     pending.resolve(page([{ ...person(9, 'Rohan Das'), role: 'boy', available_actions: ['chat'] }]));
     const real = (await screen.findByRole('button', { name: /^View Rohan Das/ })).closest('article');
@@ -351,25 +348,25 @@ describe('Explore and Matches loading skeleton', () => {
     expect(real?.querySelector('.nc-dashboard-like')).not.toBeInTheDocument();
   });
 
-  it('gives the page skeleton the same heading copy and filter row as the loaded page, and Matches its tabs row', async () => {
+  it('renders the real page layout while loading: the same heading copy and filter row, and Matches its tabs row', async () => {
     signIn('boy');
     const pending = deferred<ExploreProfilesResponse>();
     vi.spyOn(customerApi, 'exploreProfiles').mockReturnValue(pending.promise);
     renderApp('/matches');
 
-    await waitFor(() => expect(document.querySelector('.nc-explore-skeleton')).toBeInTheDocument());
-    const skeletonHeading = document.querySelector('.nc-explore-heading');
-    const headingText = skeletonHeading?.textContent;
-    expect(document.querySelectorAll('.nc-matches-tabs > .nc-explore-skeleton-block')).toHaveLength(3);
-    // Matches has no "More filters" in the loaded page, so none in the skeleton.
-    expect(document.querySelector('.nces-more')).not.toBeInTheDocument();
-    expect(document.querySelector('.nc-explore-filters > .nces-search')).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('.sk-scope .nc-explore-page')).toBeInTheDocument());
+    const headingText = document.querySelector('.nc-explore-heading')?.textContent;
+    expect(headingText).toContain('Matches');
+    expect(document.querySelectorAll('.sk-scope .nc-matches-tabs > *')).toHaveLength(3);
+    // Matches has no "More filters" in the loaded page, so none while loading either.
+    expect(document.querySelector('.sk-scope .nc-explore-more')).not.toBeInTheDocument();
+    expect(document.querySelector('.sk-scope .nc-explore-filters .nc-explore-search')).toBeInTheDocument();
 
     pending.resolve(page([]));
     expect(await screen.findByRole('heading', { name: 'Matches', level: 1 })).toBeInTheDocument();
     expect(document.querySelector('.nc-explore-heading')?.textContent).toBe(headingText);
     expect(screen.getByRole('tab', { name: 'Matches' })).toBeInTheDocument();
-    expect(document.querySelector('.nc-explore-skeleton')).not.toBeInTheDocument();
+    expect(document.querySelector('.sk-scope')).not.toBeInTheDocument();
   });
 });
 
