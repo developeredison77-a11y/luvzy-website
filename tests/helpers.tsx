@@ -4,6 +4,7 @@ import { vi } from 'vitest';
 import App from '../src/app/App';
 import { customerApi, setAccountClosing, takeHeldSessionEnd, type CallPayload, type ReceivedLikeProfile, type ChatConversation, type CoinPackage, type WalletSummary } from '../src/services/customerApi';
 import { resetCallSession } from '../src/services/callSession';
+import { resetStoriesVisibilityMemory } from '../src/app/storiesVisibility';
 import { useDemoStore } from '../src/stores/demoStore';
 import { useRegistrationStore } from '../src/stores/registrationStore';
 import { useWalletStore } from '../src/stores/walletStore';
@@ -65,4 +66,5 @@ export function resetAppState() {
   resetCallSession();
   setAccountClosing(false);
   takeHeldSessionEnd();
+  resetStoriesVisibilityMemory();
 }

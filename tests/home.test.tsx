@@ -280,6 +280,43 @@ describe('Home page', () => {
     expect(customerApi.homeStories).toHaveBeenCalled();
   });
 
+  it('hides the whole Stories section while the admin has stories switched off, and brings it back on a realtime change', async () => {
+    stubHome({ settings: { ...settings, enabled: false } });
+    const { container } = renderApp('/home');
+
+    await waitFor(() => expect(customerApi.homeStorySettings).toHaveBeenCalled());
+    await waitFor(() => expect(container.querySelector('.nc-home-stories')).toBeNull());
+    expect(screen.queryByRole('heading', { name: /^Stories/ })).not.toBeInTheDocument();
+    expect(customerApi.homeStories).not.toHaveBeenCalled();
+
+    vi.mocked(customerApi.homeStorySettings).mockResolvedValue(settings);
+    act(() => { window.dispatchEvent(new CustomEvent('luvzy:realtime', { detail: { resources: ['stories', 'home'] } })); });
+    expect(await screen.findByRole('heading', { name: /^Stories/ })).toBeInTheDocument();
+    expect(container.querySelector('.nc-home-stories')).not.toBeNull();
+
+    vi.mocked(customerApi.homeStorySettings).mockResolvedValue({ ...settings, enabled: false });
+    act(() => { window.dispatchEvent(new CustomEvent('luvzy:realtime', { detail: { resources: ['stories', 'home'] } })); });
+    await waitFor(() => expect(container.querySelector('.nc-home-stories')).toBeNull());
+  });
+
+  it('closes an open create dialog when stories are switched off, so it does not come back by itself when they are on again', async () => {
+    stubHome();
+    const user = userEvent.setup();
+    renderApp('/home');
+    await user.click(await screen.findByRole('button', { name: /create your story/i }));
+    expect(await screen.findByRole('dialog', { name: /create a story/i })).toBeInTheDocument();
+
+    const realtime = () => act(() => { window.dispatchEvent(new CustomEvent('luvzy:realtime', { detail: { resources: ['stories'] } })); });
+    vi.mocked(customerApi.homeStorySettings).mockResolvedValue({ ...settings, enabled: false });
+    realtime();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /create a story/i })).not.toBeInTheDocument());
+
+    vi.mocked(customerApi.homeStorySettings).mockResolvedValue(settings);
+    realtime();
+    expect(await screen.findByRole('button', { name: /create your story/i })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: /create a story/i })).not.toBeInTheDocument();
+  });
+
   it('explains instead of offering uploads to a member the server says may not use stories (saved birth date under 18)', async () => {
     stubHome({ settings: { ...settings, eligible: false } });
     renderApp('/home');

@@ -24,6 +24,7 @@ import { MaybeSkeleton, SkeletonScope } from './SkeletonScope';
 import { PageLoadingFallback, SessionChecking } from './PageLoadingFallback';
 import { clearSessionHint, useRestoringSession, writeSessionHint } from './sessionHint';
 import { SKELETON_EARNINGS_AMOUNT, SKELETON_EARNINGS_CHART, SKELETON_ELIGIBILITY_CHECKS, SKELETON_IMAGE, skeletonActiveProfiles, skeletonBlocked, skeletonCalls, skeletonChatMessages, skeletonCoinPacks, skeletonOrders, skeletonTransactions, skeletonConversation, skeletonConversations, skeletonLikes, skeletonMemberDetail, skeletonPeople, skeletonHostPlans, skeletonNotifications, skeletonPickRows, skeletonStoryGroups, skeletonWithdrawals } from './skeletonData';
+import { rememberStoriesEnabled, storiesLastKnownEnabled } from './storiesVisibility';
 import './shared-site-chrome.css';
 import './chats.css';
 import './earnings.css';
@@ -1744,6 +1745,7 @@ function HomeStories() {
       if (generation !== storiesGeneration.current) return;
       // Keep the limits even if the feed fails, so the create dialog still checks file size and type.
       setSettings(storySettings);
+      rememberStoriesEnabled(storySettings.enabled !== false);
       const incomplete = storySettings.eligible === false;
       setNotEligible(incomplete);
       const [feed, own] = await Promise.all([
@@ -1837,6 +1839,21 @@ function HomeStories() {
     if (wasUploading) refreshStoriesLater();
   };
   useDialogAccessibility(createOpen, closeCreate);
+  // Stories switched off while the viewer or the create dialog is open: close both (and stop an upload) so they do not
+  // reappear by themselves when stories come back on.
+  useEffect(() => {
+    if (settings?.enabled !== false || processingRef.current) return;
+    uploadAbort.current?.abort();
+    uploadAbort.current = null;
+    fileCheck.current += 1;
+    setSubmitting(false);
+    setUploadProgress(null);
+    setCreateOpen(false);
+    setFile(null);
+    setUploadError('');
+    setCheckingFile(false);
+    setViewingUserId(null);
+  }, [settings?.enabled]);
   useEffect(() => {
     if (processing) document.querySelector<HTMLElement>('.nc-story-create-dialog')?.focus();
   }, [processing]);
@@ -1910,6 +1927,9 @@ function HomeStories() {
     setStories((current) => current.some((story) => seen.has(story.id) && !story.viewed) ? current.map((story) => seen.has(story.id) ? { ...story, viewed: true } : story) : current);
   };
 
+  // The admin switched stories off: hide the whole section. A settings change arrives as a 'stories' realtime update and reloads it.
+  const storiesOff = settings ? settings.enabled === false : !storiesLastKnownEnabled();
+  if (storiesOff) return null;
   const processingNote = "Your story is being processed. It can no longer be cancelled; this dialog closes when it is ready.";
   const emptyStoryState = !loading && groups.length === 0;
   const rowGroups = loading ? skeletonStoryGroups(HOME_STORY_SKELETON_COUNT) : otherGroups;
