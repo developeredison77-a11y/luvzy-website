@@ -14,6 +14,8 @@ export default tseslint.config(
     rules: {
       ...reactHooks.configs['recommended-legacy'].rules,
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
+      // Omitting keys with `({ key: _key, ...rest }) => rest` is the intended way to drop fields.
+      '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }],
     },
   },
 );

@@ -44,7 +44,9 @@ describe('security headers', () => {
     expect(prod['X-Frame-Options']).toBe('DENY');
     expect(prod['X-Content-Type-Options']).toBe('nosniff');
     expect(prod['Referrer-Policy']).toBe('strict-origin-when-cross-origin');
-    expect(prod['Permissions-Policy']).toContain('camera=(self)');
+    expect(prod['Permissions-Policy']).toContain('camera=()');
+    expect(prod['Permissions-Policy']).toContain('microphone=()');
+    expect(prod['Content-Security-Policy']).not.toContain('agora');
     expect(prod['Permissions-Policy']).toContain('geolocation=()');
     expect(prod['Strict-Transport-Security']).toContain('max-age=');
     expect(securityHeaders(env, 'development')['Strict-Transport-Security']).toBeUndefined();

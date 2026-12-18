@@ -10,8 +10,6 @@ export type HeaderEnv = {
 };
 export type HeaderMode = 'production' | 'development';
 
-const AGORA_HTTPS = ['https://*.agora.io', 'https://*.agoraio.cn', 'https://*.sd-rtn.com'];
-const AGORA_WSS = ['wss://*.agora.io', 'wss://*.agoraio.cn', 'wss://*.sd-rtn.com'];
 
 /** Vite fingerprints asset file names, so a file under /assets/ never changes contents. */
 const ASSETS_CACHE = 'public, max-age=31536000, immutable';
@@ -34,7 +32,8 @@ export function buildCsp(env: HeaderEnv, mode: HeaderMode): string {
   const prod = mode === 'production';
   const api = origin(env.VITE_API_BASE_URL);
   const reverb = reverbOrigin(env, prod || env.VITE_REVERB_SCHEME === 'https');
-  const connect = ["'self'", api, reverb, ...AGORA_HTTPS, ...AGORA_WSS, 'https://api.razorpay.com', 'https://lumberjack.razorpay.com'];
+  // Calls run only in the mobile app (the website shows an app handoff), so no Agora origins are allowed here.
+  const connect = ["'self'", api, reverb, 'https://api.razorpay.com', 'https://lumberjack.razorpay.com'];
   // Vite's dev server needs an inline React-refresh preamble and a websocket for hot reload; production gets neither.
   if (!prod) connect.push('ws://localhost:*', 'ws://127.0.0.1:*', 'http://localhost:*', 'http://127.0.0.1:*');
   const assets = ["'self'", 'data:', 'blob:', api, ...(prod ? [] : ['http://localhost:*', 'http://127.0.0.1:*'])];
@@ -65,8 +64,8 @@ export function securityHeaders(env: HeaderEnv, mode: HeaderMode): Record<string
     'X-Frame-Options': 'DENY',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
-    // Calls need the camera and microphone on this origin only. Location is never used.
-    'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=(), payment=(self), display-capture=()',
+    // Calls are mobile-app only, so the website never uses the camera or microphone. Location is never used.
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(self), display-capture=()',
     'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
   };
   if (mode === 'production') headers['Strict-Transport-Security'] = 'max-age=63072000; includeSubDomains';
