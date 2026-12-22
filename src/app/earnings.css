@@ -1,5 +1,5 @@
-.wrap:has(.nc-earnings-page){width:min(calc(100% - 48px),1490px);padding-top:20px}
-.nc-earnings-page{max-width:none;margin:0 auto;color:#f8f3ff}
+.wrap:has(.nc-earnings-page){width:100%;max-width:none;padding-top:20px;padding-inline:clamp(12px,2vw,32px)}
+.nc-earnings-page,.page.nc-earnings-page{max-width:none;margin:0 auto;color:#f8f3ff}
 .earnings-heading{position:relative;min-height:155px;display:flex;align-items:center;justify-content:space-between;padding:0 30px 18px;overflow:hidden}
 .earnings-heading h1{margin:7px 0 4px;font-size:clamp(36px,4vw,50px);line-height:1;letter-spacing:-.055em}
 .earnings-heading p{margin:0;color:#e3d4ed;font-size:15px}
@@ -85,8 +85,8 @@
 .earnings-inline-form form>button{min-height:40px;border:0;border-radius:11px;background:#fff;color:#a12ab4;font-weight:900;cursor:pointer}
 .earnings-inline-form .form-error{color:#fff4f4;font-size:11px}
 .nc-earnings-page>.nc-earn-demo-note{margin:14px auto 0;color:#9285a4;font-size:10px;text-align:center}
-@media(max-width:1020px){.wrap:has(.nc-earnings-page){width:calc(100% - 34px)}.earnings-dashboard{grid-template-columns:minmax(0,1.55fr) minmax(285px,.85fr);gap:14px}.earnings-summary-grid{grid-template-columns:1fr}.earnings-stat-stack{grid-template-columns:repeat(3,minmax(0,1fr))}.earnings-stat-card{flex-wrap:wrap;gap:7px}.earnings-stat-card>b{margin-left:49px}.earnings-hero-art{right:1%}}
-@media(max-width:720px){.wrap:has(.nc-earnings-page){width:calc(100% - 24px);padding-top:10px;padding-bottom:28px}.earnings-heading{min-height:138px;padding:0 10px 12px}.earnings-heading h1{font-size:36px}.earnings-heading p{max-width:250px;font-size:12px}.earnings-hero-art{right:-62px;top:0;transform:scale(.72);transform-origin:top right}.earnings-dashboard{grid-template-columns:1fr;gap:14px}.earnings-main-column,.earnings-side-column{gap:13px}.earnings-balance-card{min-height:238px;padding:20px}.earnings-balance{font-size:43px}.earnings-balance-actions{gap:8px}.earnings-balance-actions button,.earnings-balance-actions a{flex:1;padding:0 8px;font-size:10px}.earnings-stat-card{min-height:95px;padding:10px 7px;display:grid;grid-template-columns:34px 1fr;gap:5px}.earnings-stat-icon{width:32px;height:32px}.earnings-stat-card strong{font-size:16px}.earnings-stat-card>b{grid-column:2;margin:0;width:max-content}.earnings-chart-card{padding:15px 11px}.earnings-section-heading{align-items:flex-start;flex-direction:column}.earnings-periods{width:100%;gap:5px}.earnings-periods button{flex:1;padding-inline:5px;font-size:9px}.earnings-chart{height:245px;grid-template-columns:30px minmax(0,1fr);gap:5px}.earnings-y-axis{font-size:9px}.earnings-bar-column small{font-size:8px}.earnings-quick-card,.earnings-eligibility-card,.earnings-recent-card{padding:16px}.earnings-eligibility-card .earnings-section-heading{flex-direction:row;align-items:center}}
+@media(max-width:1020px){.wrap:has(.nc-earnings-page){width:100%;padding-inline:17px}.earnings-dashboard{grid-template-columns:minmax(0,1.55fr) minmax(285px,.85fr);gap:14px}.earnings-summary-grid{grid-template-columns:1fr}.earnings-stat-stack{grid-template-columns:repeat(3,minmax(0,1fr))}.earnings-stat-card{flex-wrap:wrap;gap:7px}.earnings-stat-card>b{margin-left:49px}.earnings-hero-art{right:1%}}
+@media(max-width:720px){.wrap:has(.nc-earnings-page){width:100%;padding-inline:12px;padding-top:10px;padding-bottom:28px}.earnings-heading{min-height:138px;padding:0 10px 12px}.earnings-heading h1{font-size:36px}.earnings-heading p{max-width:250px;font-size:12px}.earnings-hero-art{right:-62px;top:0;transform:scale(.72);transform-origin:top right}.earnings-dashboard{grid-template-columns:1fr;gap:14px}.earnings-main-column,.earnings-side-column{gap:13px}.earnings-balance-card{min-height:238px;padding:20px}.earnings-balance{font-size:43px}.earnings-balance-actions{gap:8px}.earnings-balance-actions button,.earnings-balance-actions a{flex:1;padding:0 8px;font-size:10px}.earnings-stat-card{min-height:95px;padding:10px 7px;display:grid;grid-template-columns:34px 1fr;gap:5px}.earnings-stat-icon{width:32px;height:32px}.earnings-stat-card strong{font-size:16px}.earnings-stat-card>b{grid-column:2;margin:0;width:max-content}.earnings-chart-card{padding:15px 11px}.earnings-section-heading{align-items:flex-start;flex-direction:column}.earnings-periods{width:100%;gap:5px}.earnings-periods button{flex:1;padding-inline:5px;font-size:9px}.earnings-chart{height:245px;grid-template-columns:30px minmax(0,1fr);gap:5px}.earnings-y-axis{font-size:9px}.earnings-bar-column small{font-size:8px}.earnings-quick-card,.earnings-eligibility-card,.earnings-recent-card{padding:16px}.earnings-eligibility-card .earnings-section-heading{flex-direction:row;align-items:center}}
 @media(prefers-reduced-motion:reduce){.earnings-bar{animation:none}}
 
 
@@ -142,3 +142,15 @@
 
 /* Design review 2026-12-14 (approved): on phones the hero art sits fully on screen instead of being cut off at the edge. */
 @media(max-width:720px){.earnings-hero-art{right:-2px;top:-4px;transform:scale(.56)}:where([dir="rtl"]) .earnings-hero-art{right:auto;left:-2px;transform-origin:top left}}
+.earnings-recent-list article{flex-wrap:wrap}
+.earnings-recent-list b.cancelled{background:#ffffff1f;color:#cdbbe0}
+.earnings-withdrawal-info{flex:1 0 100%;padding:0 0 8px 49px;color:#cdbbe0;font-size:10px}
+.earnings-cancel-request{margin:0 0 10px 49px;padding:5px 11px;border:1px solid #ffffff36;border-radius:999px;background:transparent;color:#e279f5;font-size:11px;cursor:pointer}
+.earnings-cancel-request:disabled{opacity:.55;cursor:not-allowed}
+.earnings-minimum{margin-top:12px;display:grid;gap:6px;color:#ffeaff}
+.earnings-minimum-label{font-size:14px;font-weight:700}
+.earnings-minimum-bar{height:10px;border-radius:999px;background:#ffffff26;overflow:hidden}
+.earnings-minimum-bar>span{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#ffdb6b,#f49d1c);transition:width .4s ease}
+.earnings-minimum-bar>span.is-reached{background:linear-gradient(90deg,#8ff0b4,#2fc277)}
+.earnings-minimum-text{color:#e3d4ed;font-size:13px}
+@media (prefers-reduced-motion:reduce){.earnings-minimum-bar>span{transition:none}}

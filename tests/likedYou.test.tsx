@@ -121,41 +121,31 @@ describe('Home: Liked you section', () => {
     expect(await screen.findByRole('link', { name: /View Meera's profile/ })).toBeInTheDocument();
   });
 
-  it("Today's Activity shows the total as \"N Liked You\" and links to /likes", async () => {
+  it('Liked you section links to /likes with the total', async () => {
     vi.spyOn(customerApi, 'likesReceived').mockResolvedValue(likesPage([receivedLike(11, 'Aarohi')], { total: 12 }));
     renderApp('/home');
-    const link = await screen.findByRole('link', { name: /12 Liked You/ });
+    const link = await screen.findByRole('link', { name: /View all likes/ });
     expect(link).toHaveAttribute('href', '/likes');
-    expect(within(screen.getByLabelText('Community activity')).queryByText(/Favorites/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Community activity')).not.toBeInTheDocument();
   });
 
-  it('renders the hero right away while likes are pending, with only the Liked You count as a skeleton', async () => {
+  it('renders the hero right away while likes are pending, with only the Liked You section as a skeleton', async () => {
     const pending = deferred<ReturnType<typeof likesPage>>();
     vi.spyOn(customerApi, 'likesReceived').mockReturnValue(pending.promise);
     renderApp('/home');
 
-    expect(await screen.findByRole('heading', { name: /good to see you, likes/i })).toBeInTheDocument();
-    const activity = screen.getByLabelText('Community activity');
-    expect(activity).toHaveAttribute('aria-busy', 'true');
-    expect(within(activity).getByText('Loading today’s activity')).toBeInTheDocument();
-    expect(await within(activity).findByText(/Unread Chats/)).toBeInTheDocument();
-    // The count is a placeholder bone (inert, hidden from assistive technology), not a real link.
-    expect(within(activity).queryByRole('link', { name: /\d+ Liked You/ })).not.toBeInTheDocument();
-    expect(activity.querySelector('.sk-scope')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /good to see you/i })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Community activity')).not.toBeInTheDocument();
     expect(document.getElementById('home-liked-you')).toHaveAttribute('aria-busy', 'true');
 
     pending.resolve(likesPage([receivedLike(11, 'Aarohi')], { total: 4 }));
-    expect(await screen.findByText('4 Liked You')).toBeInTheDocument();
-    expect(screen.getByLabelText('Community activity')).toHaveAttribute('aria-busy', 'false');
+    expect(await screen.findByRole('link', { name: /View Aarohi's profile/ })).toBeInTheDocument();
+    expect(document.getElementById('home-liked-you')).toHaveAttribute('aria-busy', 'false');
   });
 
   it('shows an unknown count, not 0, when the first likes request fails', async () => {
     vi.spyOn(customerApi, 'likesReceived').mockRejectedValue(new ApiRequestError('Server unavailable.', {}));
     renderApp('/home');
-    const link = await screen.findByRole('link', { name: /Unknown number of Liked You/ });
-    expect(link).toHaveAttribute('href', '/likes');
-    expect(link.textContent).toContain('–');
-    expect(within(screen.getByLabelText('Community activity')).queryByText(/0 Liked You/)).not.toBeInTheDocument();
     const section = document.getElementById('home-liked-you') as HTMLElement;
     expect(await within(section).findByText('Likes could not be loaded.')).toBeInTheDocument();
     expect(within(section).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
@@ -163,11 +153,6 @@ describe('Home: Liked you section', () => {
     expect(within(section).queryByRole('link', { name: /View all likes/ })).not.toBeInTheDocument();
   });
 
-  it("Today's Activity shows 0 Liked You when nobody liked me", async () => {
-    vi.spyOn(customerApi, 'likesReceived').mockResolvedValue(likesPage([]));
-    renderApp('/home');
-    expect(await screen.findByRole('link', { name: /0 Liked You/ })).toHaveAttribute('href', '/likes');
-  });
 });
 
 describe('/likes page', () => {

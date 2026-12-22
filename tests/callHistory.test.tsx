@@ -167,4 +167,62 @@ describe('call history', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('You can remove a call after it has ended.');
     expect(screen.getByRole('button', { name: 'Delete call with Dev' })).toBeInTheDocument();
   });
+  it('clears history after confirmation: POST with the newest loaded id, then reloads page 1', async () => {
+    signInWithStubs();
+    const calls = vi.spyOn(customerApi, 'calls')
+      .mockResolvedValueOnce({ data: [row(7, 'Dev'), row(5, 'Aarav')], meta: meta(1, 1, 2) })
+      .mockResolvedValue({ data: [], meta: meta(1, 1, 0) });
+    const clear = vi.spyOn(customerApi, 'clearCallHistory').mockResolvedValue({ data: { cleared_through_id: 7, cleared: true } });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderApp('/calls');
+
+    await user.click(await screen.findByRole('button', { name: /clear history/i }));
+    const dialog = await screen.findByRole('dialog', { name: 'Clear call history?' });
+    expect(clear).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Clear' }));
+    expect(clear).toHaveBeenCalledWith(7);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Clear call history?' })).not.toBeInTheDocument());
+    expect(calls).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText('No calls found')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /clear history/i })).not.toBeInTheDocument();
+  });
+
+  it('cancelling the clear dialog sends nothing and keeps the list', async () => {
+    signInWithStubs();
+    vi.spyOn(customerApi, 'calls').mockResolvedValue({ data: [row(1, 'Dev')], meta: meta(1, 1, 1) });
+    const clear = vi.spyOn(customerApi, 'clearCallHistory');
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderApp('/calls');
+
+    await user.click(await screen.findByRole('button', { name: /clear history/i }));
+    const dialog = await screen.findByRole('dialog', { name: 'Clear call history?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Clear call history?' })).not.toBeInTheDocument();
+    expect(clear).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Delete call with Dev' })).toBeInTheDocument();
+  });
+
+  it('keeps the dialog open with the error inside it when clearing fails, and the list stays', async () => {
+    signInWithStubs();
+    vi.spyOn(customerApi, 'calls').mockResolvedValue({ data: [row(1, 'Dev')], meta: meta(1, 1, 1) });
+    vi.spyOn(customerApi, 'clearCallHistory').mockRejectedValue(new ApiRequestError('Too many attempts. Try again soon.', {}, 429));
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderApp('/calls');
+
+    await user.click(await screen.findByRole('button', { name: /clear history/i }));
+    const dialog = await screen.findByRole('dialog', { name: 'Clear call history?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Clear' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Too many attempts. Try again soon.');
+    expect(screen.getByRole('dialog', { name: 'Clear call history?' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Clear' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Delete call with Dev' })).toBeInTheDocument();
+  });
+
+  it('shows no Clear history button when there are no calls', async () => {
+    signInWithStubs();
+    vi.spyOn(customerApi, 'calls').mockResolvedValue({ data: [], meta: meta(1, 1, 0) });
+    renderApp('/calls');
+    expect(await screen.findByText('No calls found')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /clear history/i })).not.toBeInTheDocument();
+  });
 });

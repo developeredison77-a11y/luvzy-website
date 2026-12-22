@@ -31,7 +31,7 @@ export default function PrivacyPolicyPage() {
   }, [policySections]);
 
   return <div className="luvzy-policy">
-    <div className="draft-bar"><strong>{"Draft for review."}</strong> {"Confirm company details, vendors, retention and account deletion before publishing."}</div>
+    <div className="draft-bar"><strong>{"Updated 22 December 2026."}</strong> {"Retention periods, account closing and the service providers we use are described in this policy."}</div>
 
     <main id="main">
     <div id="top" className="hero">
@@ -85,11 +85,11 @@ export default function PrivacyPolicyPage() {
               </table>
             </div>}
             {section.note && <aside className="policy-note"><strong>{"Important:"}</strong> {section.note}</aside>}
-            {section.reviewNote && <aside className="policy-note policy-review-note"><strong>{"Draft review:"}</strong> {section.reviewNote}</aside>}
+            {section.reviewNote && <aside className="policy-note policy-review-note"><strong>{"Last updated:"}</strong> {section.reviewNote}</aside>}
           </section>)}</MaybeSkeleton>
 
           <section className="contact-panel" id="privacy-contact-panel" lang={locale} dir={direction}>
-            <div><h2>{"Need help with your privacy?"}</h2><p>{"Get in touch with the verified LUVZY privacy contact after contact details have been configured for your launch."}</p></div>
+            <div><h2>{"Need help with your privacy?"}</h2><p>{"Get in touch with the LUVZY privacy contact listed in the Privacy Policy."}</p></div>
             <a className="primary-cta contact-cta" href="#contact">{`${"View contact details"} ↗`}</a>
           </section>
         </div>

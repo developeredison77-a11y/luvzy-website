@@ -1,9 +1,12 @@
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDemoStore } from '../src/stores/demoStore';
 import { ApiRequestError, customerApi, type ActiveProfile, type Customer, type ReceivedLikeProfile } from '../src/services/customerApi';
 import { likesPage, receivedLike, renderApp, resetAppState } from './helpers';
+
+/** The date of birth is chosen with the calendar only (typing is blocked): this is the picker choosing a date. */
+const pickDate = (input: HTMLElement, value: string) => fireEvent.change(input, { target: { value } });
 
 const homeProfile = (id: number, name: string, role: 'boy' | 'girl') => ({
   id, name, age: 25, city: 'Mysuru', bio: 'Stored profile bio', work: 'Stored occupation',
@@ -53,7 +56,7 @@ describe('local React user journeys', () => {
       await waitFor(() => expect(unreadCountRequest.mock.calls.length).toBeGreaterThan(requestCountBeforeUpdate));
     });
     await waitFor(() => expect(screen.getAllByRole('link', { name: 'Chats, 5 unread' })).toHaveLength(2));
-    expect(screen.getByRole('heading', { name: /good to see you/i })).toBeInTheDocument();
+    expect(document.getElementById('home-welcome-title')).toHaveTextContent(/good to see you/i);
   });
 
   it('without a realtime connection, the unread chat count updates by itself within a few seconds on any page', async () => {
@@ -149,7 +152,7 @@ describe('local React user journeys', () => {
     const user = userEvent.setup();
     renderApp('/home');
 
-    expect(await screen.findByRole('heading', { name: /good to see you, database/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /good to see you/i })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Active Girls' })).toBeInTheDocument();
     expect(await screen.findByText('Backend Profile, 25')).toBeInTheDocument();
     expect(screen.getByText('1 active now')).toBeInTheDocument();
@@ -208,9 +211,9 @@ describe('local React user journeys', () => {
 
     renderApp('/home');
 
-    const likedYouLink = await screen.findByRole('link', { name: /0 liked you/i });
-    expect(likedYouLink).toHaveAttribute('href', '/likes');
+    expect(await screen.findByRole('heading', { name: 'Liked you', exact: true })).toBeInTheDocument();
     expect(document.getElementById('home-liked-you')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /view all likes/i })).not.toBeInTheDocument();
     expect(await screen.findByText(/when someone likes you or shows interest in you, they.ll appear here/i)).toBeInTheDocument();
   });
 
@@ -302,6 +305,7 @@ describe('local React user journeys', () => {
     expect(await screen.findByText(/mobile number verified: \+91 9876543210/i)).toBeInTheDocument();
     await user.type(screen.getByLabelText(/full name/i), 'New Member');
     await user.click(screen.getByRole('button', { name: 'Boy' }));
+    pickDate(screen.getByLabelText(/date of birth/i), '1995-06-15');
     await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
     await user.click(screen.getByRole('button', { name: /create account/i }));
     await waitFor(() => expect(useDemoStore.getState().profile.name).toBe('New Member'));
@@ -323,6 +327,7 @@ describe('local React user journeys', () => {
     await user.click(screen.getByRole('button', { name: /verify phone number/i }));
     await user.type(await screen.findByLabelText(/full name/i), 'New Member');
     await user.click(screen.getByRole('button', { name: 'Boy' }));
+    pickDate(screen.getByLabelText(/date of birth/i), '1995-06-15');
     await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
     await user.click(screen.getByRole('button', { name: /create account/i }));
 

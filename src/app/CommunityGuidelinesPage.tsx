@@ -38,7 +38,7 @@ export default function LuvzyCommunityGuidelines() {
   }, [content]);
 
   return <div className="luvzy-guidelines" ref={rootRef}>
-    <div className="draft-bar"><strong>{"Publication draft — review required."}</strong> {"Verify reporting, moderation, child safety response and support contacts before launch."}</div>
+    <div className="draft-bar"><strong>{"Last updated 22 December 2026."}</strong> {"Report and Block are available in the app. Support requests go through Help & FAQ."}</div>
     <main id="top">
       <section className="hero">
         <div className="container hero-inner">
@@ -85,7 +85,7 @@ export default function LuvzyCommunityGuidelines() {
               <h2 id={`heading-${s.id}`}>{s.title}</h2>
               <p>{s.intro}</p>
               <ul>{s.bullets.map((item,j) => <li key={j}>{item}</li>)}</ul>
-              {s.callout && <aside className={`policy-note ${s.id==='child-safety'?'danger-note':''}`}><strong>{"Before publishing:"}</strong> {s.callout}</aside>}
+              {s.callout && <aside className={`policy-note ${s.id==='child-safety'?'danger-note':''}`}><strong>{"Note:"}</strong> {s.callout}</aside>}
             </section>)}</MaybeSkeleton>
             <section className="contact-panel" id="reporting-help" lang={locale} dir={direction}>
               <div><h2>{"Something doesn’t feel right?"}</h2><p>{"You don’t have to keep a conversation going. End the interaction, block or report when those controls are available, and contact support through the official Help Centre."}</p>

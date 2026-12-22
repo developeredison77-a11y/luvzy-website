@@ -23,6 +23,16 @@ describe('customerApi requests', () => {
     expect(term).toMatch(/\/chat\/conversations\?search=ann&page=1$/);
   });
 
+  it('loads the referral summary page and sends referral_code only when given at registration', async () => {
+    await customerApi.referrals(3);
+    expect(calledUrls(fetchMock).at(-1)).toMatch(/\/api\/v1\/referrals\?page=3$/);
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ user: { id: 1 } })));
+    const base = { phone: '+919876543210', challenge_id: 'c', registration_token: 't', name: 'A', account_type: 'boy' as const, notifications_enabled: false, adult_consent: true, date_of_birth: '1995-01-01' };
+    await customerApi.register({ ...base, referral_code: 'ABCD2345' });
+    const body = JSON.parse(String(fetchMock.mock.calls.at(-1)![1].body));
+    expect(body.referral_code).toBe('ABCD2345');
+  });
+
   it('shares one request between identical GETs that are in flight together', async () => {
     const [first, second, mine, mineAgain] = await Promise.all([
       customerApi.homeStorySettings(), customerApi.homeStorySettings(), customerApi.myHomeStories(), customerApi.myHomeStories(),
@@ -66,6 +76,16 @@ describe('customerApi requests', () => {
     expect(late).not.toBe(early);
     releaseRead();
     await Promise.all([early, late]);
+  });
+
+  it('clearCallHistory POSTs the highest loaded call id to /calls/history/clear', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: { cleared_through_id: 12, cleared: true } })));
+    const result = await customerApi.clearCallHistory(12);
+    const [url, init] = fetchMock.mock.calls.at(-1) as [string, RequestInit];
+    expect(String(url)).toMatch(/\/calls\/history\/clear$/);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({ up_to_id: 12 });
+    expect(result.data).toEqual({ cleared_through_id: 12, cleared: true });
   });
 });
 

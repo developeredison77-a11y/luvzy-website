@@ -40,7 +40,7 @@ describe('pending earnings and withdrawal statuses', () => {
   beforeEach(() => { resetAppState(); });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-  function setup(withdrawals: Array<Record<string, unknown>>) {
+  function setup(withdrawals: Array<Record<string, unknown>>, eligibilityExtra: Record<string, unknown> = {}) {
     vi.spyOn(customerApi, 'me').mockResolvedValue({ user: { id: 7, name: 'Earner', email: null, profile_type: 'girl', date_of_birth: '2001-01-01', city: 'Mysuru', notifications_enabled: false } });
     vi.spyOn(customerApi, 'wallet').mockResolvedValue(wallet(10));
     vi.spyOn(customerApi, 'incomingCall').mockResolvedValue({ data: null });
@@ -49,20 +49,33 @@ describe('pending earnings and withdrawal statuses', () => {
     vi.spyOn(customerApi, 'hostEarningsOverview').mockResolvedValue({ data: { currency: 'INR', withdrawable_balance: '800.00', available_balance: '800.00', pending_earnings: '150.50', pending_next_release_at: '2026-12-20T00:00:00+00:00', earnings_hold_days: 7, reserved_withdrawals: null, earnings_data_available: true } } as unknown as Resp<'hostEarningsOverview'>);
     vi.spyOn(customerApi, 'hostEarningsStatistics').mockResolvedValue({ data: {} } as unknown as Resp<'hostEarningsStatistics'>);
     vi.spyOn(customerApi, 'hostEarningsChart').mockResolvedValue({ data: { period: '7d', currency: 'INR', granularity: 'day', earnings_data_available: false, total_earnings: null, points: [] } } as unknown as Resp<'hostEarningsChart'>);
-    vi.spyOn(customerApi, 'hostWithdrawalEligibility').mockResolvedValue({ data: { currency: 'INR', is_eligible: false, pending_balance: '150.50', pending_next_release_at: '2026-12-20T00:00:00+00:00', earnings_hold_days: 7, checks: [] } } as unknown as Resp<'hostWithdrawalEligibility'>);
+    vi.spyOn(customerApi, 'hostWithdrawalEligibility').mockResolvedValue({ data: { currency: 'INR', is_eligible: false, pending_balance: '150.50', pending_next_release_at: '2026-12-20T00:00:00+00:00', earnings_hold_days: 7, checks: [], ...eligibilityExtra } } as unknown as Resp<'hostWithdrawalEligibility'>);
     vi.spyOn(customerApi, 'hostWithdrawals').mockResolvedValue({ data: { data: withdrawals, current_page: 1, last_page: 1, total: withdrawals.length } } as unknown as Resp<'hostWithdrawals'>);
     vi.spyOn(customerApi, 'hostPayoutAccount').mockResolvedValue({ data: { payout_account: null } } as unknown as Resp<'hostPayoutAccount'>);
   }
 
-  it('shows pending apart from the withdrawable balance, with the release date and hold days', async () => {
+  it('shows pending apart from the withdrawable balance, without claiming a hold', async () => {
     setup([]);
     renderApp('/earnings');
     const pending = await screen.findByTestId('earnings-pending');
     expect(pending).toHaveTextContent('Pending: ₹150.50');
-    expect(pending).toHaveTextContent('next release');
-    expect(pending).toHaveTextContent('held 7 days');
+    expect(pending).not.toHaveTextContent('next release');
+    expect(pending).not.toHaveTextContent('held 7 days');
     expect(await screen.findByText('₹800.00')).toBeInTheDocument();
     expect(await screen.findByTestId('eligibility-pending')).toHaveTextContent('₹150.50 is still pending');
+  });
+
+  it('shows the amount under referral or payment review only when it is above zero', async () => {
+    setup([], { referral_review_balance: '30.00' });
+    renderApp('/earnings');
+    expect(await screen.findByTestId('earnings-under-review')).toHaveTextContent('₹30.00 of your earnings is under review and cannot be withdrawn yet.');
+    cleanup();
+    vi.restoreAllMocks();
+    resetAppState();
+    setup([], { referral_review_balance: '0.00' });
+    renderApp('/earnings');
+    await screen.findByTestId('earnings-pending');
+    expect(screen.queryByTestId('earnings-under-review')).not.toBeInTheDocument();
   });
 
   it('labels a failed payout as returned funds and shows the settlement reference of a completed one', async () => {
@@ -72,8 +85,9 @@ describe('pending earnings and withdrawal statuses', () => {
       { ...base, id: 2, reference: 'W2', amount: '200.00', status: 'completed', completed_at: '2026-12-03T10:00:00+00:00', settlement_reference: 'UTR123' },
     ]);
     renderApp('/earnings');
-    await waitFor(() => expect(screen.getByText('Payout failed — funds returned')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Payout failed — the amount is back in your available balance.')).toBeInTheDocument());
     expect(screen.getByText('Completed')).toBeInTheDocument();
+    expect(screen.getByText('Failed')).toBeInTheDocument();
     expect(screen.getByText(/Ref UTR123/)).toBeInTheDocument();
   });
 });

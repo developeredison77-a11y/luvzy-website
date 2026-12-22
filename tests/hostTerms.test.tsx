@@ -10,7 +10,7 @@ import { useDemoStore } from '../src/stores/demoStore';
 import { resetAppState, signInWithStubs } from './helpers';
 import { legalBody, legalFixture, stubLegalApi } from './legalDocs';
 
-const VERSION = '2026-11-24';
+const VERSION = '2026-12-22';
 const OUTDATED = 'The Host Terms were just updated. Please reload the page and review them again. If this keeps happening, try again later.';
 const CHECKBOX_LABEL_TEXT = 'I have read and agree to the Host Terms & Conditions.';
 // jsdom puts a space around the inline link when it computes the name; browsers do not.
@@ -26,7 +26,7 @@ const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringif
 
 const terms = (status: 'accepted' | 'required'): HostTermsPayload => status === 'required'
   ? { status, current_version: VERSION, accepted_version: null, accepted_at: null }
-  : { status, current_version: VERSION, accepted_version: VERSION, accepted_at: '2026-11-24T10:00:00+00:00' };
+  : { status, current_version: VERSION, accepted_version: VERSION, accepted_at: '2026-12-22T10:00:00+00:00' };
 const girl = (verification: 'pending' | 'verified', hostTerms: HostTermsPayload | null): Customer => ({
   id: 7, name: 'Meera Nair', email: null, profile_type: 'girl', date_of_birth: '2000-01-01', city: 'Kochi', notifications_enabled: true,
   verification_status: verification, host_terms: hostTerms,
@@ -70,7 +70,10 @@ describe.skipIf(!termsContent)('Terms page: Host Terms section', () => {
     expect(within(planTable).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(hostSection().subsections![2].table!.headers);
     expect(within(planTable).getAllByRole('row')).toHaveLength(hostSection().subsections![2].table!.rows.length + 1);
     expect(section.querySelectorAll('.terms-bullets')).toHaveLength(1);
-    expect(section.querySelector('.terms-note')).toHaveTextContent(hostSection().note!);
+    // The published host section has no draft note; render one only when the document carries it.
+    const note = hostSection().note;
+    if (note) expect(section.querySelector('.terms-note')).toHaveTextContent(note);
+    else expect(section.querySelector('.terms-note')).toBeNull();
   });
 
   it('keeps one table-of-contents entry for the host terms and none for its subsections', async () => {
@@ -158,7 +161,7 @@ describe('Host Terms acceptance on /verification-pending', () => {
     expect(screen.getByRole('checkbox', { name: CHECKBOX_LABEL })).toBeInTheDocument();
   });
 
-  it('enables the button once the box is checked and sends {version: 2026-11-24} once', async () => {
+  it('enables the button once the box is checked and sends {version: 2026-12-22} once', async () => {
     const { accept } = signInGirl('pending', 'required');
     const user = userEvent.setup();
     renderAt('/verification-pending');
@@ -396,6 +399,43 @@ describe('Host Terms lock: earnings stay available', () => {
     renderAt('/earnings');
     expect(await earningsHeading()).toBeInTheDocument();
     expect(address()).toBe('/earnings');
+  });
+});
+
+describe('Host Terms lock: notifications and safety stay available', () => {
+  beforeEach(() => { resetAppState(); });
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  const spyApis = () => ({
+    notifications: vi.spyOn(customerApi, 'notificationsPage').mockResolvedValue({ data: [], meta: { unread_count: 0, current_page: 1, last_page: 1, counts: {} } } as unknown as Awaited<ReturnType<typeof customerApi.notificationsPage>>),
+    blocked: vi.spyOn(customerApi, 'blockedProfiles').mockResolvedValue({ data: [], meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 } }),
+  });
+
+  it('verified + required: opens /notifications and /safety and loads only their own endpoints', async () => {
+    signInGirl('verified', 'required');
+    const apis = spyApis();
+    renderAt('/notifications');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Notifications' })).toBeInTheDocument();
+    expect(address()).toBe('/notifications');
+    expect(apis.notifications).toHaveBeenCalled();
+    cleanup();
+    renderAt('/safety');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Safety center' })).toBeInTheDocument();
+    expect(address()).toBe('/safety');
+    await waitFor(() => expect(apis.blocked).toHaveBeenCalled());
+  });
+
+  it('pending (even with the terms required) cannot open /notifications or /safety', async () => {
+    for (const path of ['/notifications', '/safety']) {
+      cleanup(); vi.restoreAllMocks(); resetAppState();
+      signInGirl('pending', 'required');
+      const apis = spyApis();
+      renderAt(path);
+      expect(await pendingHeading()).toBeInTheDocument();
+      expect(address()).toBe('/verification-pending');
+      expect(apis.notifications).not.toHaveBeenCalled();
+      expect(apis.blocked).not.toHaveBeenCalled();
+    }
   });
 });
 

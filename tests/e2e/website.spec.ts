@@ -480,7 +480,7 @@ test('Home shows its eligible profiles and Spotlight promotion responsively', as
   await mockWebsiteApi(page);
   await signIn(page);
 
-  await expect(page.getByRole('heading', { name: /good to see you, browser/i })).toBeVisible();
+  await expect(page.locator('#home-welcome-title')).toBeAttached();
   await expect(page.getByRole('heading', { name: 'Active Boys' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Random Video Calls' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Stories', exact: true })).toBeVisible();
@@ -509,7 +509,6 @@ test('Home renders the real sections as inert placeholders while data loads, the
 
   await expect(page.locator('.sk-scope .nc-home-hero')).toBeVisible();
   await expect(page.getByText('Loading Home overview', { exact: true })).toBeAttached();
-  await expect(page.getByRole('heading', { name: /good to see you, browser/i })).toHaveCount(0);
   await expect(page.locator('.nc-connect-section .sk-scope')).toBeVisible();
   const loadingSnapshot = await page.evaluate(() => {
     const bounds = (selector: string) => {
@@ -518,7 +517,6 @@ test('Home renders the real sections as inert placeholders while data loads, the
       return rect ? { width: rect.width, height: rect.height } : null;
     };
     return {
-      activityBusy: document.querySelector('.nc-today-activity')?.getAttribute('aria-busy'),
       activeCount: document.querySelectorAll('.nc-connect-section .sk-scope .nc-dashboard-person').length,
       storyCount: document.querySelectorAll('.nc-home-stories .sk-scope .nc-home-story-person').length,
       favoritesCount: document.querySelectorAll('.nc-interested .sk-scope .nc-interest-card').length,
@@ -529,7 +527,7 @@ test('Home renders the real sections as inert placeholders while data loads, the
     };
   });
   // Placeholders show a typical full row (six cards); the loaded mock has three.
-  expect(loadingSnapshot).toMatchObject({ activityBusy: 'true', activeCount: 6, favoritesCount: 6, inert: true, hasSpotlight: true });
+  expect(loadingSnapshot).toMatchObject({ activeCount: 6, favoritesCount: 6, inert: true, hasSpotlight: true });
   expect(loadingSnapshot.storyCount).toBeGreaterThanOrEqual(6);
   const skeletonBounds = loadingSnapshot.bounds;
   expect(skeletonBounds.every(Boolean)).toBe(true);
@@ -540,7 +538,7 @@ test('Home renders the real sections as inert placeholders while data loads, the
 
   await expect(page.getByRole('heading', { name: 'Your Moment in the Spotlight' })).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('.sk-scope')).toHaveCount(0, { timeout: 15_000 });
-  await expect(page.getByRole('heading', { name: /good to see you, browser/i })).toBeVisible();
+  await expect(page.locator('#home-welcome-title')).toBeAttached();
   await expect(page.getByRole('link', { name: /^View Girl Explorer 1's profile/ })).toBeVisible();
   await expect(page.getByText('Active Girl 1, 24')).toBeVisible();
   const loadedHeroBounds = await page.locator('.nc-home-hero').boundingBox();
@@ -561,8 +559,7 @@ test('Home renders the real sections as inert placeholders while data loads, the
     if (index === 0) expect(loaded.width, 'active card width').toBeCloseTo(skeleton.width, 0);
     expect(loaded.height, `card ${index} height`).toBeCloseTo(skeleton.height, 0);
   }
-  await expect(page.locator('.nc-today-activity')).toHaveAttribute('aria-busy', 'false');
-  await expect(page.getByRole('link', { name: /3 liked you/i })).toBeVisible();
+  await expect(page.getByRole('link', { name: /view all likes/i })).toBeVisible();
 });
 
 test('a story uploaded from Home is published instantly and the member can add another', async ({ page }) => {
@@ -942,7 +939,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     await page.getByRole('button', { name: /delete my account/i }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'withdrawal request is in progress' })).toBeVisible();
     await page.goto('/home');
-    await expect(page.getByRole('heading', { name: /good to see you, browser/i })).toBeVisible();
+    await expect(page.locator('#home-welcome-title')).toBeAttached();
   });
 }
 

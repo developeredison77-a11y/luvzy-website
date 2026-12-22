@@ -70,11 +70,13 @@ const pngFile = (name = 'moment.png', size = 1024) => {
 describe('Home page', () => {
   beforeEach(() => {
     resetAppState();
+    // These tests open a profile from Home, so the real router would have an earlier page to go back to.
+    window.history.replaceState({ idx: 1 }, '');
     signInMember();
     // jsdom has no object URLs; the story dialog previews the chosen file with one.
     Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:story-preview'), revokeObjectURL: vi.fn() });
   });
-  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); window.history.replaceState(null, ''); });
 
   it('shows section skeletons while Home data loads and swaps each section to real content as it arrives', async () => {
     stubHome();
@@ -84,10 +86,9 @@ describe('Home page', () => {
     vi.spyOn(customerApi, 'spotlightSettings').mockReturnValue(spotlight.promise);
     renderApp('/home');
 
-    // The hero keeps its real copy; only the data-driven activity numbers are skeletons.
-    expect(await screen.findByRole('heading', { name: /good to see you, home/i })).toBeInTheDocument();
-    expect(screen.getAllByRole('status').map((node) => node.textContent)).toEqual(expect.arrayContaining([expect.stringMatching(/loading today.s activity/i)]));
-    expect(screen.getByLabelText('Community activity')).toHaveAttribute('aria-busy', 'true');
+    // The hero keeps its real copy; there is no activity card any more.
+    expect(await screen.findByRole('heading', { name: /good to see you/i })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Community activity')).not.toBeInTheDocument();
     // The Spotlight card is the real promotion card, rendered inert inside a skeleton scope.
     expect(screen.getByText('Loading featured spotlight', { selector: '.sr-only' })).toHaveAttribute('role', 'status');
     expect(document.querySelector('.sk-scope .nc-spotlight-promotion')).toBeInTheDocument();
@@ -102,8 +103,7 @@ describe('Home page', () => {
     likes.resolve(likesPage([receivedLike(810, 'Aarohi')]));
     expect(await screen.findByRole('link', { name: /View Aarohi's profile/ })).toBeInTheDocument();
     expect(likedYouSection).toHaveAttribute('aria-busy', 'false');
-    expect(screen.getByLabelText('Community activity')).toHaveAttribute('aria-busy', 'false');
-    expect(screen.getByRole('link', { name: /1 liked you/i })).toHaveAttribute('href', '/likes');
+    expect(screen.getByRole('link', { name: /View all likes/i })).toHaveAttribute('href', '/likes');
     expect(screen.getByText('Loading featured spotlight', { selector: '.sr-only' })).toBeInTheDocument();
 
     spotlight.resolve(spotlightSettings);
@@ -1117,5 +1117,70 @@ describe('Story upload request', () => {
     expect(sent).toBeInstanceOf(FormData);
     expect(Array.from(sent!.keys())).toEqual(['media']);
     expect(sent!.has('caption')).toBe(false);
+  });
+});
+
+describe('Home hero and story refresh', () => {
+  beforeEach(() => {
+    resetAppState();
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:story-preview'), revokeObjectURL: vi.fn() });
+  });
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+  const stubGirl = () => {
+    vi.spyOn(customerApi, 'me').mockResolvedValue({ user: { id: 8, name: 'Diya Menon', email: null, profile_type: 'girl', date_of_birth: '2001-01-01', city: 'Kochi', notifications_enabled: false } });
+    vi.spyOn(customerApi, 'wallet').mockResolvedValue({ data: { balance: 0, unit: 'COIN', payments: { enabled: true, provider: 'razorpay', mode: 'test' } } });
+    vi.spyOn(customerApi, 'incomingCall').mockResolvedValue({ data: null });
+    useDemoStore.getState().signIn({ name: 'Diya Menon', role: 'girl' });
+  };
+
+  it('shows no promo card to a boy or a girl, and Home requests no packs or plan for it', async () => {
+    signInMember();
+    stubHome();
+    const packages = vi.spyOn(customerApi, 'walletPackages').mockResolvedValue({ data: [] });
+    const plan = vi.spyOn(customerApi, 'currentHostPlan');
+    renderApp('/home');
+    expect(await screen.findByRole('heading', { name: /good to see you/i })).toBeInTheDocument();
+    expect(document.querySelector('.nc-home-promo')).toBeNull();
+    expect(screen.queryByLabelText('Coin packs')).not.toBeInTheDocument();
+    cleanup();
+
+    stubGirl();
+    renderApp('/home');
+    expect(await screen.findByRole('heading', { name: /good to see you/i })).toBeInTheDocument();
+    expect(document.querySelector('.nc-home-promo')).toBeNull();
+    expect(screen.queryByLabelText('Your plan rates')).not.toBeInTheDocument();
+    expect(packages).not.toHaveBeenCalled();
+    expect(plan).not.toHaveBeenCalled();
+  });
+
+  it('the hero does not wait for the unread chat count', async () => {
+    signInMember();
+    stubHome();
+    vi.spyOn(customerApi, 'walletPackages').mockResolvedValue({ data: [] });
+    vi.spyOn(customerApi, 'chatUnreadCount').mockReturnValue(new Promise(() => undefined));
+    renderApp('/home');
+    expect(await screen.findByRole('heading', { name: /good to see you/i })).toBeInTheDocument();
+    expect(await screen.findByText('A PRIVATE SPACE TO CONNECT')).toBeInTheDocument();
+    expect(document.querySelector('.nc-home-hero')).not.toHaveClass('sk-scope');
+  });
+
+  it('stories refresh when the tab becomes visible again, but only 30 s after the last load', async () => {
+    signInMember();
+    stubHome();
+    vi.spyOn(customerApi, 'walletPackages').mockResolvedValue({ data: [] });
+    const realNow = Date.now();
+    renderApp('/home');
+    await waitFor(() => expect(customerApi.homeStorySettings).toHaveBeenCalledTimes(1));
+    await screen.findByRole('heading', { name: 'Stories', exact: true });
+    const now = vi.spyOn(Date, 'now');
+    now.mockReturnValue(realNow + 10_000);
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(customerApi.homeStorySettings).toHaveBeenCalledTimes(1);
+    now.mockReturnValue(realNow + 31_000);
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await waitFor(() => expect(customerApi.homeStorySettings).toHaveBeenCalledTimes(2));
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(customerApi.homeStorySettings).toHaveBeenCalledTimes(2);
   });
 });

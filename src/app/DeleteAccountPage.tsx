@@ -8,10 +8,18 @@ import './delete-account.css';
 
 /**
  * Standalone public account-deletion page.
- * Signed-in members close their account through POST /account/deletion; the recovery form for members who can't
- * sign in has no backend yet, so it only validates and never sends or stores anything.
+ * Signed-in members close their account through POST /account/deletion. Members who can't sign in prove ownership of
+ * their phone number with an SMS code (POST /website/account/deletion/otp, then /confirm).
  */
 type Feedback = { type: 'error' | 'info'; message: string };
+type RecoveryStep = 'phone' | 'confirm' | 'done';
+
+/** Accepts a 10-digit mobile number, optionally typed with +91 / 91 / spaces; returns +91XXXXXXXXXX or null. */
+function normalizeIndianPhone(value: string): string | null {
+  const digits = value.replace(/\D/g, '');
+  const national = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+  return /^[6-9]\d{9}$/.test(national) ? `+91${national}` : null;
+}
 
 export default function DeleteAccountPage() {
   const signedIn = useDemoStore((state) => state.signedIn);
@@ -19,10 +27,17 @@ export default function DeleteAccountPage() {
   const uid = useId().replaceAll(':', '');
   const [method, setMethod] = useState<'signed' | 'recovery'>('signed');
   const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [details, setDetails] = useState('');
   const [acknowledged, setAcknowledged] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [step, setStep] = useState<RecoveryStep>('phone');
+  const [challengeId, setChallengeId] = useState('');
+  const [sentTo, setSentTo] = useState('');
+  const [otp, setOtp] = useState('');
+  const [recoveryConfirmation, setRecoveryConfirmation] = useState('');
+  const [recoveryReason, setRecoveryReason] = useState('');
+  const [sending, setSending] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [outcome, setOutcome] = useState<{ alreadyClosed: boolean; message: string } | null>(null);
   const [confirmation, setConfirmation] = useState('');
   const [reason, setReason] = useState('');
   const [understood, setUnderstood] = useState(false);
@@ -85,32 +100,80 @@ export default function DeleteAccountPage() {
     tabs[nextIndex]?.click();
   }
 
-  function submitRequest(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const tooManyAttempts = "Too many attempts. Please try again later.";
+
+  async function sendCode(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    if (sending) return;
     setFeedback(null);
-    const normalizedPhone = phone.replace(/[\s().-]/g, '');
-    if (!/^\+[1-9]\d{7,14}$/.test(normalizedPhone)) {
-      setFeedback({ type: 'error', message: "Enter the phone number linked to your LUVZY account, including its country code." });
+    const normalizedPhone = normalizeIndianPhone(phone);
+    if (!normalizedPhone) {
+      setFeedback({ type: 'error', message: "Enter the 10-digit mobile number linked to your LUVZY account." });
       return;
     }
-    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setFeedback({ type: 'error', message: "Please enter a valid contact email address or leave the optional field blank." });
+    setSending(true);
+    try {
+      const result = await customerApi.requestDeletionOtp(normalizedPhone);
+      setChallengeId(result.challenge_id);
+      setSentTo(normalizedPhone);
+      setOtp('');
+      setStep('confirm');
+      setFeedback({ type: 'info', message: "If this number has an account, we sent a code." });
+    } catch (cause) {
+      if (cause instanceof ApiRequestError && cause.status === 429) setFeedback({ type: 'error', message: tooManyAttempts });
+      else if (cause instanceof ApiRequestError && cause.fieldErrors.phone?.[0]) setFeedback({ type: 'error', message: cause.fieldErrors.phone[0] });
+      else setFeedback({ type: 'error', message: cause instanceof Error && cause.message ? cause.message : "We couldn’t send a code. Try again." });
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function confirmRecovery(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting) return;
+    setFeedback(null);
+    if (!/^\d{6}$/.test(otp)) {
+      setFeedback({ type: 'error', message: "Enter the 6-digit code we sent." });
+      return;
+    }
+    if (recoveryConfirmation !== 'DELETE') {
+      setFeedback({ type: 'error', message: "Type DELETE in capital letters to confirm." });
       return;
     }
     if (!acknowledged) {
       setFeedback({ type: 'error', message: "Please confirm that you understand the deletion request before continuing." });
       return;
     }
-    setPhone('');
-    setEmail('');
-    setDetails('');
-    setAcknowledged(false);
-    setFeedback({ type: 'info', message: "Recovery requests can’t be submitted online yet. Nothing was sent or stored. Visit Help & FAQ for general account information." });
+    setSubmitting(true);
+    try {
+      const result = await customerApi.confirmDeletion({ phone: sentTo, challenge_id: challengeId, otp, confirmation: recoveryConfirmation, reason: recoveryReason });
+      setOutcome({ alreadyClosed: result.already_closed === true, message: result.message });
+      setStep('done');
+      setOtp('');
+    } catch (cause) {
+      if (cause instanceof ApiRequestError && cause.status === 429) {
+        setFeedback({ type: 'error', message: tooManyAttempts });
+      } else if (cause instanceof ApiRequestError) {
+        const reasons = Object.values(cause.fieldErrors).flat();
+        setFeedback({ type: 'error', message: reasons[0] ?? (cause.message || "Your account could not be closed. Try again.") });
+      } else {
+        setFeedback({ type: 'error', message: cause instanceof Error && cause.message ? cause.message : "Your account could not be closed. Try again." });
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function changeNumber() {
+    setStep('phone');
+    setChallengeId('');
+    setOtp('');
+    setFeedback(null);
   }
 
   const faqItems = [
     { q: "Is deleting my account the same as deactivating it?", a: "No. Hiding a profile is temporary, while closing your account here stops you from signing in and removes your profile from other members’ view. Some records are kept where needed for legal, safety, payment or dispute purposes; see the Privacy Policy for details." },
-    { q: "Can I delete my account if I can't sign in?", a: "This page is public, but deletion requests can only be submitted while you are signed in, which is how your ownership is verified. Requests for accounts you can't sign in to can't be submitted online yet." },
+    { q: "Can I delete my account if I can't sign in?", a: "Yes. Choose “I can't sign in”, enter the mobile number linked to your account and the 6-digit code we send by SMS. Once the code is confirmed, your account is closed exactly as it would be from inside the app. You need access to that number to receive the code." },
     { q: "Will my unused coins or pending withdrawals be refunded?", a: "You can’t close your account while a withdrawal request is pending or in progress. Unused coins are not refunded automatically. Please review the Terms of Service and your balances before requesting deletion." },
     { q: "What about messages I sent to other people?", a: "LUVZY must handle data within its systems according to its deletion and retention policies. Content already received, saved or copied by another person may not be fully retractable." },
     { q: "Can I get my account back after it's deleted?", a: "A closed account can’t be reopened from the website. If you change your mind, contact support; an administrator may be able to restore it." },
@@ -119,7 +182,7 @@ export default function DeleteAccountPage() {
 
   return (
     <div className="luvzy-delete">
-      <div className="review-bar"><strong>{"Account deletion needs you to be signed in."}</strong> {"Requests for accounts you can’t sign in to can’t be submitted online yet."}</div>
+      <div className="review-bar"><strong>{"Close your account here, signed in or not."}</strong> {"If you can’t sign in, we verify your mobile number with an SMS code. Closing an account takes effect immediately."}</div>
       <main><div className="container">
         <div className="breadcrumb"><a href="/">{"Home"}</a><span>›</span><a href="/help">{"Support"}</a><span>›</span><strong>{"Delete account"}</strong></div>
         <section className="hero" aria-labelledby={`${uid}-title`}>
@@ -131,11 +194,11 @@ export default function DeleteAccountPage() {
         </section>
         <section className="intro-strip" aria-label={"Our approach"}>
           <div className="strip-item"><div className="strip-icon">♡</div><div><h3>{"Your decision"}</h3><p>{"You can close your account from here—not just hide your profile."}</p></div></div>
-          <div className="strip-item"><div className="strip-icon">♢</div><div><h3>{"Identity protected"}</h3><p>{"Requests come from your signed-in session, so ownership is already verified."}</p></div></div>
+          <div className="strip-item"><div className="strip-icon">♢</div><div><h3>{"Identity protected"}</h3><p>{"Ownership is verified by your signed-in session or by an SMS code sent to your number."}</p></div></div>
           <div className="strip-item"><div className="strip-icon">✧</div><div><h3>{"Know what to expect"}</h3><p>{"Review possible effects on conversations, coins and records."}</p></div></div>
         </section>
         <section className="steps-section" id="how-it-works"><span className="section-kicker">{"A SIMPLE, TRANSPARENT PROCESS"}</span><h2 className="section-title">{"How account deletion works"}</h2><p className="section-lead">{"The steps below describe what happens when you close your account."}</p>
-          <div className="steps"><article className="step"><span className="step-index">01</span><h3>{"Review your options"}</h3><p>{"Sign in, then confirm the request below by typing DELETE."}</p></article><article className="step"><span className="step-index">02</span><h3>{"Verify it's you"}</h3><p>{"Your signed-in session confirms it’s you. Never share your OTP with support."}</p></article><article className="step"><span className="step-index">03</span><h3>{"Process deletion"}</h3><p>{"Your account is closed and you are signed out everywhere. Some records are kept where needed for legal, safety, payment or dispute purposes."}</p></article></div>
+          <div className="steps"><article className="step"><span className="step-index">01</span><h3>{"Review your options"}</h3><p>{"Sign in, or verify your mobile number, then confirm the request below by typing DELETE."}</p></article><article className="step"><span className="step-index">02</span><h3>{"Verify it's you"}</h3><p>{"Your signed-in session, or the SMS code sent to your number, confirms it’s you. Never share your OTP with support."}</p></article><article className="step"><span className="step-index">03</span><h3>{"Process deletion"}</h3><p>{"Your account is closed and you are signed out everywhere. Some records are kept where needed for legal, safety, payment or dispute purposes."}</p></article></div>
         </section>
         <section className="form-section" id="request-form" aria-label={"Account deletion request"}>
           <div className="form-shell"><div className="form-head"><span className="section-kicker">{"ACCOUNT DELETION"}</span><h2>{"Request account deletion"}</h2><p>{"Choose how to make your request. Closing your account takes effect immediately. We will never need your password, OTP or payment information."}</p></div>
@@ -158,19 +221,30 @@ export default function DeleteAccountPage() {
                     </form>
                       : <><h3>{"Sign in to continue"}</h3><p>{"Account deletion is available from your signed-in account. Sign in first, then return to this page to close your account."}</p><a className="button-main" href="/login">{"Sign in"} <span aria-hidden="true">↗</span></a><div className="text-help"><span aria-hidden="true">ⓘ</span><span>{"Signing in confirms that the account is yours."}</span></div></>}
               </div>
-              <div className="panel" role="tabpanel" id={`${uid}-panel-recovery`} aria-labelledby={`${uid}-tab-recovery`} hidden={method !== 'recovery'}>
-                <form onSubmit={submitRequest} noValidate>
-                  <label className="field"><span className="field-label">{"Mobile number linked to LUVZY *"}</span><input type="tel" name="phone" autoComplete="tel" inputMode="tel" maxLength={25} required value={phone} onChange={event => setPhone(event.target.value)} placeholder={"e.g. +91 98765 43210"}/><span className="field-hint">{"Use your country code. If you no longer have access to this number, explain that below."}</span></label>
-                  <label className="field"><span className="field-label">{"Contact email (optional)"}</span><input type="email" name="email" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com"/><span className="field-hint">{"Only for request updates or a verified recovery process."}</span></label>
-                  <label className="field"><span className="field-label">{"Additional details (optional)"}</span><textarea name="details" maxLength={500} value={details} onChange={event => setDetails(event.target.value)} placeholder={"e.g. I no longer have access to my registered phone number."}/><span className="field-hint">{"Do not include passwords, OTPs, identity documents or sensitive chat content."}</span></label>
-                  <label className="checkbox-row"><input type="checkbox" required checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} /><span><TextWithLinks k="settings.delete_account.ack_label" params={{ privacy: <a href="/privacy-policy">{"Privacy Policy"}</a>, terms: <a href="/terms">{"Terms of Service"}</a> }} /></span></label>
-                  <div className="submit-row"><button className="button-main" type="submit">{`${"Preview request"} ↗`}</button><span className="sub-note">{"Not available online yet · Nothing is submitted."}</span></div>
-                  {feedback && <div className={`feedback ${feedback.type}`} role="status" aria-live="polite">{feedback.message}</div>}
-                </form>
+              <div className="panel signin-panel" role="tabpanel" id={`${uid}-panel-recovery`} aria-labelledby={`${uid}-tab-recovery`} hidden={method !== 'recovery'}>
+                {step === 'done' && outcome ? <><h3>{outcome.alreadyClosed ? "This account is already closed" : "Your account has been closed"}</h3><p>{outcome.message}</p><p>{"You can no longer sign in with this account. Some records are kept where needed; see the "}<a href="/privacy-policy">{"Privacy Policy"}</a>{". If this was a mistake, contact support from Help & FAQ."}</p><a className="button-main" href="/">{"Back to home"} <span aria-hidden="true">↗</span></a></>
+                  : step === 'phone' ? <form onSubmit={(event) => void sendCode(event)} noValidate>
+                    <h3>{"Verify your mobile number"}</h3>
+                    <p>{"Enter the number linked to your LUVZY account. We will send a 6-digit code by SMS."}</p>
+                    <label className="field"><span className="field-label">{"Mobile number linked to LUVZY *"}</span><input type="tel" name="phone" autoComplete="tel" inputMode="tel" maxLength={25} required value={phone} onChange={event => setPhone(event.target.value)} placeholder={"10-digit mobile number"}/><span className="field-hint">{"Indian mobile numbers only (+91)."}</span></label>
+                    <div className="submit-row"><button className="button-main" type="submit" disabled={sending}>{sending ? "Sending code…" : "Send code"} <span aria-hidden="true">↗</span></button><span className="sub-note">{"Nothing is closed until you confirm the code."}</span></div>
+                    {feedback && <div className={`feedback ${feedback.type}`} role="alert">{feedback.message}</div>}
+                  </form>
+                  : <form onSubmit={(event) => void confirmRecovery(event)} noValidate>
+                    <h3>{"Confirm account deletion"}</h3>
+                    <p>{"Enter the code to close the account linked to this number."}</p>
+                    <label className="field"><span className="field-label">{"6-digit code *"}</span><input type="text" name="otp" autoComplete="one-time-code" inputMode="numeric" maxLength={6} required value={otp} onChange={event => setOtp(event.target.value.replace(/\D/g, ''))} placeholder="123456"/><span className="field-hint">{"Never share this code with anyone, including LUVZY support."}</span></label>
+                    <label className="field"><span className="field-label">{"Type DELETE to confirm *"}</span><input type="text" name="recovery-confirmation" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={10} required value={recoveryConfirmation} onChange={event => setRecoveryConfirmation(event.target.value)} placeholder="DELETE"/><span className="field-hint">{"Capital letters, exactly as shown."}</span></label>
+                    <label className="field"><span className="field-label">{"Reason (optional)"}</span><textarea name="recovery-reason" maxLength={500} value={recoveryReason} onChange={event => setRecoveryReason(event.target.value)} placeholder={"e.g. I no longer use LUVZY."}/><span className="field-hint">{"Do not include passwords, OTPs or sensitive chat content."}</span></label>
+                    <label className="checkbox-row"><input type="checkbox" required checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} /><span><TextWithLinks k="settings.delete_account.ack_label" params={{ privacy: <a href="/privacy-policy">{"Privacy Policy"}</a>, terms: <a href="/terms">{"Terms of Service"}</a> }} /></span></label>
+                    <div className="submit-row"><button className="button-main" type="submit" disabled={submitting}>{submitting ? "Closing account…" : "Delete my account"} <span aria-hidden="true">↗</span></button><span className="sub-note">{"Takes effect immediately."}</span></div>
+                    <div className="submit-row"><button className="link" type="button" onClick={() => void sendCode()} disabled={sending}>{sending ? "Sending code…" : "Resend code"}</button><button className="link" type="button" onClick={changeNumber}>{"Change number"}</button></div>
+                    {feedback && <div className={`feedback ${feedback.type}`} role="alert">{feedback.message}</div>}
+                  </form>}
               </div>
             </div>
           </div>
-          <aside className="form-sidebar"><div className="side-card notice"><div className="notice-icon">!</div><h3>{"Before you continue"}</h3><p>{"Deletion can affect your access to LUVZY, your profile, chats, connections, stories, and available services."}</p><p>{"You can’t close your account while a withdrawal request is pending. Unspent coins stay on the closed account and are not refunded automatically."}</p></div><div className="side-card"><h3>{"Need another option?"}</h3><p>{"The recovery form is not connected yet. Visit Help & FAQ for general account information; do not include passwords or OTPs."}</p><p><a href="/help">{`${"Visit Help & FAQ"} ↗`}</a></p><p>{"We will never ask for your login password or OTP through email or chat."}</p></div></aside>
+          <aside className="form-sidebar"><div className="side-card notice"><div className="notice-icon">!</div><h3>{"Before you continue"}</h3><p>{"Deletion can affect your access to LUVZY, your profile, chats, connections, stories, and available services."}</p><p>{"You can’t close your account while a withdrawal request is pending. Unspent coins stay on the closed account and are not refunded automatically."}</p></div><div className="side-card"><h3>{"Need another option?"}</h3><p>{"Lost access to your mobile number? Visit Help & FAQ or contact support. Do not include passwords or OTPs."}</p><p><a href="/help">{`${"Visit Help & FAQ"} ↗`}</a></p><p>{"We will never ask for your login password or OTP through email or chat."}</p></div></aside>
         </section>
         <section className="data-section" id="your-data"><span className="section-kicker">{"ABOUT YOUR INFORMATION"}</span><h2 className="section-title">{"What happens to your data?"}</h2><p className="section-lead">{"Deleting an account is different from signing out or temporarily hiding your profile. Here is what happens when you close yours."}</p><div className="data-grid"><article className="data-card"><div className="data-icon">♙</div><h3>{"Account and profile"}</h3><p>{"Your account is closed, you can no longer sign in, and your profile stops appearing to other members. Stored profile details are retained rather than erased immediately."}</p></article><article className="data-card"><div className="data-icon">♡</div><h3>{"Chats, calls and stories"}</h3><p>{"Messages, story media and call records are kept on our systems rather than erased. Copies already held by other users may have different handling."}</p></article><article className="data-card"><div className="data-icon">♧</div><h3>{"Payments and records"}</h3><p>{"Transaction, withdrawal and report records are retained for legal, fraud-prevention and dispute purposes. Unused coins are not refunded automatically."}</p></article></div><p className="data-caveat">{"No fixed retention period is promised here. See the Privacy Policy for how records are handled."}</p></section>
         <section className="faq-section" id="faq"><div className="faq-grid"><div className="faq-intro"><span className="section-kicker">{"GOOD TO KNOW"}</span><h2 className="section-title">{"A few more answers."}</h2><p>{"We want you to make an informed decision. For any question not covered here, our Help Centre is the right starting point."}</p><a href="/help">{`${"Explore Help & FAQ"} ↗`}</a></div><div className="faq-list">{faqItems.map((faq, index) => <details className="faq-item" key={index}><summary>{faq.q}</summary><p>{faq.a}</p></details>)}</div></div></section>

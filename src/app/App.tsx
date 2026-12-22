@@ -1,12 +1,12 @@
 import { Fragment, Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUpDown, BadgeCheck, Ban, Bell, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, CreditCard, CircleHelp, CloudUpload, Crown, Flame, Clock3, Compass, Coins, Eye, EyeOff, FileText, Flag, Headphones, Heart, HeartHandshake, ChartNoAxesColumn, Image as ImageIcon, Info, Landmark, Briefcase, Camera, ChefHat, ChevronLeft, ShieldAlert, Lock, Hourglass, LifeBuoy, UserRoundCheck, Coffee, Dumbbell, Film, Flower2, Gamepad2, Mic, Mountain, Music, Palette, PawPrint, PenLine, Plane, Shirt, Trophy, Utensils, Home, Mail, ShieldCheck, SquarePlay, UserRoundX, Layers3, LockKeyhole, LogOut, MapPin, Megaphone, MessageCircle, MoreHorizontal, Pencil, Phone, Play, Plus, RefreshCw, Search, Send, Settings, Shield, SlidersHorizontal, Sparkles, Star, Trash2, Upload, UserRound, UsersRound, Video, Wallet, X, Zap, MessageCircleOff, ShieldOff, CircleX, CircleCheck } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUpDown, BadgeCheck, Ban, Bell, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronRight, CreditCard, CircleHelp, CloudUpload, Crown, Flame, Gift, Clock3, Compass, Coins, Eye, EyeOff, FileText, Flag, Headphones, Heart, HeartHandshake, ChartNoAxesColumn, Image as ImageIcon, Info, Landmark, Briefcase, Camera, ChefHat, ChevronLeft, ShieldAlert, Lock, Hourglass, LifeBuoy, UserRoundCheck, Coffee, Dumbbell, Film, Flower2, Gamepad2, Mic, Mountain, Music, Palette, PawPrint, PenLine, Plane, Shirt, Trophy, Utensils, Home, Mail, ShieldCheck, SquarePlay, UserRoundX, Layers3, LockKeyhole, LogOut, MapPin, Megaphone, MessageCircle, MoreHorizontal, Pencil, Phone, Play, Plus, RefreshCw, Search, Send, Settings, Shield, SlidersHorizontal, Sparkles, Star, Trash2, Upload, UserRound, UsersRound, Video, Wallet, X, Zap, MessageCircleOff, ShieldOff, CircleX, CircleCheck } from 'lucide-react';
 import { interests } from '../mocks/fixtures';
 import { useDemoStore } from '../stores/demoStore';
-import { useRegistrationStore } from '../stores/registrationStore';
+import { normalizeReferralCode, useRegistrationStore } from '../stores/registrationStore';
 import { useWalletStore } from '../stores/walletStore';
-import type { AccountLock, ContactAction, HostTermsState, Person, Profile, Role } from '../types/models';
+import type { AccountLock, CallReadinessReason, ContactAction, HostTermsState, Person, Profile, Role } from '../types/models';
 import { ageFromDateOfBirth } from '../utils/validation';
 import { reveal } from '../utils/reveal';
 import { bonusPercent, coinPackTiers } from '../utils/coinPacks';
@@ -42,6 +42,7 @@ const PAGE_LOADERS = {
   deleteAccount: () => import('./DeleteAccountPage'),
   ratings: () => import('./HostRatingsPage').then((module) => ({ default: module.HostRatingsPage })),
   contact: () => import('./ContactUsPage'),
+  referrals: () => import('./ReferralsPage').then((module) => ({ default: module.ReferralsPage })),
 };
 const FeaturedSpotlightPage = lazy(PAGE_LOADERS.spotlight);
 const PrivacyPolicyPage = lazy(PAGE_LOADERS.privacy);
@@ -51,6 +52,7 @@ const CommunityGuidelinesPage = lazy(PAGE_LOADERS.guidelines);
 const DeleteAccountPage = lazy(PAGE_LOADERS.deleteAccount);
 const HostRatingsPage = lazy(PAGE_LOADERS.ratings);
 const ContactUsPage = lazy(PAGE_LOADERS.contact);
+const ReferralsPage = lazy(PAGE_LOADERS.referrals);
 /** Downloads the lazy pages' code once the app is idle, so their loading fallback practically never shows. Failures are ignored: the page loads on demand as before. */
 function prefetchLazyPages() {
   const run = () => { for (const load of Object.values(PAGE_LOADERS)) void load().catch(() => undefined); };
@@ -102,6 +104,7 @@ function currentDateInTimezone(timezone: string) {
 function navLinkVisible(path: string, role: Role | undefined) {
   if (path === '/earnings') return role === 'girl';
   if (path === '/explore') return role !== 'girl';
+  if (path === '/referrals') return role === 'boy';
   return true;
 }
 const menu = [
@@ -111,7 +114,7 @@ const menu = [
 const allLinks = [
   ['/home', 'common.nav.home'], ['/explore', 'common.nav.explore_people'], ['/likes', 'common.nav.liked_you'],
   ['/matches', 'common.nav.matches'], ['/chats', 'common.nav.chats'], ['/calls', 'common.nav.calls'],
-  ['/earnings', 'common.nav.earnings'], ['/wallet', 'common.nav.coin_packages'], ['/featured-spotlight', 'common.nav.featured_spotlight'], ['/notifications', 'common.nav.notifications'],
+  ['/earnings', 'common.nav.earnings'], ['/wallet', 'common.nav.coin_packages'], ['/referrals', 'common.nav.referrals'], ['/featured-spotlight', 'common.nav.featured_spotlight'], ['/notifications', 'common.nav.notifications'],
   ['/profile', 'common.nav.my_profile'], ['/settings', 'common.nav.settings'], ['/safety', 'common.nav.safety_center'], ['/safety#blocked-profiles', 'common.nav.blocked_profiles'], ['/help', 'common.nav.help_faq'], ['/contact-us', 'common.nav.contact_us'],
 ] as const;
 /** Browser-tab names for pages without a dedicated title (English shows them lowercase, as the route name). */
@@ -119,7 +122,7 @@ const PAGE_NAME_KEYS: Record<string, MessageKey> = {
   home: 'common.page_name.home', explore: 'common.page_name.explore', likes: 'common.page_name.likes', matches: 'common.page_name.matches', online: 'common.page_name.online',
   calls: 'common.page_name.calls', earnings: 'common.page_name.earnings', wallet: 'common.page_name.wallet', notifications: 'common.page_name.notifications', profile: 'common.page_name.profile',
   edit: 'common.page_name.edit', settings: 'common.page_name.settings', safety: 'common.page_name.safety', login: 'common.page_name.login', register: 'common.page_name.register',
-  'featured-spotlight': 'common.page_name.featured_spotlight', 'host-plans': 'common.page_name.host_plans',
+  'featured-spotlight': 'common.page_name.featured_spotlight', referrals: 'common.page_name.referrals', 'host-plans': 'common.page_name.host_plans',
 };
 function customerProfile(user: Customer) {
   return {
@@ -480,7 +483,7 @@ function App() {
         <Route path="/welcome" element={<Navigate to="/" replace />} />
         <Route path="/login" element={<AuthPage mode="login" />} />
         <Route path="/register" element={<AuthPage mode="register" />} />
-        <Route path="/home" element={<Protected><HomePage unreadChats={unreadChats} /></Protected>} />
+        <Route path="/home" element={<Protected><HomePage /></Protected>} />
         <Route path="/featured-spotlight" element={<Protected><Suspense fallback={pageLoadingFallback}><FeaturedSpotlightPage /></Suspense></Protected>} />
         <Route path="/u/:id" element={<Protected><HomeMemberProfilePage /></Protected>} />
         <Route path="/home/profile/:id" element={<Protected><HomeMemberProfilePage /></Protected>} />
@@ -495,15 +498,16 @@ function App() {
         <Route path="/calls" element={<Protected><CallsPage /></Protected>} />
         <Route path="/earnings" element={<Protected allowHostTermsLock><HostOnlyEarningsRoute /></Protected>} />
         <Route path="/ratings" element={<Protected><HostOnlyRoute><Suspense fallback={pageLoadingFallback}><HostRatingsPage /></Suspense></HostOnlyRoute></Protected>} />
+        <Route path="/referrals" element={<Protected><BoyOnlyRoute><Suspense fallback={pageLoadingFallback}><ReferralsPage /></Suspense></BoyOnlyRoute></Protected>} />
         <Route path="/wallet" element={<Protected><WalletPage /></Protected>} />
         <Route path="/coin-packages" element={<Navigate to="/wallet" replace />} />
         <Route path="/host-plans" element={<Protected><HostPlansPage /></Protected>} />
         <Route path="/premium" element={<Navigate to="/wallet" replace />} />
-        <Route path="/notifications" element={<Protected><NotificationsPage /></Protected>} />
+        <Route path="/notifications" element={<Protected allowHostTermsLock><NotificationsPage /></Protected>} />
         <Route path="/profile" element={<Protected><ProfilePage /></Protected>} />
         <Route path="/edit" element={<Protected><EditPage /></Protected>} />
         <Route path="/settings" element={<Protected><SettingsPage /></Protected>} />
-        <Route path="/safety" element={<Protected><SafetyPage /></Protected>} />
+        <Route path="/safety" element={<Protected allowHostTermsLock><SafetyPage /></Protected>} />
         <Route path="/contact-us/:reference?" element={<Suspense fallback={pageLoadingFallback}><ContactUsPage /></Suspense>} />
         <Route path="/verification-pending" element={<VerificationPendingRoute />} />
         <Route path="/account-deactivated" element={<AccountLockRoute lock="deactivated" />} />
@@ -521,6 +525,8 @@ function App() {
 function usePresence() {
   const online = useDemoStore((state) => state.online);
   const setOnline = useDemoStore((state) => state.setOnline);
+  const setCallReadiness = useDemoStore((state) => state.setCallReadiness);
+  const [ringReason, setRingReason] = useState<CallReadinessReason | null>(null);
   const saving = useRef(false);
   const toggle = useCallback(async () => {
     if (online === null || saving.current) return;
@@ -532,12 +538,30 @@ function usePresence() {
       setOnline(result.online);
     } catch (cause) {
       setOnline(!next);
+      if (next && cause instanceof ApiRequestError && cause.status === 409 && cause.code === 'ring_device_required') {
+        const reason = (cause.payload as { reason?: unknown } | undefined)?.reason;
+        const known: CallReadinessReason = reason === 'notifications_denied' || reason === 'call_alerts_blocked' ? reason : 'no_device';
+        setCallReadiness({ ready: false, reason: known });
+        setRingReason(known);
+        return;
+      }
       showToast({ type: 'warning', title: "Status not changed", message: cause instanceof Error && cause.message ? cause.message : "Your online status could not be updated." });
     } finally {
       saving.current = false;
     }
-  }, [online, setOnline]);
-  return { online, toggle };
+  }, [online, setOnline, setCallReadiness]);
+  // Re-reads her readiness from the server (she may have just installed the app); undefined when the read failed.
+  const refreshReadiness = useCallback(async () => {
+    try {
+      const { profile: me } = await customerApi.home();
+      setOnline(me.online);
+      setCallReadiness(me.call_readiness ?? null);
+      return me.call_readiness ?? null;
+    } catch {
+      return undefined;
+    }
+  }, [setOnline, setCallReadiness]);
+  return { online, toggle, ringReason, openRingDialog: setRingReason, refreshReadiness };
 }
 
 /** Asks a girl to confirm before her online status changes; one tap on the confirm button applies it. */
@@ -548,6 +572,22 @@ function PresenceConfirmDialog({ goingOnline, onConfirm, onCancel }: { goingOnli
     <h2 id="nc-presence-confirm-title">{goingOnline ? "Go online?" : "Go offline?"}</h2>
     <p id="nc-presence-confirm-text">{goingOnline ? "Boys will see you in Active Girls and can call you. They will also be told that you are online now. Answer calls in the LUVZY mobile app." : "You will be hidden from Active Girls and boys cannot call you until you go online again."}</p>
     <div className="nc-presence-confirm-actions"><button type="button" className="btn outline" onClick={onCancel}>{"Cancel"}</button><button type="button" className={`btn primary ${goingOnline ? 'nc-presence-go-online' : ''}`} onClick={onConfirm}>{goingOnline ? "Go online" : "Go offline"}</button></div>
+  </section></ModalPortal>;
+}
+
+const RING_PHONE_TEXT: Record<CallReadinessReason, string> = {
+  no_device: "Install the LUVZY app on your Android phone, sign in with this account and allow notifications. Calls ring on your phone.",
+  notifications_denied: "Allow notifications for LUVZY in your phone settings. Calls ring through notifications.",
+  call_alerts_blocked: "Turn on the Incoming calls notification category for LUVZY in your phone settings.",
+};
+
+/** Explains why a girl cannot go online from the website yet: calls ring on her phone. No delivery guarantee is promised. */
+function RingPhoneRequiredDialog({ reason, onClose }: { reason: CallReadinessReason; onClose: () => void }) {
+  useDialogAccessibility(true, onClose);
+  return <ModalPortal onClick={onClose}><section className="dialog-card nc-presence-confirm" role="dialog" aria-modal="true" aria-labelledby="nc-ring-phone-title" aria-describedby="nc-ring-phone-text" onClick={(event) => event.stopPropagation()}>
+    <h2 id="nc-ring-phone-title">{"Your phone must be ready to go online"}</h2>
+    <p id="nc-ring-phone-text">{RING_PHONE_TEXT[reason]}</p>
+    <div className="nc-presence-confirm-actions"><button type="button" className="btn outline" onClick={onClose}>{"OK"}</button><a className="btn primary" href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer" onClick={onClose}>{"How to install"}</a></div>
   </section></ModalPortal>;
 }
 
@@ -562,6 +602,9 @@ function Header({ unreadChats }: { unreadChats: number | null }) {
   const memberReady = accountSignedIn && !waitingForVerification;
   const signedIn = memberReady || restoring !== null;
   const presence = usePresence();
+  const callReadiness = useDemoStore((state) => state.callReadiness);
+  // Offline girl whose phone cannot ring yet: the switch is blocked and explained. Going offline always works.
+  const phoneNeeded = presence.online === false && callReadiness?.ready === false;
   const walletBalance = useWalletStore((state) => state.balance);
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -639,7 +682,7 @@ function Header({ unreadChats }: { unreadChats: number | null }) {
     // Presence lives on the server; girls read their current status once per sign-in and after a realtime hint.
     if (!memberReady || role !== 'girl') return;
     let current = true;
-    void customerApi.home().then(({ profile: me }) => { if (current) useDemoStore.getState().setOnline(me.online); }).catch(() => undefined);
+    void customerApi.home().then(({ profile: me }) => { if (!current) return; useDemoStore.getState().setOnline(me.online); useDemoStore.getState().setCallReadiness(me.call_readiness ?? null); }).catch(() => undefined);
     return () => { current = false; };
   }, [memberReady, role, presenceVersion]);
   const letter = profile.name.trim().charAt(0).toUpperCase() || 'L';
@@ -655,7 +698,7 @@ function Header({ unreadChats }: { unreadChats: number | null }) {
     {signedIn ? <MaybeSkeleton skeleton={restoring !== null} label=""><nav className="top-nav" aria-label={"Main navigation"}>{menu.filter(([path]) => navLinkVisible(path, profile.role)).map(([path, label, Icon]) => <NavLink key={path} to={path} label={t(label)} icon={<Icon size={17} />} unreadCount={path === '/chats' ? unreadChats : null} />)}</nav></MaybeSkeleton> : <nav className="landing-nav" aria-label={"Landing page"}><a href={landingHref('how-it-works')}>{"How it works"}</a><a href={landingHref('why-luvzy')}>{"Why LUVZY"}</a><a href={landingHref('your-safety')}>{"Your safety"}</a><a href={landingHref('faqs')}>{"FAQs"}</a></nav>}
     <div className="top-right">
       {signedIn ? <MaybeSkeleton skeleton={restoring !== null} label=""><>
-        {profile.role === 'girl' ? <button className="nc-status-switch" role="switch" aria-checked={presence.online === true} aria-label={presence.online === null ? "Checking your status" : presence.online ? "You are online. Switch to go offline" : "You are offline. Switch to go online"} disabled={presence.online === null} onClick={() => setPresenceConfirmOpen(true)}><span className="nc-status-track" aria-hidden="true"><span className="nc-status-thumb" /></span><span className="nc-status-label">{presence.online === null ? "Checking…" : presence.online ? "Online" : "Offline"}</span></button> : walletBalance !== null && shownCoins < 100 ? <div className="nc-wallet-alert-wrap" ref={walletAlertRef}>
+        {profile.role === 'girl' ? <button className="nc-status-switch" role="switch" aria-checked={presence.online === true} aria-label={presence.online === null ? "Checking your status" : presence.online ? "You are online. Switch to go offline" : "You are offline. Switch to go online"} aria-disabled={phoneNeeded ? true : undefined} disabled={presence.online === null} onClick={() => { if (!phoneNeeded) { setPresenceConfirmOpen(true); return; } void presence.refreshReadiness().then((fresh) => { if (fresh === undefined) presence.openRingDialog(callReadiness?.reason ?? 'no_device'); else if (fresh === null || fresh.ready) setPresenceConfirmOpen(true); else presence.openRingDialog(fresh.reason ?? 'no_device'); }); }}><span className="nc-status-track" aria-hidden="true"><span className="nc-status-thumb" /></span><span className="nc-status-label">{presence.online === null ? "Checking…" : presence.online ? "Online" : "Offline"}</span>{phoneNeeded && <span className="nc-status-hint">{"Phone needed"}</span>}</button> : walletBalance !== null && shownCoins < 100 ? <div className="nc-wallet-alert-wrap" ref={walletAlertRef}>
           <button type="button" className={`nc-header-wallet is-low${walletAlertOpen ? ' is-open' : ''}`} aria-label={t(walletAlertOpen ? 'common.wallet.low_balance_close_aria' : 'common.wallet.low_balance_open_aria', { coins: shownCoins })} aria-expanded={walletAlertOpen} aria-controls="nc-low-balance-popover" onClick={() => setWalletAlertOpen((open) => !open)}><Coins size={17} /> <span>{formatNumber(shownCoins)}</span><i aria-hidden="true">!</i></button>
           {walletAlertOpen && <section className="nc-low-balance-popover" id="nc-low-balance-popover" role="dialog" aria-labelledby="nc-low-wallet-title">
             <header className="nc-low-wallet-heading"><h2 id="nc-low-wallet-title">{"Your Luvzy Wallet"}</h2><span>{"Low Balance"}</span></header>
@@ -672,6 +715,7 @@ function Header({ unreadChats }: { unreadChats: number | null }) {
     {signedIn && menuOpen && <nav ref={siteMenuRef} className="nc-site-menu" aria-label={"All website sections"}>{allLinks.filter(([path]) => navLinkVisible(path, profile.role)).map(([path, label]) => path === '/wallet' && profile.role === 'girl' ? ['/host-plans', 'common.nav.host_plans'] as const : [path, label] as const).filter(([path]) => path !== '/featured-spotlight' || profile.role === 'boy').map(([path, label]) => <Link onClick={() => setMenuOpen(false)} key={path} to={path}>{t(label)}<ArrowRight size={14} /></Link>)}<Link to="/settings" onClick={() => setMenuOpen(false)}>{"Preferences"} <Settings size={15} /></Link><button type="button" className="nc-site-menu-logout" disabled={signingOut} onClick={() => void signOutNow().then((done) => { if (done) setMenuOpen(false); })}>{signingOut ? "Logging out…" : "Log out"} <LogOut size={15} aria-hidden="true" /></button></nav>}
 
     {presenceConfirmOpen && presence.online !== null && <PresenceConfirmDialog goingOnline={!presence.online} onCancel={() => setPresenceConfirmOpen(false)} onConfirm={() => { setPresenceConfirmOpen(false); void presence.toggle(); }} />}
+    {presence.ringReason && <RingPhoneRequiredDialog reason={presence.ringReason} onClose={() => presence.openRingDialog(null)} />}
     {!signedIn && menuOpen && <nav ref={siteMenuRef} className="landing-mobile-dropdown" aria-label={"Website links"}>{([['how-it-works', 'common.landing_nav.how_it_works'], ['why-luvzy', 'common.landing_nav.why_luvzy'], ['your-safety', 'common.landing_nav.your_safety'], ['faqs', 'common.landing_nav.faqs']] as const).map(([section, label]) => <a key={section} href={landingHref(section)} onClick={() => setMenuOpen(false)}>{t(label)}<ArrowRight size={14} /></a>)}<Link to="/help" onClick={() => setMenuOpen(false)}>{"Help & FAQ"}<ArrowRight size={14} /></Link><Link to="/privacy-policy" onClick={() => setMenuOpen(false)}>{"Privacy policy"}<ArrowRight size={14} /></Link><Link to="/terms" onClick={() => setMenuOpen(false)}>{"Terms of service"}<ArrowRight size={14} /></Link><Link to="/community-guidelines" onClick={() => setMenuOpen(false)}>{"Community Guidelines"}<ArrowRight size={14} /></Link><Link to="/login" onClick={() => setMenuOpen(false)}>{"Sign in"}<ArrowRight size={14} /></Link><Link to="/register" onClick={() => setMenuOpen(false)}>{"Join now"}<ArrowRight size={14} /></Link></nav>}
   </header>;
 }
@@ -707,7 +751,7 @@ function BottomNav({ unreadChats }: { unreadChats: number | null }) {
   return <nav className="bottom-nav" aria-label={"Mobile app navigation"}><MaybeSkeleton skeleton={restoring !== null} label="">{tabs.filter(([path]) => navLinkVisible(path, profile.role)).map(([path, label, Icon]) => <Link key={path} to={path} className={`bottom-btn ${location.pathname.startsWith(path) ? 'active' : ''}`} aria-label={path === '/chats' && (unreadChats ?? 0) > 0 ? t('common.nav.item_unread', { label: t(label), unread: unreadChats ?? 0 }) : undefined}><Icon size={19} /><span>{t(label)}</span>{path === '/chats' && (unreadChats ?? 0) > 0 && <span className="nc-chat-unread-badge" aria-hidden="true">{(unreadChats ?? 0) > 99 ? '99+' : unreadChats}</span>}</Link>)}</MaybeSkeleton></nav>;
 }
 
-/** `allowHostTermsLock`: a verified girl who has not accepted the current Host Terms may still open this page (Earnings only). A pending girl never may. */
+/** `allowHostTermsLock`: a verified girl who has not accepted the current Host Terms may still open this page (Earnings, Notifications, Safety). A pending girl never may. */
 function Protected({ children, allowHostTermsLock = false }: { children: React.ReactNode; allowHostTermsLock?: boolean }) {
   const { signedIn, authStatus, profile } = useDemoStore();
   const location = useLocation();
@@ -960,6 +1004,11 @@ function HostOnlyRoute({ children }: { children: React.ReactNode }) {
   return role === 'girl' ? <>{children}</> : <Navigate to="/home" replace />;
 }
 
+function BoyOnlyRoute({ children }: { children: React.ReactNode }) {
+  const role = useDemoStore((state) => state.profile.role);
+  return role === 'girl' ? <Navigate to="/home" replace /> : <>{children}</>;
+}
+
 function BoyOnlyExploreRoute() {
   const role = useDemoStore((state) => state.profile.role);
   return role === 'girl' ? <Navigate to="/home" replace /> : <ProfileDirectoryPage mode="explore" />;
@@ -1004,12 +1053,20 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const pendingRegistration = useRegistrationStore((state) => state.pending);
   const beginRegistration = useRegistrationStore((state) => state.begin);
   const clearRegistration = useRegistrationStore((state) => state.clear);
+  const referralCode = useRegistrationStore((state) => state.referralCode);
+  const setReferralCode = useRegistrationStore((state) => state.setReferralCode);
+  const clearReferral = useRegistrationStore((state) => state.clearReferral);
+  const [searchParams] = useSearchParams();
+  const refParam = register ? searchParams.get('ref') : null;
+  // A ?ref= link prefills the optional referral field; the code waits in sessionStorage until the member registers.
+  useEffect(() => { if (refParam !== null) { const code = normalizeReferralCode(refParam); if (code) setReferralCode(code); } }, [refParam, setReferralCode]);
   const initialPhone = routeState?.phone ?? (register ? pendingRegistration?.phone : undefined) ?? '';
   const [phoneDigits, setPhoneDigits] = useState(() => initialPhone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').slice(0, 10));
   const [otpDigits, setOtpDigits] = useState('');
   const [fullName, setFullName] = useState('');
   const [city, setCity] = useState(DEFAULT_CITY);
   const [adultConsent, setAdultConsent] = useState(false);
+  const [dateOfBirth, setDateOfBirth] = useState('');
   const [accountType, setAccountType] = useState<Role | ''>('girl');
   const [linkEmailValue, setLinkEmailValue] = useState('');
   const [linkPasswordValue, setLinkPasswordValue] = useState('');
@@ -1025,7 +1082,7 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const registrationToken = register ? pendingRegistration?.token ?? '' : '';
   const registrationIntent = routeState?.registrationIntent === true;
   const registrationVerified = Boolean(registrationChallengeId && registrationToken && phoneDigits.length === 10);
-  const registrationReady = Boolean(fullName.trim().length >= 2 && accountType && adultConsent);
+  const registrationReady = Boolean(fullName.trim().length >= 2 && accountType && adultConsent && dateOfBirthError(dateOfBirth) === null);
   const signIn = useDemoStore((state) => state.signIn);
   const authStatus = useDemoStore((state) => state.authStatus);
   const otpStep = register ? !registrationVerified && otpRequested : otpRequested || linkOtpRequested;
@@ -1085,6 +1142,8 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     if (field === 'adult_consent' && fieldErrors.adult_consent?.length) return "Please confirm you are 18 or older to create an account.";
     return fieldErrors[field]?.[0];
   }
+  // Server error wins; otherwise explain a typed-in date that keeps Create account disabled (never "required" before input).
+  const dobInlineError = getFieldError('date_of_birth') ?? (dateOfBirth ? dateOfBirthError(dateOfBirth) ?? undefined : undefined);
   function clearFieldError(field: string) {
     setFieldErrors((current) => {
       if (!(field in current)) return current;
@@ -1098,7 +1157,7 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       // A field error with no input on the current step (for example an expired phone verification while creating
       // the account) is shown as the form message, so a failed request never looks like nothing happened.
       const shownFields = new Set(register && registrationVerified
-        ? ['name', 'city', 'account_type', 'adult_consent']
+        ? ['name', 'city', 'account_type', 'adult_consent', 'date_of_birth', ...(accountType === 'boy' ? ['referral_code'] : [])]
         : [otpStep ? 'otp' : 'phone', ...(accountLink ? ['email', 'password'] : [])]);
       const hiddenMessage = Object.entries(cause.fieldErrors).find(([field, messages]) => !shownFields.has(field) && messages?.length)?.[1]?.[0];
       setFieldErrors(cause.fieldErrors);
@@ -1127,7 +1186,11 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   }
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (register && registrationVerified && !registrationReady) return;
+    if (register && registrationVerified && !registrationReady) {
+      const dobMessage = dateOfBirthError(dateOfBirth);
+      if (dobMessage) setFieldErrors({ date_of_birth: [dobMessage] });
+      return;
+    }
     setError(''); if (!otpStep) setNotice(''); setFieldErrors({}); setBusy(true);
     const form = new FormData(event.currentTarget);
     const email = String(form.get('email') ?? '').trim().toLowerCase();
@@ -1168,7 +1231,10 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           account_type: accountType as Role,
           notifications_enabled: Boolean(form.get('notifications_enabled')),
           adult_consent: adultConsent,
+          date_of_birth: dateOfBirth,
+          ...(accountType === 'boy' && referralCode ? { referral_code: referralCode } : {}),
         })).user;
+        clearReferral();
       } else if (accountLink) {
         const phone = `+91${mobile}`;
         if (!linkOtpRequested) {
@@ -1225,9 +1291,11 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       {register && registrationVerified && <p className="nc-auth-notice" role="status">{t('registration.form.phone_verified', { phone: phoneDigits })}</p>}
       {register && registrationVerified && <>
         <Field label={"Full name"} required error={getFieldError('name')}><input name="name" autoComplete="name" maxLength={120} required value={fullName} aria-invalid={Boolean(getFieldError('name'))} onChange={(event) => { setFullName(event.currentTarget.value); clearFieldError('name'); }} /></Field>
+        <Field label={"Date of birth"} required error={dobInlineError}><input name="date_of_birth" type="date" autoComplete="off" inputMode="none" required min={registrationDobBounds().min} max={registrationDobBounds().max} value={dateOfBirth} aria-invalid={Boolean(dobInlineError)} onChange={(event) => { setDateOfBirth(event.currentTarget.value); clearFieldError('date_of_birth'); }} {...pickerOnlyDateProps((value) => { setDateOfBirth(value); clearFieldError('date_of_birth'); })} /></Field>
         <Field label={"City"} error={getFieldError('city')}><input name="city" autoComplete="address-level2" maxLength={120} value={city} aria-invalid={Boolean(getFieldError('city'))} onChange={(event) => { setCity(event.currentTarget.value); clearFieldError('city'); }} /></Field>
 
         <fieldset className={`nc-profile-type${getFieldError('account_type') ? ' is-invalid' : ''}`} aria-invalid={Boolean(getFieldError('account_type'))} aria-describedby={getFieldError('account_type') ? 'account-type-error' : undefined}><legend>{"Profile type"} <i>*</i></legend><div className="nc-profile-toggle" role="group" aria-label={"Profile type"}><button type="button" className={accountType === 'boy' ? 'selected' : ''} aria-pressed={accountType === 'boy'} onClick={() => { setAccountType('boy'); clearFieldError('account_type'); }}>{"Boy"}</button><button type="button" className={accountType === 'girl' ? 'selected' : ''} aria-pressed={accountType === 'girl'} onClick={() => { setAccountType('girl'); clearFieldError('account_type'); }}>{"Girl"}</button></div>{getFieldError('account_type') && <small id="account-type-error" className="nc-field-error" role="alert">{getFieldError('account_type')}</small>}</fieldset>
+        {accountType === 'boy' && <Field label={"Referral code (optional)"} error={getFieldError('referral_code')}><input name="referral_code" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={16} value={referralCode} aria-invalid={Boolean(getFieldError('referral_code'))} onChange={(event) => { setReferralCode(event.currentTarget.value); clearFieldError('referral_code'); }} /></Field>}
       </>}
       {accountLink && !otpStep && <Field label={"Current account password"} required error={fieldErrors.password?.[0]}><input name="password" type="password" autoComplete="current-password" value={linkPasswordValue} aria-invalid={Boolean(fieldErrors.password)} onChange={(event) => { setLinkPasswordValue(event.currentTarget.value); clearFieldError('password'); }} /></Field>}
       {(!register || !registrationVerified) && !otpStep && <Field label={"Mobile number"} required error={fieldErrors.phone?.[0]}><div className="nc-phone-input"><span aria-hidden="true">+91</span><input name="mobile" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder={"10-digit mobile number"} value={phoneDigits} aria-invalid={Boolean(fieldErrors.phone)} onChange={(event) => updatePhone(event.currentTarget.value)} /></div></Field>}
@@ -1243,9 +1311,8 @@ function Field({ label, required, error, children }: { label: string; required?:
   return <label className={`field nc-field${error ? ' is-invalid' : ''}`}><span>{label}{required && <i> *</i>}</span>{children}{error && <small className="nc-field-error" role="alert">{error}</small>}</label>;
 }
 
-function HomePage({ unreadChats }: { unreadChats: number | null }) {
+function HomePage() {
   const { profile } = useDemoStore();
-  const [activeSummary, setActiveSummary] = useState<{ online: number; featured: { name: string; photo: string | null } | null }>({ online: 0, featured: null });
   const [spotlightProfile, setSpotlightProfile] = useState<HomeProfile | null>(null);
   const [spotlightBooking, setSpotlightBooking] = useState<SpotlightBooking | null>(null);
   const [spotlightSettings, setSpotlightSettings] = useState<SpotlightSettings | null>(null);
@@ -1316,14 +1383,14 @@ function HomePage({ unreadChats }: { unreadChats: number | null }) {
   const spotlightLoading = !featuredSettled || !spotlightSettled;
   // Only boys buy a Spotlight; the team picks the featured girls. can_book === false from the API closes it for a boy too.
   const canBookSpotlight = profile.role === 'boy' && spotlightSettings?.can_book !== false;
-  // The hero does not wait for the likes list: its "Liked You" count has its own loading placeholder.
-  const homeHeroLoading = !activeSettled || unreadChats === null;
+  // The hero does not wait for the likes list.
+  const homeHeroLoading = !activeSettled;
   const randomCall = <CallButton person={randomCallPlaceholder} featured label={"Start Random Call"} />;
   return <section className="page nc-home">
     {homeHeroLoading
-      ? <SkeletonScope label="Loading Home overview"><HomeCallHero skeleton profile={{ ...profile, photo: SKELETON_IMAGE }} targetType={profile.role === 'girl' ? 'boy' : 'girl'} onlineCount={128} likedYouCount={24} unreadChats={3} randomCall={randomCall} /></SkeletonScope>
-      : <HomeCallHero profile={profile} targetType={profile.role === 'girl' ? 'boy' : 'girl'} onlineCount={activeSummary.online} likedYouCount={likedYou === null ? null : likedYou.total ?? 'unavailable'} unreadChats={unreadChats} randomCall={randomCall} />}
-    <HomeActiveProfilesSection key={profile.role} targetType={profile.role === 'girl' ? 'boy' : 'girl'} onSummary={setActiveSummary} onSettled={markActiveSettled} />
+      ? <SkeletonScope label="Loading Home overview"><HomeCallHero skeleton profile={{ ...profile, photo: SKELETON_IMAGE }} randomCall={randomCall} /></SkeletonScope>
+      : <HomeCallHero profile={profile} randomCall={randomCall} />}
+    <HomeActiveProfilesSection key={profile.role} targetType={profile.role === 'girl' ? 'boy' : 'girl'} onSettled={markActiveSettled} />
     {profile.role === 'boy' && <section className="nc-random-call nc-random-call-home" aria-labelledby="home-random-title">
       <div className="nc-random-mark"><Video size={28}/></div>
       <div className="nc-random-copy"><span className="nc-random-tag">{"✦ EXPLORE A SURPRISE CONNECTION"}</span><h2 id="home-random-title">{"Random Video Calls"}</h2><p>{"Get a surprise suggestion from active profiles and start a spontaneous video call."}</p></div>
@@ -1344,7 +1411,7 @@ function HomePage({ unreadChats }: { unreadChats: number | null }) {
   </section>;
 }
 
-function HomeActiveProfilesSection({ targetType, onFavoriteChange, onSummary, onSettled }: { targetType: Role; onFavoriteChange?: () => void; onSummary: (summary: { online: number; featured: { name: string; photo: string | null } | null }) => void; onSettled?: () => void }) {
+function HomeActiveProfilesSection({ targetType, onFavoriteChange, onSummary, onSettled }: { targetType: Role; onFavoriteChange?: () => void; onSummary?: (summary: { online: number; featured: { name: string; photo: string | null } | null }) => void; onSettled?: () => void }) {
   const t = englishText;
   const trackRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
@@ -1370,7 +1437,7 @@ function HomeActiveProfilesSection({ targetType, onFavoriteChange, onSummary, on
       const online = result.data.filter((person) => person.online);
       setActiveProfiles(online);
       setOnlineCount(result.online_count);
-      onSummary({ online: result.online_count, featured: online[0] ? { name: online[0].name, photo: online[0].photo } : null });
+      onSummary?.({ online: result.online_count, featured: online[0] ? { name: online[0].name, photo: online[0].photo } : null });
       hasSuccessfulLoad.current = true;
     } catch {
       if (generation !== requestGeneration.current || controller.signal.aborted || hasSuccessfulLoad.current) return;
@@ -1427,7 +1494,7 @@ function HomeActiveProfilesSection({ targetType, onFavoriteChange, onSummary, on
   const shownOnline = loading ? 24 : onlineCount;
   const content = <>
     <div className="nc-connect-head">
-      <div><span className="nc-connect-kicker"><i className="nc-connect-pulse" /> <TextWithLinks k="home.active.kicker" params={{ live: <b>{"LIVE"}</b> }} /></span><h2 id="home-connect-title">{targetType === 'boy' ? "Active Boys" : "Active Girls"}</h2><p>{"Explore adult members who are online now."}</p></div>
+      <div><span className="nc-connect-kicker"><i className="nc-connect-pulse" /> <TextWithLinks k="home.active.kicker" params={{ live: <b>{"LIVE"}</b> }} /></span><h2 id="home-connect-title">{targetType === 'boy' ? "Active Boys" : "Active Girls"}</h2><p>{"Explore members who are online now."}</p></div>
       <div className="nc-connect-tools"><span className={`nc-connect-count${shownOnline === 0 ? ' is-empty' : ''}`}><i className="nc-activity-online" /> {t('home.active.count', { number: shownOnline })}</span>{!error && shownOnline > 0 && <Link className="nc-interested-all nc-online-all" to="/online">{"View all online"} <ArrowRight size={17} aria-hidden="true" /></Link>}{shownProfiles.length > 1 && <div className="nc-active-scroll-controls" aria-label={"Scroll active profiles"}><button type="button" aria-label={"Show previous profiles"} onClick={() => scrollProfiles(-1)}><ArrowLeft size={17}/></button><button type="button" aria-label={"Show more profiles"} onClick={() => scrollProfiles(1)}><ArrowRight size={17}/></button></div>}</div>
     </div>
     {error ? <div className="nc-home-empty" role="alert"><p>{"Active profiles could not be loaded."}</p><button className="btn outline" type="button" onClick={() => void loadActiveProfiles()}>{"Try again"}</button></div> : shownProfiles.length ? <div className="nc-active-carousel"><div id="active-profiles-track" className="nc-dashboard-people nc-active-track" ref={trackRef} role="region" aria-label={targetType === 'boy' ? "Online boys profiles" : "Online girls profiles"} tabIndex={0}>{shownProfiles.map((person, index) => {
@@ -1460,7 +1527,7 @@ function HomeActiveProfilesSection({ targetType, onFavoriteChange, onSummary, on
       </article>;
     })}</div></div> : <div className="nc-active-empty" aria-live="polite">
       <div className="nc-active-empty-art" aria-hidden="true"><span className="nc-active-empty-glow"/><span className="nc-active-empty-icon"><UsersRound size={28}/></span><i className="nc-active-empty-dot"/></div>
-      <div className="nc-active-empty-copy"><span className="nc-active-empty-kicker">{"A QUIET MOMENT"}</span><h3>{"No eligible profiles are online"}</h3><p>{"Adult members appear here when they’re online."}</p></div>
+      <div className="nc-active-empty-copy"><span className="nc-active-empty-kicker">{"A QUIET MOMENT"}</span><h3>{"No eligible profiles are online"}</h3><p>{"Members appear here when they’re online."}</p></div>
       <button className="nc-active-empty-refresh" type="button" onClick={() => void loadActiveProfiles()}><RefreshCw size={16}/> {"Check again"}</button>
     </div>}
   </>;
@@ -1694,6 +1761,8 @@ function StoryRingCover({ story, fallback }: { story: HomeStory; fallback: React
     : <img src={story.media_url} alt="" loading="lazy" onError={() => setFailed(true)} />;
 }
 
+const STORIES_VISIBILITY_REFRESH_MS = 30_000;
+
 function HomeStories() {
   const t = englishText;
   const { profile } = useDemoStore();
@@ -1726,10 +1795,13 @@ function HomeStories() {
   const viewedStoryIds = useRef(new Set<number>());
   // Only the newest load may write results, so a late (silent) refresh never overwrites a newer filter's stories.
   const storiesGeneration = useRef(0);
+  // When the strip last started loading; coming back to the tab reloads it only when this is 30 s old.
+  const lastLoadAt = useRef(Date.now());
 
   // `silent` refreshes the strip in the background (after an upload) without swapping it back to the skeleton.
   const loadStories = useCallback(async (selectedFilter: 'all' | 'following' = filter, silent = false) => {
     const generation = ++storiesGeneration.current;
+    lastLoadAt.current = Date.now();
     if (!silent) {
       setLoading(true);
       setError('');
@@ -1768,6 +1840,13 @@ function HomeStories() {
     }
   }, [filter]);
   useRealtimeRefresh(['stories'], () => { void loadStories(filter, true); });
+  useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastLoadAt.current >= STORIES_VISIBILITY_REFRESH_MS) void loadStories(filter, true);
+    };
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => document.removeEventListener('visibilitychange', refreshWhenVisible);
+  }, [filter, loadStories]);
   const loadMoreStories = async () => {
     if (!nextCursor || loadingMore) return;
     const generation = storiesGeneration.current;
@@ -2451,17 +2530,12 @@ function HomeStoryViewer({ groups, initialUserId, settings, viewedIds, onClose, 
   </section></div>, document.body);
 }
 
-/** `skeleton`: rendered inside a SkeletonScope with placeholder numbers, so it must not request the hero image. */
-function HomeCallHero({ profile, targetType, onlineCount, likedYouCount, unreadChats, randomCall, skeleton = false }: { profile: { name: string; photo?: string; role?: Role }; targetType: Role; onlineCount: number | null; likedYouCount: number | 'unavailable' | null; unreadChats: number | null; randomCall: React.ReactNode; skeleton?: boolean }) {
+/** `skeleton`: rendered inside a SkeletonScope, so it must not request the hero image. */
+function HomeCallHero({ profile, randomCall, skeleton = false }: { profile: { name: string; photo?: string; role?: Role }; randomCall: React.ReactNode; skeleton?: boolean }) {
   const t = englishText;
-  const activityLoading = skeleton || onlineCount === null || likedYouCount === null || unreadChats === null;
-  const activityLabel = (value: number | 'unavailable' | null, label: string) => value === null
-    ? <SkeletonScope tag="span" label={label}><strong>{t('home.hero.activity_value', { number: 24, label })}</strong></SkeletonScope>
-    : value === 'unavailable' ? <strong><span aria-hidden="true">–</span><span className="sr-only">{"Unknown number of"}</span> {label}</strong> : <strong>{t('home.hero.activity_value', { number: value, label })}</strong>;
-  return <section className="nc-home-hero" aria-labelledby="home-welcome-title">
-    <div className="nc-home-hero-copy"><span className="nc-home-hero-eyebrow">{"YOUR VIDEO DATING COMMUNITY"}</span><h1 id="home-welcome-title"><TextWithLinks k="home.hero.greeting" params={{ name: <em>{t('home.hero.greeting_name', { name: profile.name.split(' ')[0] })}</em> }} /> </h1><p>{"Meet new people, start a video call, chat, and make real connections."}</p><div className="nc-home-hero-actions">{randomCall}{profile.role !== 'girl' && <Link className="nc-home-discover-button" to="/explore"><Compass size={18} /> {"Explore People"}</Link>}</div></div>
+  return <section className="nc-home-hero nc-home-hero--no-promo" aria-labelledby="home-welcome-title">
+    <div className="nc-home-hero-copy"><span className="nc-home-hero-eyebrow">{"A PRIVATE SPACE TO CONNECT"}</span><h1 id="home-welcome-title"><TextWithLinks k="home.hero.greeting" params={{ name: <em>{t('home.hero.greeting_name', { name: profile.name.split(' ')[0] })}</em> }} /> </h1><p>{"Meet new people, start a video call, chat, and make real connections."}</p><div className="nc-home-hero-actions">{randomCall}{profile.role !== 'girl' && <Link className="nc-home-discover-button" to="/explore"><Compass size={18} /> {"Explore People"}</Link>}</div></div>
     <div className="nc-home-hero-visual" aria-label={"Community profile preview"}><div className="nc-home-hero-orbit" /><Heart className="nc-home-hero-heart" size={36} /><div className="nc-home-hero-portrait nc-home-hero-portrait-back nc-home-hero-user-portrait">{profile.photo ? <PhotoOrFallback key={profile.photo} src={profile.photo} fallback={<span aria-hidden="true">{profile.name.trim().slice(0, 1).toUpperCase()}</span>} /> : <span aria-hidden="true">{profile.name.trim().slice(0, 1).toUpperCase()}</span>}</div><div className="nc-home-hero-portrait nc-home-hero-portrait-main"><img src={skeleton ? SKELETON_IMAGE : backendAssetUrl(HOME_HERO_FRONT_IMAGE[profile.role === 'girl' ? 'girl' : 'boy'])} alt="" /><span><UsersRound size={17} /><i /></span></div></div>
-    <aside className={`nc-today-activity${activityLoading ? ' is-loading' : ''}`} aria-label={"Community activity"} aria-busy={activityLoading}><h2><Zap size={17} /> {"Today’s Activity"}</h2>{activityLoading && <span className="sr-only" role="status">{"Loading today’s activity"}</span>}{profile.role === 'girl' ? <a><i className="nc-activity-online" /><span>{activityLabel(onlineCount, targetType === 'boy' ? "Boys Online" : "Girls Online")}</span></a> : <Link to="/explore"><i className="nc-activity-online" /><span>{activityLabel(onlineCount, targetType === 'boy' ? "Boys Online" : "Girls Online")}</span><ChevronRight size={16} /></Link>}<Link to="/likes"><Heart size={17} /><span>{activityLabel(likedYouCount, "Liked You")}</span><ChevronRight size={16} /></Link><Link to="/chats"><MessageCircle size={17} /><span>{activityLabel(unreadChats, t('home.hero.unread_chats', { count: unreadChats ?? 0 }))}</span><ChevronRight size={16} /></Link><small>{"Activity from your community"}</small></aside>
   </section>;
 }
 
@@ -2781,6 +2855,8 @@ function HomeMemberProfilePage() {
   const { id = '' } = useParams();
   const viewerRole = useDemoStore((state) => state.profile.role);
   const { pathname } = useLocation();
+  // Where the page was opened from: the canonical /u/{handle} replace below changes pathname, but Back keeps using the entry path.
+  const entryPath = useRef(pathname);
   const navigate = useNavigate();
   const [loadedDetail, setDetail] = useState<Awaited<ReturnType<typeof customerApi.homeProfile>> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -2869,7 +2945,11 @@ function HomeMemberProfilePage() {
   ].filter((fact): fact is { key: string; icon: React.ReactElement; label: string } => Boolean(fact));
 
   const page = <section className="page nc-member-profile-page">
-    <button type="button" className="nc-member-profile-back" onClick={() => navigate(-1)}><ArrowLeft size={18} /> {"Back"}</button>
+    <button type="button" className="nc-member-profile-back" onClick={() => {
+      // A profile opened directly (link, new tab) has no earlier page of ours: going back would leave the site.
+      if ((window.history.state?.idx ?? 0) > 0) navigate(-1);
+      else navigate(entryPath.current.startsWith('/home/') || viewerRole === 'girl' ? '/home' : '/explore', { replace: true });
+    }}><ArrowLeft size={18} /> {"Back"}</button>
     <div className="nc-member-profile">
       <MemberProfilePhotos name={person.name} photos={person.photo ? [person.photo] : []} />
       <article className="nc-member-profile-card" aria-labelledby="member-profile-name">
@@ -3965,6 +4045,9 @@ function CallsPage() {
   const [sort, setSort] = useState<'newest' | 'oldest'>('newest');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<CallPayload | null>(null);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [clearError, setClearError] = useState('');
   const removing = useRef(new Set<number>());
   /** Removes a finished call from this member's history only; the row comes back if the server refuses. */
   const removeCall = useCallback(async (call: CallPayload) => {
@@ -3993,6 +4076,21 @@ function CallsPage() {
       setError(cause instanceof Error && cause.message ? cause.message : "Call history could not be loaded.");
     }
   }, []);
+  /** Clears this member's finished calls up to the newest one loaded; the dialog closes only when the server accepted it. */
+  const clearHistory = async () => {
+    if (clearing || !calls.length) return;
+    setClearing(true);
+    setClearError('');
+    try {
+      await customerApi.clearCallHistory(Math.max(...calls.map((call) => call.id)));
+      setClearOpen(false);
+      await loadPage(1);
+    } catch (cause) {
+      setClearError(cause instanceof Error && cause.message ? cause.message : "Call history could not be cleared. Try again.");
+    } finally {
+      setClearing(false);
+    }
+  };
   useRealtimeRefresh(['calls'], () => { void loadPage(1); });
   useEffect(() => {
     const controller = new AbortController();
@@ -4043,7 +4141,7 @@ function CallsPage() {
         <button type="button" className={filter === 'all' ? 'active' : ''} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}><Layers3 size={18} />{"All Activity"} <span>({periodCalls.length})</span></button>
         <button type="button" className={filter === 'missed' ? 'active' : ''} aria-pressed={filter === 'missed'} onClick={() => setFilter('missed')}><Phone size={17} />{"Missed Calls"} <span>({missedCount})</span></button>
       </div>
-      <div className="nc-call-activity-tools"><label className="nc-call-search"><Search size={19} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={"Search by name..."} aria-label={"Search calls by name"} /></label><label className="nc-call-sort"><ArrowUpDown size={17} /><select value={sort} onChange={(event) => setSort(event.target.value as 'newest' | 'oldest')} aria-label={"Sort call history"}><option value="newest">{"Newest First"}</option><option value="oldest">{"Oldest First"}</option></select><ChevronDown size={16} /></label></div>
+      <div className="nc-call-activity-tools"><label className="nc-call-search"><Search size={19} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={"Search by name..."} aria-label={"Search calls by name"} /></label><label className="nc-call-sort"><ArrowUpDown size={17} /><select value={sort} onChange={(event) => setSort(event.target.value as 'newest' | 'oldest')} aria-label={"Sort call history"}><option value="newest">{"Newest First"}</option><option value="oldest">{"Oldest First"}</option></select><ChevronDown size={16} /></label>{calls.length > 0 && !skeleton && <button type="button" className="btn outline nc-call-clear" onClick={() => { setClearError(''); setClearOpen(true); }}><Trash2 size={16} aria-hidden="true" /> {"Clear history"}</button>}</div>
     </div>
 
     {error && !calls.length ? <div className="nc-call-activity-empty" role="alert"><span><Phone size={25} /></span><strong>{"Call history unavailable"}</strong><p>{error}</p><button type="button" className="btn outline" onClick={() => { setLoading(true); void loadPage(1).finally(() => setLoading(false)); }}>{"Try again"}</button></div>
@@ -4067,10 +4165,21 @@ function CallsPage() {
     {pageInfo.current < pageInfo.last && <button type="button" className="btn outline" style={{ display: 'flex', margin: '14px auto 0' }} disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Loading…" : "Load more calls"}</button>}
     {profile.role !== 'girl' && <p className="nc-call-activity-note">{"Call history · Coins are charged per started minute."}</p>}
     {selected && <ModalPortal onClick={() => setSelected(null)}><section className="dialog-card" role="dialog" aria-modal="true" aria-labelledby="call-detail-title" onClick={(event) => event.stopPropagation()}><button className="modal-close" aria-label={"Close call details"} onClick={() => setSelected(null)}><X /></button><h2 id="call-detail-title">{t(selected.type === 'video' ? 'calls.page.detail_title_video' : 'calls.page.detail_title_audio', { name: selected.peer.name })}</h2><p>{selected.status === 'ended' ? t('calls.page.detail_duration', { minutes: Math.floor(selected.duration_seconds / 60), seconds: selected.duration_seconds % 60, cost: callCostText(selected, t) }) : t('calls.page.detail_status', { status: callStatusView(selected).label, direction: selected.direction === 'incoming' ? "Incoming" : "Outgoing" })}</p><p className="call-disclaimer">{callEndReasonText(selected.end_reason, t) ?? t(selected.direction === 'incoming' ? 'calls.page.detail_note_incoming' : 'calls.page.detail_note_outgoing', { time: formatCallTimestamp(selected.created_at, t) })}</p><button className="btn outline" onClick={() => { void removeCall(selected); setSelected(null); }}>{"Remove from history"}</button></section></ModalPortal>}
+    {clearOpen && <ClearCallHistoryDialog clearing={clearing} error={clearError} onConfirm={() => void clearHistory()} onCancel={() => { if (!clearing) setClearOpen(false); }} />}
   </section>;
   return skeleton ? <SkeletonScope label="Loading calls">{page}</SkeletonScope> : page;
 }
 
+
+function ClearCallHistoryDialog({ clearing, error, onConfirm, onCancel }: { clearing: boolean; error: string; onConfirm: () => void; onCancel: () => void }) {
+  useDialogAccessibility(true, onCancel);
+  return <ModalPortal onClick={onCancel}><section className="dialog-card nc-presence-confirm" role="dialog" aria-modal="true" aria-labelledby="nc-call-clear-title" aria-describedby="nc-call-clear-text" onClick={(event) => event.stopPropagation()}>
+    <h2 id="nc-call-clear-title">{"Clear call history?"}</h2>
+    <p id="nc-call-clear-text">{"Finished calls will be removed from your call history on all your devices. A call still in progress, and any call after it, stays. This cannot be undone."}</p>
+    {error && <p role="alert" className="nc-host-plan-error">{error}</p>}
+    <div className="nc-presence-confirm-actions"><button type="button" className="btn outline" onClick={onCancel} disabled={clearing}>{"Cancel"}</button><button type="button" className="btn primary" onClick={onConfirm} disabled={clearing} aria-busy={clearing}>{clearing ? "Clearing…" : "Clear"}</button></div>
+  </section></ModalPortal>;
+}
 
 function EarningsPage() {
   const t = englishText;
@@ -4094,6 +4203,9 @@ function EarningsPage() {
   const [formMode, setFormMode] = useState<'withdrawal' | 'payout'>('withdrawal');
   const [showAccountNumber, setShowAccountNumber] = useState(false);
   const [formError, setFormError] = useState('');
+  const [cancellingId, setCancellingId] = useState<number | null>(null);
+  // Shown in the Recent Withdrawals card, beside the button that failed (not in the withdrawal or payout form).
+  const [cancelError, setCancelError] = useState('');
   // Field messages from the server (422 errors), shown under each field.
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   // The overview shows the last 7 days only (no period tabs).
@@ -4159,7 +4271,18 @@ function EarningsPage() {
   const chartView = chartLoading ? SKELETON_EARNINGS_CHART : chart;
   const chartValues = chartView?.points.map((point) => point.earnings_amount == null ? null : Number(point.earnings_amount)) ?? [];
   const chartMaximum = Math.max(...chartValues.filter((value): value is number => value !== null && Number.isFinite(value)), 0);
+  const minimumAmount = Number(overview?.withdrawal?.minimum_amount ?? eligibility?.minimum_withdrawal ?? 0);
+  const withdrawableAmount = Math.max(0, Number(overview?.withdrawable_balance ?? 0) || 0);
   const canWithdraw = eligibility?.is_eligible === true && payoutAccount?.verification_status === 'verified';
+  // Hidden without a minimum or a balance (like the app). "You can request" only when every check passes, not just the minimum.
+  const minimumProgress = !loading && Number.isFinite(minimumAmount) && minimumAmount > 0 && overview?.withdrawable_balance != null
+    ? (() => {
+      const reached = withdrawableAmount >= minimumAmount;
+      // Floor below the minimum so the bar never looks full before it is reached.
+      const percent = reached ? 100 : Math.min(99, Math.floor((withdrawableAmount / minimumAmount) * 100));
+      return { minimum: minimumAmount, current: Math.min(withdrawableAmount, minimumAmount), percent, reached, text: reached ? (canWithdraw ? "You've reached the minimum. You can request a withdrawal." : "You've reached the minimum.") : `${formatRupees((minimumAmount - withdrawableAmount).toFixed(2))} more to reach the minimum` };
+    })()
+    : null;
   const pendingWithdrawalStatuses = ['pending', 'under_review', 'approved', 'processing'];
   const recent = loading ? skeletonWithdrawals(3) : showAllWithdrawals ? withdrawals : withdrawals.slice(0, 3);
   const toggleWithdrawalForm = () => { setFormMode('withdrawal'); setFormError(''); setFieldErrors({}); setFormOpen((open) => !open || formMode !== 'withdrawal'); };
@@ -4257,6 +4380,38 @@ function EarningsPage() {
       setBusy(false);
     }
   };
+  const cancelWithdrawal = async (item: HostWithdrawalRecord) => {
+    if (cancellingId !== null) return;
+    if (!window.confirm("Cancel this withdrawal request? The amount held for it goes back to your available balance.")) return;
+    setCancellingId(item.id);
+    setCancelError('');
+    try {
+      const response = await customerApi.cancelHostWithdrawal(item.id);
+      setWithdrawals((current) => current.map((row) => row.id === item.id ? response.data : row));
+      setRefreshVersion((value) => value + 1);
+    } catch (reason) {
+      setCancelError(errorText(reason));
+      // The server answered (for example an admin reviewed it meanwhile): reload so the row shows its real status.
+      if ((reason as { status?: number } | null)?.status) setRefreshVersion((value) => value + 1);
+    } finally {
+      setCancellingId(null);
+    }
+  };
+  const paidBy = (item: HostWithdrawalRecord) => item.suggested_payout_at ? ` · usually paid by ${formatDate(item.suggested_payout_at)}` : '';
+  const withdrawalInfo = (item: HostWithdrawalRecord) => {
+    const returned = "The amount is back in your available balance.";
+    switch (item.status) {
+      case 'pending': return `Waiting for review${paidBy(item)}. You can cancel it until it is reviewed.`;
+      case 'approved': return `Approved — bank transfer not yet made${paidBy(item)}.`;
+      case 'completed': return item.settlement_reference || item.completed_at
+        ? `Paid${item.completed_at ? ` ${formatDate(item.completed_at)}` : ''}${item.settlement_reference ? ` · Ref ${item.settlement_reference}` : ''}`
+        : "Paid";
+      case 'rejected': return item.host_message || returned;
+      case 'failed': return item.host_message || "Payout failed — the amount is back in your available balance.";
+      case 'cancelled': return `Cancelled${item.cancelled_at ? ` ${formatDate(item.cancelled_at)}` : ''} · the amount is back in your available balance.`;
+      default: return '';
+    }
+  };
   // Known statuses are englishTextd; an unknown one falls back to its code in title case.
   const displayStatus = (status: string) => {
     const key = EARNINGS_STATUS_KEYS[status];
@@ -4270,7 +4425,7 @@ function EarningsPage() {
     <div className="earnings-dashboard">
       <div className="earnings-main-column">
         <div className="earnings-summary-grid">
-          <section className="earnings-balance-card"><div className="earnings-card-title"><Wallet size={23} /><h2>{"Withdrawal Balance"}</h2></div><strong className="earnings-balance">{loading ? SKELETON_EARNINGS_AMOUNT : formatRupees(overview?.withdrawable_balance)}</strong>{overview?.pending_earnings != null && Number(overview.pending_earnings) > 0 && <div className="earnings-coin-balance earnings-pending-balance" data-testid="earnings-pending">{`Pending: ${formatRupees(overview.pending_earnings)}`}{overview.pending_next_release_at && ` · next release ${formatDate(overview.pending_next_release_at)}`}{overview.earnings_hold_days ? ` · earnings are held ${overview.earnings_hold_days} ${overview.earnings_hold_days === 1 ? 'day' : 'days'} before they can be withdrawn` : ''}</div>}<div className="earnings-coin-balance">{overview?.reserved_withdrawals != null ? t('earnings.balance.reserved', { amount: formatRupees(overview.reserved_withdrawals) }) : overview?.earnings_data_available ? "Finalized earnings data available" : "Interaction earnings data unavailable"}</div><div className="earnings-balance-actions"><button className="earnings-primary-action" disabled={!canWithdraw || busy} onClick={toggleWithdrawalForm}><ArrowRight size={17} /> {"Request Withdrawal"}</button><button className="earnings-secondary-action" type="button" disabled={loading || !!pageError} onClick={openPayoutForm}><Landmark size={17} /> {"Payout Account"}</button></div></section>
+          <section className="earnings-balance-card"><div className="earnings-card-title"><Wallet size={23} /><h2>{"Withdrawal Balance"}</h2></div><strong className="earnings-balance">{loading ? SKELETON_EARNINGS_AMOUNT : formatRupees(overview?.withdrawable_balance)}</strong>{overview?.pending_earnings != null && Number(overview.pending_earnings) > 0 && <div className="earnings-coin-balance earnings-pending-balance" data-testid="earnings-pending">{`Pending: ${formatRupees(overview.pending_earnings)}`}</div>}{eligibility?.referral_review_balance != null && Number(eligibility.referral_review_balance) > 0 && <div className="earnings-coin-balance earnings-pending-balance" data-testid="earnings-under-review">{`${formatRupees(eligibility.referral_review_balance)} of your earnings is under review and cannot be withdrawn yet.`}</div>}{minimumProgress && <div className="earnings-minimum" data-testid="earnings-minimum-progress"><div className="earnings-minimum-label" id="earnings-minimum-label">{`Minimum withdrawal: ${formatRupees(minimumProgress.minimum.toFixed(2))}`}</div><div className="earnings-minimum-bar" role="progressbar" aria-labelledby="earnings-minimum-label" aria-valuemin={0} aria-valuemax={minimumProgress.minimum} aria-valuenow={minimumProgress.current} aria-valuetext={minimumProgress.text}><span className={minimumProgress.reached ? 'is-reached' : undefined} style={{ width: `${minimumProgress.percent}%` }} /></div><small className="earnings-minimum-text">{minimumProgress.text}</small></div>}{overview?.reserved_withdrawals != null ? <><div className="earnings-coin-balance" data-testid="earnings-reserved">{`Reserved for withdrawal requests: ${formatRupees(overview.reserved_withdrawals)}`}</div>{Number(overview.reserved_withdrawals) > 0 && <p className="earnings-pending-note" data-testid="earnings-reserved-note">{"Reserved money is held for your open withdrawal requests and cannot be withdrawn again. Cancel a pending request to get it back."}</p>}</> : <div className="earnings-coin-balance">{overview?.earnings_data_available ? "Finalized earnings data available" : "Interaction earnings data unavailable"}</div>}{overview?.total_withdrawn != null && <div className="earnings-coin-balance" data-testid="earnings-total-withdrawn">{`Total withdrawn: ${formatRupees(overview.total_withdrawn)}`}</div>}<div className="earnings-balance-actions"><button className="earnings-primary-action" disabled={!canWithdraw || busy} onClick={toggleWithdrawalForm}><ArrowRight size={17} /> {"Request Withdrawal"}</button><button className="earnings-secondary-action" type="button" disabled={loading || !!pageError} onClick={openPayoutForm}><Landmark size={17} /> {"Payout Account"}</button></div></section>
           <div className="earnings-stat-stack">{metricCards.map(({ label, metric }) => <article className="earnings-stat-card" key={label}><span className="earnings-stat-icon"><CalendarDays size={18} /></span><div><small>{label}</small><strong>{loading ? SKELETON_EARNINGS_AMOUNT : formatRupees(metric?.amount)}</strong></div><b>{metric?.growth_percentage == null ? '—' : `${metric.growth_percentage > 0 ? '↑ ' : ''}${metric.growth_percentage}%`}</b></article>)}</div>
         </div>
         <MaybeSkeleton skeleton={chartLoading && !loading} label="Loading earnings chart"><section className="earnings-chart-card"><div className="earnings-section-heading"><h2><ChartNoAxesColumn size={22} /> {"Earnings Overview"}</h2><span className="earnings-period-label">{"Last 7 Days"}</span></div><div className="earnings-chart" role="img" aria-label={chart?.earnings_data_available ? t(CHART_ARIA_KEYS[range]) : "Earnings chart data unavailable"}><div className="earnings-y-axis">{[6, 5, 4, 3, 2, 1, 0].map((line) => <span key={line}>{chartMaximum > 0 ? formatCompactRupees(chartMaximum * line / 6) : line === 0 ? formatCompactRupees(0) : '—'}</span>)}</div><div className="earnings-plot">{[6, 5, 4, 3, 2, 1, 0].map((line) => <i key={line} style={{ bottom: `${(line / 6) * 100}%` }} />)}<div className="earnings-bars">{(chartView?.points ?? []).map((point) => { const value = point.earnings_amount == null ? null : Number(point.earnings_amount); return <div className={`earnings-bar-column${value != null && chartMaximum > 0 && value === chartMaximum ? ' highlighted' : ''}`} key={point.date}><span className="earnings-bar" style={{ height: `${value != null && chartMaximum > 0 ? Math.max(0, value / chartMaximum * 100) : 0}%` }} /><small>{point.label}</small></div>; })}</div></div></div><p className="earnings-chart-caption">{chartError || (chartLoading ? t('earnings.chart.caption', { currency, total: SKELETON_EARNINGS_AMOUNT }) : chart?.earnings_data_available ? t('earnings.chart.caption', { currency, total: formatRupees(chart.total_earnings) }) : "Finalized interaction earnings are not available yet. No sample values are shown.")}</p></section></MaybeSkeleton>
@@ -4278,7 +4433,7 @@ function EarningsPage() {
       <aside className="earnings-side-column">
         <section className="earnings-quick-card"><div className="earnings-card-title"><Wallet size={23} /><h2>{"Quick Withdraw"}</h2></div><p>{payoutAccount ? `${payoutAccount.bank_name} · ${payoutAccount.masked_account_number} · ${displayStatus(payoutAccount.verification_status)}` : "Add a payout account to request a withdrawal."}</p><button className="earnings-quick-button" disabled={loading || !!pageError || busy} onClick={canWithdraw ? toggleWithdrawalForm : openPayoutForm}>{canWithdraw ? "Request Withdrawal" : payoutAccount ? "Manage Payout Account" : "Add Payout Account"} <ArrowRight size={18} /></button>{formOpen && <div className="earnings-inline-form">{formMode === 'payout' ? <><h3>{payoutAccount ? "Update payout account" : "Add payout account"}</h3><p>{"Account details are encrypted and shown masked. Any changed details need manual verification."}</p><form noValidate onSubmit={(event) => void savePayoutAccount(event)}>{earningsField('account_holder_name', "Account holder name", <input type="text" {...fieldProps('account_holder_name')} autoComplete="name" maxLength={120} required />)}{earningsField('bank_name', "Bank name", <input type="text" {...fieldProps('bank_name')} autoComplete="organization" maxLength={120} required />)}{earningsField('account_number', "Account number", <span className="earnings-secret-field"><input type={showAccountNumber ? 'text' : 'password'} {...fieldProps('account_number')} inputMode="numeric" autoComplete="off" maxLength={18} required /><button type="button" className="earnings-secret-toggle" aria-label={showAccountNumber ? "Hide account number" : "Show account number"} title={showAccountNumber ? "Hide account number" : "Show account number"} aria-pressed={showAccountNumber} onClick={() => setShowAccountNumber((shown) => !shown)}>{showAccountNumber ? <EyeOff size={17} /> : <Eye size={17} />}</button></span>)}{earningsField('ifsc_code', "IFSC code", <input type="text" {...fieldProps('ifsc_code')} autoComplete="off" maxLength={11} required />)}{formError && <p className="form-error" role="alert">{formError}</p>}<button type="submit" disabled={busy}>{busy ? "Saving…" : "Save Payout Account"}</button></form></> : <><h3>{"Request a withdrawal"}</h3><p>{"Requests are reviewed manually. Funds are reserved after submission; approval does not initiate a bank transfer."}</p><form noValidate onSubmit={(event) => void submitWithdrawal(event)}>{earningsField('amount', "Amount in rupees", <input type="number" {...fieldProps('amount')} min={eligibility?.minimum_withdrawal ?? undefined} max={eligibility?.maximum_withdrawal ?? undefined} step="0.01" required disabled={!canWithdraw} />)}<label>{"Verified payout account"}<input type="text" value={payoutAccount ? `${payoutAccount.bank_name} · ${payoutAccount.masked_account_number}` : "No payout account"} readOnly /></label><label className={`earnings-consent${fieldError('confirm') ? ' is-invalid' : ''}`}><input type="checkbox" name="confirm" required disabled={!canWithdraw} aria-invalid={fieldError('confirm') ? true : undefined} aria-describedby={fieldError('confirm') ? 'earnings-confirm-error' : undefined} onChange={() => clearFieldError('confirm')} /> {"I confirm this withdrawal request is for my verified payout account."}</label>{fieldError('confirm') && <small id="earnings-confirm-error" className="nc-field-error" role="alert">{fieldError('confirm')}</small>}{formError && <p className="form-error" role="alert">{formError}</p>}<button type="button" className="earnings-secondary-action" onClick={openPayoutForm}>{"Manage Payout Account"}</button><button type="submit" disabled={!canWithdraw || busy}>{busy ? "Submitting…" : "Submit Withdrawal Request"}</button></form></>}</div>}</section>
         <section className="earnings-eligibility-card"><div className="earnings-section-heading"><h2><Shield size={20} /> {"Withdrawal Eligibility"}</h2><CircleHelp size={17} /></div>{eligibility?.pending_balance != null && Number(eligibility.pending_balance) > 0 && <p className="earnings-pending-note" data-testid="eligibility-pending">{`${formatRupees(eligibility.pending_balance)} is still pending and cannot be withdrawn yet`}{eligibility.pending_next_release_at ? ` (next release ${formatDate(eligibility.pending_next_release_at)})` : ''}.</p>}<ul>{(loading ? SKELETON_ELIGIBILITY_CHECKS : eligibility?.checks)?.map((check) => <li key={check.key}>{check.passed ? <Check size={17} /> : <AlertTriangle size={17} />} {check.label} <b className={check.passed ? 'met' : 'unmet'}>{check.passed ? "Met" : "Not met"}</b></li>)}</ul></section>
-        <section className="earnings-recent-card" id="recent-withdrawals"><div className="earnings-section-heading"><h2><Clock3 size={20} /> {"Recent Withdrawals"}</h2><a href="#recent-withdrawals" onClick={(event) => { event.preventDefault(); setShowAllWithdrawals((show) => !show); }}>{showAllWithdrawals ? "Show Recent" : "View All"}</a></div>{recent.length ? <><div className="earnings-recent-list">{recent.map((item) => { const date = item.requested_at ? new Date(item.requested_at) : null; const pending = pendingWithdrawalStatuses.includes(item.status); return <article ref={reveal} key={item.id}><span className="earnings-bank-icon"><Landmark size={18} /></span><span><strong>{formatRupees(item.amount)}</strong><small>{date && !Number.isNaN(date.getTime()) ? localizedDateFormat(DATE_TIME_2DIGIT).format(date) : "Date unavailable"}</small></span><b className={pending ? 'pending' : item.status === 'failed' ? 'failed' : 'completed'}>{item.status === 'failed' ? "Payout failed — funds returned" : displayStatus(item.status)}</b>{item.status === 'completed' && item.settlement_reference && <small className="earnings-settlement">{`Ref ${item.settlement_reference}`}{item.completed_at && ` · ${formatDate(item.completed_at)}`}</small>}</article>; })}</div>{showAllWithdrawals && withdrawalPage.current_page < withdrawalPage.last_page && <button className="earnings-secondary-action" type="button" disabled={busy} onClick={() => void loadMoreWithdrawals()}>{busy ? "Loading…" : "Load More Withdrawals"}</button>}</> : <div className="earnings-no-withdrawals"><span><Clock3 size={18} /></span><strong>{"No withdrawals yet"}</strong><small>{"Your withdrawal requests will appear here."}</small></div>}</section>
+        <section className="earnings-recent-card" id="recent-withdrawals"><div className="earnings-section-heading"><h2><Clock3 size={20} /> {"Recent Withdrawals"}</h2><a href="#recent-withdrawals" onClick={(event) => { event.preventDefault(); setShowAllWithdrawals((show) => !show); }}>{showAllWithdrawals ? "Show Recent" : "View All"}</a></div>{cancelError && <p className="form-error earnings-cancel-error" role="alert">{cancelError}</p>}{recent.length ? <><div className="earnings-recent-list">{recent.map((item) => { const date = item.requested_at ? new Date(item.requested_at) : null; const pending = pendingWithdrawalStatuses.includes(item.status); return <article ref={reveal} key={item.id}><span className="earnings-bank-icon"><Landmark size={18} /></span><span><strong>{formatRupees(item.amount)}</strong><small>{date && !Number.isNaN(date.getTime()) ? localizedDateFormat(DATE_TIME_2DIGIT).format(date) : "Date unavailable"}</small></span><b className={pending ? 'pending' : item.status === 'failed' || item.status === 'rejected' ? 'failed' : item.status === 'cancelled' ? 'cancelled' : 'completed'}>{displayStatus(item.status)}</b>{withdrawalInfo(item) && <small className="earnings-withdrawal-info">{withdrawalInfo(item)}</small>}{item.can_cancel === true && <button type="button" className="earnings-cancel-request" disabled={cancellingId !== null} aria-busy={cancellingId === item.id} onClick={() => void cancelWithdrawal(item)}>{cancellingId === item.id ? "Cancelling…" : "Cancel request"}</button>}</article>; })}</div>{showAllWithdrawals && withdrawalPage.current_page < withdrawalPage.last_page && <button className="earnings-secondary-action" type="button" disabled={busy} onClick={() => void loadMoreWithdrawals()}>{busy ? "Loading…" : "Load More Withdrawals"}</button>}</> : <div className="earnings-no-withdrawals"><span><Clock3 size={18} /></span><strong>{"No withdrawals yet"}</strong><small>{"Your withdrawal requests will appear here."}</small></div>}</section>
       </aside>
     </div>
     {formError && !formOpen && <p className="form-error" role="alert">{formError}</p>}
@@ -5153,6 +5308,7 @@ function ProfilePage() {
     ['/edit', "Edit profile", "Update your introduction, photos and details", Pencil, 'is-green'],
     ['/settings', "Settings", "Explore and notifications", SlidersHorizontal, 'is-teal'],
     role === 'girl' ? ['/host-plans', "Host plans", "Choose your plan and see what you earn", Crown, 'is-gold'] : ['/wallet', "Coin packages", "Buy coins for calls and chat", Coins, 'is-gold'],
+    ...(role === 'girl' ? [] : [['/referrals', "Invite friends", "Share your code and earn bonus coins", Gift, 'is-violet'] as [string, string, string, typeof Settings, string]]),
     ['/notifications', "Notifications", "Your latest updates and alerts", Bell, 'is-violet'],
     ['/safety', "Safety center", "Block, report and privacy tools", Shield, 'is-green'],
     ['/help', "Help & FAQ", "Answers to common questions", CircleHelp, 'is-blue'],
@@ -5238,6 +5394,57 @@ function ProfilePage() {
       <Link to="/help"><span className="nc-profile-panel-icon" aria-hidden="true"><Headphones size={22} /></span><span><strong>{"Need help?"}</strong><small>{"Visit Help & FAQ for quick support."}</small></span></Link>
     </section>
   </section>;
+}
+
+const isoDate = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+/** Today shifted back by whole years; 29 Feb falls back to 28 Feb in a non-leap year (never rolls into March). */
+function yearsAgo(years: number, now = new Date()) {
+  const year = now.getFullYear() - years;
+  const day = Math.min(now.getDate(), new Date(year, now.getMonth() + 1, 0).getDate());
+  return new Date(year, now.getMonth(), day);
+}
+/** Sign-up date-of-birth range, matching the server: on or before today - 18y, after today - 111y. */
+function registrationDobBounds(now = new Date()) {
+  const min = yearsAgo(111, now);
+  min.setDate(min.getDate() + 1);
+  return { min: isoDate(min), max: isoDate(yearsAgo(18, now)) };
+}
+/** 1 January, 25 years ago: where an empty date of birth starts (as in the app). */
+function defaultDobStart(now = new Date()) {
+  return `${now.getFullYear() - 25}-01-01`;
+}
+/**
+ * The date of birth is chosen with the calendar only: typing, pasting and dropping are blocked, and a click or
+ * Enter/Space opens the picker. An empty field first selects 1 January, 25 years ago, so the calendar opens there.
+ */
+function pickerOnlyDateProps(onPick: (value: string) => void) {
+  const open = (input: HTMLInputElement) => {
+    if (!input.value) {
+      const start = defaultDobStart();
+      // Set the field before opening the picker, so the calendar opens on this date.
+      input.value = start;
+      onPick(start);
+    }
+    // showPicker needs a user gesture and is missing in older browsers; the field still works without it.
+    try { input.showPicker?.(); } catch { /* the browser opens its own picker */ }
+  };
+  return {
+    onClick: (event: React.MouseEvent<HTMLInputElement>) => open(event.currentTarget),
+    onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
+      if (event.key === 'Tab' || event.key === 'Escape') return;
+      event.preventDefault();
+      if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') open(event.currentTarget);
+    },
+    onPaste: (event: React.ClipboardEvent<HTMLInputElement>) => event.preventDefault(),
+    onDrop: (event: React.DragEvent<HTMLInputElement>) => event.preventDefault(),
+  };
+}
+function dateOfBirthError(value: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "Please select your date of birth.";
+  const { min, max } = registrationDobBounds();
+  if (value > max) return "You must be at least 18 years old to join.";
+  if (value < min) return "Please check the year in your date of birth.";
+  return null;
 }
 
 function eighteenYearsAgo() {

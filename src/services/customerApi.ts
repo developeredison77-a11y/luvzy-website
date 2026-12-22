@@ -56,6 +56,8 @@ export type HomeProfile = {
   interests: string[]; photo: string | null; role: 'boy' | 'girl'; online: boolean; verified: boolean;
   /** Website handle for links, e.g. "meera-nair-k7x9q2mb" (/u/…, /chats/…). */
   handle?: string;
+  /** Own profile of a girl only; absent on an older API (treat as unknown). */
+  call_readiness?: { ready: boolean; reason: 'no_device' | 'notifications_denied' | 'call_alerts_blocked' | null } | null;
 };
 export type SpotlightProfileResponse = { data: HomeProfile | null };
 export type SpotlightSettings = { enabled: boolean; visible: boolean; pricing: { one_day: number; three_day: number; seven_day: number; custom_per_day: number }; minimum_days: number; maximum_days: number; advance_days: number; timezone: string; cancellation_policy: string; /** False for girls: the LUVZY team picks the featured girls. */ can_book?: boolean };
@@ -145,8 +147,10 @@ export type HostEarningsOverview = {
   currency: string; withdrawable_balance: string | null; available_balance: string | null;
   pending_earnings: string | null; reserved_withdrawals: string | null; lifetime_earnings: string | null;
   total_withdrawn: string | null; earnings_data_available: boolean; coin_display: string | null;
-  /** Earnings still in the hold period: not in the available or withdrawable amounts. `pending_next_release_at` = when the next part is released (absent on an older API). */
+  /** Legacy hold fields: since 2026-12-21 earnings are withdrawable at once, so pending is "0.00" and the release date null. `earnings_hold_days` is the informational payout window. */
   pending_next_release_at?: string | null; earnings_hold_days?: number | null;
+  /** Informational payout window in days (not a withdrawal restriction). */
+  payout_target_days?: number | null;
   withdrawal: { minimum_amount: string | null; currency: string; is_eligible: boolean };
 };
 export type HostEarningsStatistics = {
@@ -161,8 +165,10 @@ export type HostEarningsChart = {
 export type HostWithdrawalEligibility = {
   is_eligible: boolean; minimum_withdrawal: string | null; withdrawable_balance: string | null;
   maximum_withdrawal: string | null; currency: string;
-  /** Earnings in the hold period; the withdrawable and maximum amounts exclude them. */
+  /** Legacy hold field: always "0.00" since earnings became withdrawable at once (2026-12-21). */
   pending_balance?: string | null; pending_next_release_at?: string | null; earnings_hold_days?: number | null;
+  /** Rupees held while a referral or payment review runs; already excluded from withdrawable_balance. */
+  referral_review_balance?: string | null;
   checks: { key: string; label: string; passed: boolean }[]; blocking_reasons: string[];
 };
 export type HostPayoutAccount = {
@@ -176,6 +182,12 @@ export type HostWithdrawalRecord = {
   requested_at: string | null; processed_at: string | null; completed_at: string | null;
   settlement_reference: string | null; payout_method: { bank_name: string; masked_account_number: string } | null;
   rejection_reason: string | null;
+  /** Optional admin note for a rejected or failed request. */
+  host_message?: string | null; cancelled_at?: string | null;
+  /** Informational target (request date + payout target days); never a deadline. */
+  suggested_payout_at?: string | null;
+  /** Only an explicit `true` shows the cancel button (an older API omits it). */
+  can_cancel?: boolean;
 };
 export type HostWithdrawalPage = { data: HostWithdrawalRecord[]; current_page: number; last_page: number; total: number };
 export type HostEarningsApiResponse<T> = { data: T };
@@ -296,6 +308,18 @@ export type CallRatingState = { can_rate: boolean; rated?: boolean; stars?: numb
 export type HostRating = {
   call_id: number; stars: number; comment: string | null; created_at: string; call_type: CallType; duration_seconds: number;
   rater: { name: string; photo: string | null } | null;
+};
+export type ReferralStatus = 'in_progress' | 'reward_earned' | 'under_review' | 'not_eligible' | 'reversed';
+export type ReferredFriend = { id: number; name: string; joined_at: string; spent_minor: number; progress_percent: number; status: ReferralStatus };
+export type ReferralRewardEntry = { id: number; referral_id: number; name: string; coins: number; status: string; at: string };
+export type ReferralsSummary = {
+  code: string;
+  share_url: string;
+  qr: { size: number; rows: string[] };
+  program: { threshold_minor: number; reward_coins: number; currency: string };
+  totals: { invited: number; qualified: number; coins_earned: number };
+  referrals: { data: ReferredFriend[]; current_page: number; last_page: number; per_page: number; total: number };
+  rewards: ReferralRewardEntry[];
 };
 export type HostRatingsSummary = { average: number | null; total: number; distribution: Record<string, number> };
 export type HostRatingsPage = { summary: HostRatingsSummary; data: HostRating[]; meta: PageMeta };
@@ -435,7 +459,7 @@ export const customerApi = {
   verifyWebsiteLoginOtp: (phone: string, challengeId: string, otp: string) => request<{ user?: Customer; registration_required?: boolean; registration_token?: string; challenge_id?: string; message?: string }>('/website/auth/otp/verify', { method: 'POST', body: JSON.stringify({ phone, challenge_id: challengeId, otp }) }),
   requestWebsitePhoneLinkOtp: (email: string, password: string, phone: string) => request<{ challenge_id: string; message: string }>('/website/auth/phone/link/request', { method: 'POST', body: JSON.stringify({ email, password, phone }) }),
   verifyWebsitePhoneLinkOtp: (phone: string, challengeId: string, otp: string) => request<{ user: Customer }>('/website/auth/phone/link/verify', { method: 'POST', body: JSON.stringify({ phone, challenge_id: challengeId, otp }) }),
-  register: (data: { phone: string; challenge_id: string; registration_token: string; name: string; account_type: 'boy' | 'girl'; notifications_enabled: boolean; adult_consent: boolean; city?: string }) => request<{ user: Customer }>('/website/auth/register', { method: 'POST', body: JSON.stringify(data) }),
+  register: (data: { phone: string; challenge_id: string; registration_token: string; name: string; account_type: 'boy' | 'girl'; notifications_enabled: boolean; adult_consent: boolean; date_of_birth: string; city?: string; referral_code?: string }) => request<{ user: Customer }>('/website/auth/register', { method: 'POST', body: JSON.stringify(data) }),
   me: currentCustomer,
   profileImageReviewStatus: () => request<ProfileImageReviewStatus>('/home/profile/photo/status', { cache: 'no-store' }),
   uploadProfileImage: (file: File) => {
@@ -501,6 +525,7 @@ export const customerApi = {
   hostWithdrawals: (page = 1, perPage = 20, signal?: AbortSignal) => request<HostEarningsApiResponse<HostWithdrawalPage>>(`/host/withdrawals?page=${page}&per_page=${perPage}`, { signal, cache: 'no-store' }),
   hostPayoutAccount: (signal?: AbortSignal) => request<HostEarningsApiResponse<{ payout_account: HostPayoutAccount | null }>>('/host/payout-account', { signal, cache: 'no-store' }),
   saveHostPayoutAccount: (details: { account_holder_name: string; bank_name: string; account_number: string; ifsc_code: string }) => request<HostEarningsApiResponse<{ payout_account: HostPayoutAccount }>>('/host/payout-account', { method: 'POST', body: JSON.stringify(details) }),
+  cancelHostWithdrawal: (id: number) => request<HostEarningsApiResponse<HostWithdrawalRecord>>(`/host/withdrawals/${id}/cancel`, { method: 'POST' }),
   createHostWithdrawal: (details: { amount: string; payout_account_id: number; idempotency_key: string }) => request<HostEarningsApiResponse<HostWithdrawalRecord>>('/host/withdrawals', { method: 'POST', body: JSON.stringify(details) }),
   wallet: (signal?: AbortSignal) => signal ? request<{ data: WalletSummary }>('/wallet', { signal, cache: 'no-store' }) : sharedRead('wallet', () => request<{ data: WalletSummary }>('/wallet', { cache: 'no-store' })),
   walletPackages: (signal?: AbortSignal) => request<{ data: CoinPackage[] }>('/wallet/packages', { signal, cache: 'no-store' }),
@@ -516,6 +541,8 @@ export const customerApi = {
   startCall: (input: StartCallInput, idempotencyKey: string) => request<{ data: { call: CallPayload; rtc: RtcPayload } }>('/calls', { method: 'POST', body: JSON.stringify({ ...input, idempotency_key: idempotencyKey }) }),
   /** Hides a finished call from the viewer's own history; 409 while the call is ringing or ongoing. Idempotent. */
   deleteCall: (callId: number) => request<{ data: { id: number; hidden: boolean } }>(`/calls/${callId}`, { method: 'DELETE' }),
+  /** Clears the viewer's finished calls up to `upToId` (the newest loaded); calls in progress stay. The server clamps it. */
+  clearCallHistory: (upToId: number) => request<{ data: { cleared_through_id: number; cleared: boolean } }>('/calls/history/clear', { method: 'POST', body: JSON.stringify({ up_to_id: upToId }) }),
   incomingCall: (signal?: AbortSignal) => signal ? request<{ data: CallPayload | null }>('/calls/incoming', { signal, cache: 'no-store' }) : sharedRead('calls/incoming', () => request<{ data: CallPayload | null }>('/calls/incoming', { cache: 'no-store' })),
   call: (callId: number, signal?: AbortSignal) => request<{ data: { call: CallPayload } }>(`/calls/${callId}`, { signal, cache: 'no-store' }),
   acceptCall: (callId: number) => request<{ data: { call: CallPayload; rtc: RtcPayload } }>(`/calls/${callId}/accept`, { method: 'POST' }),
@@ -524,6 +551,8 @@ export const customerApi = {
   heartbeatCall: (callId: number) => request<{ data: { call: CallPayload } }>(`/calls/${callId}/heartbeat`, { method: 'POST' }),
   endCall: (callId: number, reason: 'hangup' | 'connection_lost' = 'hangup', keepalive = false) => request<{ data: { call: CallPayload } }>(`/calls/${callId}/end`, { method: 'POST', body: JSON.stringify({ reason }), keepalive }),
   /** The host's own ratings: the summary (average, total, distribution by stars) and one page of the newest reviews. */
+  /** The boy's referral code, share link, QR, and the friends who joined with it (boys only; 403 for girls). */
+  referrals: (page = 1, signal?: AbortSignal) => request<ReferralsSummary>(`/referrals?page=${page}`, { signal, cache: 'no-store' }),
   hostRatings: (page = 1, signal?: AbortSignal) => request<HostRatingsPage>(`/host/ratings?page=${page}`, { signal, cache: 'no-store' }),
   /** 201 on success; 403 when blocked, 409 when already rated or the window closed, 422 for invalid stars or comment. */
   rateCall: (callId: number, rating: { stars: number; comment?: string }) => request<{ data: unknown }>(`/calls/${callId}/rating`, { method: 'POST', body: JSON.stringify(rating) }),
@@ -578,6 +607,9 @@ export const customerApi = {
   unblockProfile: (userId: number, scope?: BlockScope) => request<{ active: boolean }>(`/safety/blocked/${userId}${scope === 'chat' ? '?scope=chat' : ''}`, { method: 'DELETE' }, { quiet: true }),
   blockMember: (userId: number, scope: BlockScope) => request<{ blocked: string; user_id: number }>('/safety/blocked', { method: 'POST', body: JSON.stringify({ user_id: userId, scope }) }, { quiet: true }),
   reportMember: (report: SafetyReportInput) => request<SafetyReportResult>('/safety/reports', { method: 'POST', body: JSON.stringify(report) }),
+  /** Signed-out account closure: the answer is the same whether or not the number has an account. */
+  requestDeletionOtp: (phone: string) => request<{ challenge_id: string; message: string }>('/website/account/deletion/otp', { method: 'POST', body: JSON.stringify({ phone }) }),
+  confirmDeletion: (data: { phone: string; challenge_id: string; otp: string; confirmation: string; reason?: string }) => request<{ message: string; closed_at?: string; already_closed?: boolean }>('/website/account/deletion/confirm', { method: 'POST', body: JSON.stringify({ ...data, reason: data.reason?.trim() || undefined }) }),
   deleteAccount: (confirmation: string, reason = '') => request<{ message: string; data: { closed_at: string } }>('/account/deletion', { method: 'POST', body: JSON.stringify({ confirmation, ...(reason.trim() ? { reason: reason.trim() } : {}) }) }),
   createHomePost: (body: string) => request<{ data: HomePost }>('/home/posts', { method: 'POST', body: JSON.stringify({ body }) }),
   homeStorySettings: () => sharedRead('home/stories/settings', () => request<HomeStorySettings>('/home/stories/settings', { cache: 'no-store' })),

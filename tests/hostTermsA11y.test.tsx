@@ -7,7 +7,7 @@ import { ApiRequestError, customerApi, type Customer, type HostTermsPayload } fr
 import { useDemoStore } from '../src/stores/demoStore';
 import { resetAppState, signInWithStubs } from './helpers';
 
-const VERSION = '2026-11-24';
+const VERSION = '2026-12-22';
 const required: HostTermsPayload = { status: 'required', current_version: VERSION, accepted_version: null, accepted_at: null };
 const girl: Customer = {
   id: 7, name: 'Meera Nair', email: null, profile_type: 'girl', date_of_birth: '2000-01-01', city: 'Kochi', notifications_enabled: true,

@@ -677,22 +677,14 @@ describe('member profile, safety and account closure', () => {
       vi.spyOn(customerApi, 'chatUnreadCount').mockResolvedValue({ unread_count: overrides.unread ?? 0 });
     }
 
-    it('takes the activity counts from the API, not a fixture or a fixed number', async () => {
+    it('shows no Today Activity card and does not need the unread count for the hero', async () => {
       signInWithStubs({ role: 'boy' });
       stubHome({ online: 4, unread: 2 });
       renderApp('/home');
-      expect(await screen.findByText('4 Girls Online')).toBeInTheDocument();
-      expect(await screen.findByText('2 Unread Chats')).toBeInTheDocument();
-      expect(screen.queryByText('3 Unread Chats')).not.toBeInTheDocument();
-    });
-
-    it('names boys for a girl account and shows zero unread chats when there are none', async () => {
-      signInWithStubs({ role: 'girl' });
-      vi.spyOn(customerApi, 'home').mockResolvedValue(snapshot(storedProfile({ role: 'girl' })));
-      stubHome({ online: 1 });
-      renderApp('/home');
-      expect(await screen.findByText('1 Boys Online')).toBeInTheDocument();
-      expect(await screen.findByText('0 Unread Chats')).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: /good to see you/i })).toBeInTheDocument();
+      expect(screen.queryByText('4 Girls Online')).not.toBeInTheDocument();
+      expect(screen.queryByText('2 Unread Chats')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Community activity')).not.toBeInTheDocument();
     });
   });
 });

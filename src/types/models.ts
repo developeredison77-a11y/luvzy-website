@@ -53,6 +53,10 @@ export interface Profile {
   hostTerms?: HostTermsState | null;
 }
 
+/** Why a girl's phone cannot ring for calls yet (server-reported; website calling is parked, so calls only ring in the Android app). */
+export type CallReadinessReason = 'no_device' | 'notifications_denied' | 'call_alerts_blocked';
+export type CallReadiness = { ready: boolean; reason: CallReadinessReason | null };
+
 export interface DemoState {
   signedIn: boolean;
   profile: Profile;

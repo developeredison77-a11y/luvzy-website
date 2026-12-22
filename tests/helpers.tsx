@@ -63,6 +63,7 @@ export function resetAppState() {
   useDemoStore.getState().reset();
   useWalletStore.getState().reset();
   useRegistrationStore.getState().clear();
+  useRegistrationStore.getState().clearReferral();
   resetCallSession();
   setAccountClosing(false);
   takeHeldSessionEnd();

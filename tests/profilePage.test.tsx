@@ -39,7 +39,7 @@ describe('My profile page', () => {
 
     const account = screen.getByRole('region', { name: 'Account & preferences' });
     const hrefs = within(account).getAllByRole('link').map((link) => link.getAttribute('href'));
-    expect(hrefs).toEqual(['/edit', '/settings', '/wallet', '/notifications', '/safety', '/help', '/delete-account']);
+    expect(hrefs).toEqual(['/edit', '/settings', '/wallet', '/referrals', '/notifications', '/safety', '/help', '/delete-account']);
     expect(within(account).getByRole('button', { name: /Sign out/ })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Your current profile photo' })).toHaveAttribute('src', 'https://example.test/me.jpg');
   });
