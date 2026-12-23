@@ -13,13 +13,13 @@ const STATUS_LABELS: Record<ReferralStatus, string> = {
   in_progress: 'In progress',
   reward_earned: 'Reward earned',
   under_review: 'Under review',
-  not_eligible: 'Not eligible',
+  not_eligible: 'Not approved',
   reversed: 'Reversed',
 };
 const REWARD_STATUS_LABELS: Record<string, string> = {
   credited: 'Credited',
   pending_review: 'Under review',
-  voided: 'Not eligible',
+  voided: 'Not approved',
   reversed: 'Reversed',
 };
 
@@ -121,7 +121,7 @@ export function ReferralsPage() {
   const threshold = summary?.program.threshold_minor ?? 50000;
   return <section className="page ref-page">
     <Link className="link ref-back" to="/profile"><ArrowLeft size={16} aria-hidden="true" /> Back to profile</Link>
-    <header className="ref-heading"><h1>Invite friends</h1><p>{summary ? `Share your code or link. A friend signs up as a new member with your code. When your friend has spent ${rupees(threshold)} on coins, you get ${formatNumber(summary.program.reward_coins)} bonus coins.` : 'Share your code or link and earn bonus coins when a friend joins.'}</p></header>
+    <header className="ref-heading"><h1>Invite friends</h1><p>{summary ? `Share your code or link. A friend signs up as a new member with your code. When your friend has spent ${rupees(threshold)} on coins, you get ${formatNumber(summary.program.reward_coins)} bonus coins after our team approves the reward.` : 'Share your code or link and earn bonus coins when a friend joins.'}</p></header>
     {error && <div className="ref-error" role="alert"><p className="form-error">{error}</p><button type="button" className="btn outline" onClick={() => void load(page)}>Try again</button></div>}
     {loading && !summary && !error && <p className="ref-loading" role="status">Loading your referrals…</p>}
     {summary && <>
@@ -166,6 +166,8 @@ export function ReferralsPage() {
           {summary.rewards.map((reward) => <li key={reward.id} className="ref-item">
             <div className="ref-item-top"><strong>{`${formatNumber(reward.coins)} coins`}</strong><span className={`ref-status is-reward-${reward.status}`}>{REWARD_STATUS_LABELS[reward.status] ?? reward.status}</span></div>
             <small>{`${reward.name} · ${formatDate(reward.at)}`}</small>
+            {/* Rejected by our team: generic, no reason shown. */}
+            {reward.status === 'voided' && <small className="ref-note">Contact support if you have questions.</small>}
           </li>)}
         </ul>
       </section>}

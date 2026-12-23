@@ -1,10 +1,10 @@
 /**
  * Maps the app-style link a notification carries (the backend allowlist) to a website path.
- * Backend allowlist: /home /calls /wallet /earnings /notifications /settings /host-plans /spotlight /chats /chats/{conversation id} /profile/{member id}.
+ * Backend allowlist: /home /calls /wallet /earnings /notifications /settings /host-plans /spotlight /referrals /chats /chats/{conversation id} /profile/{member id}.
  * A chat link carries a CONVERSATION id, never a member reference, so it must never reach the /chats/:id route
  * (which reads :id as a member handle or id and would open a chat with an unrelated member).
  */
-const SIMPLE_PATHS = new Set(['/home', '/calls', '/wallet', '/earnings', '/notifications', '/settings', '/host-plans', '/chats']);
+const SIMPLE_PATHS = new Set(['/home', '/calls', '/wallet', '/earnings', '/notifications', '/settings', '/host-plans', '/referrals', '/chats']);
 
 type NotificationPerson = { id?: number | null; handle?: string | null } | null | undefined;
 

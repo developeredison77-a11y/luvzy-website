@@ -33,7 +33,7 @@ export default function TermsOfServicePage() {
 
   return <div className="luvzy-terms">
     <a className="terms-skip-link" href="#terms-main">{"Skip to terms"}</a>
-    <div className="terms-draft-bar"><strong>{"Last updated 22 December 2026."}</strong> {"The Host Terms and Referral Policy set out hosting, earnings, withdrawal and referral rules."}</div>
+    <div className="terms-draft-bar"><strong>{"Last updated 23 December 2026."}</strong> {"The Host Terms and Referral Policy set out hosting, earnings, withdrawal and referral rules."}</div>
 
     <main id="terms-main">
       <div className="terms-container">

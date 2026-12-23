@@ -45,6 +45,23 @@ describe('Referrals page', () => {
     expect(document.body.textContent).not.toMatch(/GST|\bhost|\bcall|UPI|Razorpay/i);
   });
 
+  it('says the team approves rewards and shows a not approved reward generically', async () => {
+    load.mockResolvedValue(summary({
+      referrals: { data: [
+        { id: 14, name: 'Sam P.', joined_at: '2026-12-03T10:00:00+00:00', spent_minor: 50000, progress_percent: 100, status: 'under_review' },
+        { id: 15, name: 'Dev R.', joined_at: '2026-12-04T10:00:00+00:00', spent_minor: 50000, progress_percent: 100, status: 'not_eligible' },
+      ], current_page: 1, last_page: 1, per_page: 20, total: 2 },
+      rewards: [{ id: 6, referral_id: 15, name: 'Dev R.', coins: 500, status: 'voided', at: '2026-12-05T10:00:00+00:00' }],
+    }));
+    renderApp('/referrals');
+    await screen.findByTestId('referral-code');
+    expect(screen.getByText(/bonus coins after our team approves the reward\./)).toBeInTheDocument();
+    expect(screen.getByText('Under review')).toBeInTheDocument();
+    expect(screen.getAllByText('Not approved')).toHaveLength(2);
+    expect(screen.getByText('Contact support if you have questions.')).toBeInTheDocument();
+    expect(screen.queryByText('Not eligible')).not.toBeInTheDocument();
+  });
+
   it('copies the code and link, and offers Share only when the browser supports it', async () => {
     const user = userEvent.setup();
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);

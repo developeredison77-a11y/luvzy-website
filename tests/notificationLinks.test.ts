@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { notificationLinkToPath } from '../src/utils/notificationLinks';
 
 describe('notificationLinkToPath', () => {
-  it.each(['/home', '/calls', '/wallet', '/earnings', '/notifications', '/settings', '/host-plans', '/chats'])('keeps %s', (link) => {
+  it.each(['/home', '/calls', '/wallet', '/earnings', '/notifications', '/settings', '/host-plans', '/referrals', '/chats'])('keeps %s', (link) => {
     expect(notificationLinkToPath(link)).toBe(link);
   });
 
