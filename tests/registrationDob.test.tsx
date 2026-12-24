@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { ApiRequestError, customerApi, type Customer } from '../src/services/customerApi';
 import { renderApp, resetAppState } from './helpers';
 
-/** The date of birth is chosen with the calendar only (typing is blocked): this is the picker choosing a date. */
+/** The browser date field (as on edit profile) choosing a date. */
 const pickDate = (input: HTMLElement, value: string) => fireEvent.change(input, { target: { value } });
 
 const registered: Customer = { id: 11, name: 'New Member', email: null, profile_type: 'boy', date_of_birth: '1995-06-15', city: 'Kochi', notifications_enabled: false };
@@ -45,34 +45,27 @@ describe('registration date of birth', () => {
 
   const submit = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: /create account/i }));
 
-  it('limits the picker to 18 to 111 years and blocks submit until a date is chosen', async () => {
+  it('limits the picker to 18+ and blocks submit until a date is chosen', async () => {
     await toProfileStep();
     const input = screen.getByLabelText(/date of birth/i);
     expect(input).toHaveAttribute('type', 'date');
     expect(input).toHaveAttribute('max', yearsAgo(18));
-    expect(input).toHaveAttribute('min', yearsAgo(111, 1));
     expect(screen.getByRole('button', { name: /create account/i })).toBeDisabled();
     pickDate(input, '1995-06-15');
     expect(screen.getByRole('button', { name: /create account/i })).toBeEnabled();
   });
 
-  it('opens on 1 January, 25 years ago, and cannot be typed or pasted into', async () => {
+  it('is the same browser date field as edit profile: empty until chosen, no extra limits', async () => {
     const user = await toProfileStep();
     const input = screen.getByLabelText(/date of birth/i) as HTMLInputElement;
-    const start = `${new Date().getFullYear() - 25}-01-01`;
     expect(input).toHaveValue('');
-    // A click opens the picker; an empty field first selects 1 January, 25 years ago.
+    // Clicking does not fill in a date: the member chooses it, as on edit profile.
     await user.click(input);
-    expect(input).toHaveValue(start);
-    // Typing and pasting change nothing: only the calendar can set the date.
-    await user.type(input, '1995-06-15');
-    expect(input).toHaveValue(start);
-    await user.paste('2001-02-03');
-    expect(input).toHaveValue(start);
-    expect(input).toHaveAttribute('inputmode', 'none');
-    // A date chosen in the picker stays when the field is opened again.
+    expect(input).toHaveValue('');
+    expect(input).not.toHaveAttribute('min');
+    expect(input).not.toHaveAttribute('inputmode');
+    expect(input).toBeRequired();
     pickDate(input, '1995-06-15');
-    await user.click(input);
     expect(input).toHaveValue('1995-06-15');
   });
 

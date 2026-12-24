@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { ApiRequestError, customerApi, type Customer } from '../src/services/customerApi';
 import { renderApp, resetAppState } from './helpers';
 
-/** The date of birth is chosen with the calendar only (typing is blocked): this is the picker choosing a date. */
+/** The browser date field (as on edit profile) choosing a date. */
 const pickDate = (input: HTMLElement, value: string) => fireEvent.change(input, { target: { value } });
 
 const registered: Customer = { id: 11, name: 'New Member', email: null, profile_type: 'boy', date_of_birth: null, city: 'Kochi', notifications_enabled: false };

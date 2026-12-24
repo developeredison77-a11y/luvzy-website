@@ -1291,7 +1291,7 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       {register && registrationVerified && <p className="nc-auth-notice" role="status">{t('registration.form.phone_verified', { phone: phoneDigits })}</p>}
       {register && registrationVerified && <>
         <Field label={"Full name"} required error={getFieldError('name')}><input name="name" autoComplete="name" maxLength={120} required value={fullName} aria-invalid={Boolean(getFieldError('name'))} onChange={(event) => { setFullName(event.currentTarget.value); clearFieldError('name'); }} /></Field>
-        <Field label={"Date of birth"} required error={dobInlineError}><input name="date_of_birth" type="date" autoComplete="off" inputMode="none" required min={registrationDobBounds().min} max={registrationDobBounds().max} value={dateOfBirth} aria-invalid={Boolean(dobInlineError)} onChange={(event) => { setDateOfBirth(event.currentTarget.value); clearFieldError('date_of_birth'); }} {...pickerOnlyDateProps((value) => { setDateOfBirth(value); clearFieldError('date_of_birth'); })} /></Field>
+        <Field label={"Date of birth"} required error={dobInlineError}><input name="date_of_birth" type="date" max={eighteenYearsAgo()} value={dateOfBirth} onChange={(event) => { setDateOfBirth(event.target.value); clearFieldError('date_of_birth'); }} required aria-invalid={Boolean(dobInlineError)} /></Field>
         <Field label={"City"} error={getFieldError('city')}><input name="city" autoComplete="address-level2" maxLength={120} value={city} aria-invalid={Boolean(getFieldError('city'))} onChange={(event) => { setCity(event.currentTarget.value); clearFieldError('city'); }} /></Field>
 
         <fieldset className={`nc-profile-type${getFieldError('account_type') ? ' is-invalid' : ''}`} aria-invalid={Boolean(getFieldError('account_type'))} aria-describedby={getFieldError('account_type') ? 'account-type-error' : undefined}><legend>{"Profile type"} <i>*</i></legend><div className="nc-profile-toggle" role="group" aria-label={"Profile type"}><button type="button" className={accountType === 'boy' ? 'selected' : ''} aria-pressed={accountType === 'boy'} onClick={() => { setAccountType('boy'); clearFieldError('account_type'); }}>{"Boy"}</button><button type="button" className={accountType === 'girl' ? 'selected' : ''} aria-pressed={accountType === 'girl'} onClick={() => { setAccountType('girl'); clearFieldError('account_type'); }}>{"Girl"}</button></div>{getFieldError('account_type') && <small id="account-type-error" className="nc-field-error" role="alert">{getFieldError('account_type')}</small>}</fieldset>
@@ -5409,36 +5409,6 @@ function registrationDobBounds(now = new Date()) {
   min.setDate(min.getDate() + 1);
   return { min: isoDate(min), max: isoDate(yearsAgo(18, now)) };
 }
-/** 1 January, 25 years ago: where an empty date of birth starts (as in the app). */
-function defaultDobStart(now = new Date()) {
-  return `${now.getFullYear() - 25}-01-01`;
-}
-/**
- * The date of birth is chosen with the calendar only: typing, pasting and dropping are blocked, and a click or
- * Enter/Space opens the picker. An empty field first selects 1 January, 25 years ago, so the calendar opens there.
- */
-function pickerOnlyDateProps(onPick: (value: string) => void) {
-  const open = (input: HTMLInputElement) => {
-    if (!input.value) {
-      const start = defaultDobStart();
-      // Set the field before opening the picker, so the calendar opens on this date.
-      input.value = start;
-      onPick(start);
-    }
-    // showPicker needs a user gesture and is missing in older browsers; the field still works without it.
-    try { input.showPicker?.(); } catch { /* the browser opens its own picker */ }
-  };
-  return {
-    onClick: (event: React.MouseEvent<HTMLInputElement>) => open(event.currentTarget),
-    onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
-      if (event.key === 'Tab' || event.key === 'Escape') return;
-      event.preventDefault();
-      if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') open(event.currentTarget);
-    },
-    onPaste: (event: React.ClipboardEvent<HTMLInputElement>) => event.preventDefault(),
-    onDrop: (event: React.DragEvent<HTMLInputElement>) => event.preventDefault(),
-  };
-}
 function dateOfBirthError(value: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "Please select your date of birth.";
   const { min, max } = registrationDobBounds();
@@ -5447,10 +5417,9 @@ function dateOfBirthError(value: string): string | null {
   return null;
 }
 
+/** Latest date of birth for an 18+ member (sign-up and edit profile share it); 29 Feb never rolls into March. */
 function eighteenYearsAgo() {
-  const date = new Date();
-  date.setFullYear(date.getFullYear() - 18);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  return registrationDobBounds().max;
 }
 
 type StoredProfile = { dateOfBirth: string; city: string; bio: string; work: string; interests: string[] };
