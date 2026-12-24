@@ -1066,7 +1066,8 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [fullName, setFullName] = useState('');
   const [city, setCity] = useState(DEFAULT_CITY);
   const [adultConsent, setAdultConsent] = useState(false);
-  const [dateOfBirth, setDateOfBirth] = useState('');
+  // Starts on the latest 18+ date (today - 18 years); the member can change it.
+  const [dateOfBirth, setDateOfBirth] = useState(eighteenYearsAgo);
   const [accountType, setAccountType] = useState<Role | ''>('girl');
   const [linkEmailValue, setLinkEmailValue] = useState('');
   const [linkPasswordValue, setLinkPasswordValue] = useState('');

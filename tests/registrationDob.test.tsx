@@ -45,28 +45,40 @@ describe('registration date of birth', () => {
 
   const submit = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: /create account/i }));
 
-  it('limits the picker to 18+ and blocks submit until a date is chosen', async () => {
+  it('limits the picker to 18+ and blocks submit while the date is cleared', async () => {
     await toProfileStep();
     const input = screen.getByLabelText(/date of birth/i);
     expect(input).toHaveAttribute('type', 'date');
     expect(input).toHaveAttribute('max', yearsAgo(18));
+    pickDate(input, '');
     expect(screen.getByRole('button', { name: /create account/i })).toBeDisabled();
     pickDate(input, '1995-06-15');
     expect(screen.getByRole('button', { name: /create account/i })).toBeEnabled();
   });
 
-  it('is the same browser date field as edit profile: empty until chosen, no extra limits', async () => {
+  it('starts on today - 18 years, in the same browser date field as edit profile', async () => {
     const user = await toProfileStep();
     const input = screen.getByLabelText(/date of birth/i) as HTMLInputElement;
-    expect(input).toHaveValue('');
-    // Clicking does not fill in a date: the member chooses it, as on edit profile.
-    await user.click(input);
-    expect(input).toHaveValue('');
+    // Pre-filled with the latest date that is exactly 18 today: valid, no error shown.
+    expect(input).toHaveValue(yearsAgo(18));
+    expect(input).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByText('You must be at least 18 years old to join.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /create account/i })).toBeEnabled();
     expect(input).not.toHaveAttribute('min');
     expect(input).not.toHaveAttribute('inputmode');
     expect(input).toBeRequired();
     pickDate(input, '1995-06-15');
     expect(input).toHaveValue('1995-06-15');
+    await submit(user);
+    await waitFor(() => expect(createAccount).toHaveBeenCalled());
+    expect(createAccount.mock.calls[0][0]).toMatchObject({ date_of_birth: '1995-06-15' });
+  });
+
+  it('sends the pre-filled date when the member keeps it', async () => {
+    const user = await toProfileStep();
+    await submit(user);
+    await waitFor(() => expect(createAccount).toHaveBeenCalled());
+    expect(createAccount.mock.calls[0][0]).toMatchObject({ date_of_birth: yearsAgo(18) });
   });
 
   it('sends the chosen date_of_birth', async () => {
