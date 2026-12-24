@@ -403,6 +403,8 @@ async function request<T>(path: string, init: RequestInit = {}, options: { quiet
     const accountGated = response.status === 403 && (body.code === 'verification_pending' || body.code === 'host_terms_required' || body.code === 'account_deactivated' || body.code === 'account_unverified');
     // The waiting page explains it; no warning toast for each blocked request.
     if (accountGated) window.dispatchEvent(new Event(VERIFICATION_PENDING_EVENT));
+    // 503 `website_maintenance`: the maintenance page (driven by the app-status store) replaces the UI; no error toast.
+    else if (response.status === 503 && body.code === 'website_maintenance') window.dispatchEvent(new Event(APP_STATUS_CHECK_EVENT));
     else if (!options.quiet) dispatchActionToast(body.toast);
     const errors = body.errors as Record<string, string[]> | undefined;
     throw new ApiRequestError(typeof body.message === 'string' ? body.message : '', errors ?? {}, response.status, body);
@@ -438,8 +440,8 @@ export type LegalDocumentResponse<T = unknown> = {
  * A GET of public documents: no cookies are sent or accepted, so the browser and CDN can
  * cache it, and no custom header is added, which keeps it a simple cross-origin request without a preflight.
  */
-export async function publicGet<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`${apiBase}/api/v1${path}`, { credentials: 'omit', headers: { Accept: 'application/json' }, signal });
+export async function publicGet<T>(path: string, signal?: AbortSignal, cache?: RequestCache): Promise<T> {
+  const response = await fetch(`${apiBase}/api/v1${path}`, { credentials: 'omit', headers: { Accept: 'application/json' }, signal, ...(cache ? { cache } : {}) });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new ApiRequestError(typeof body.message === 'string' ? body.message : '', (body.errors as Record<string, string[]> | undefined) ?? {}, response.status, body);
   return body as T;
@@ -454,7 +456,23 @@ function currentCustomer(): Promise<{ user: Customer }> {
   return currentCustomerRequest;
 }
 
+/** Website part of `GET /app-status` (admin App Settings). Every field may be null or missing. */
+export type AppStatusResponse = {
+  data: {
+    website?: {
+      maintenance?: { enabled?: boolean; title?: string | null; description?: string | null; restore_message?: string | null } | null;
+      play_banner?: { enabled?: boolean; text?: string | null; button_text?: string | null; store_url?: string | null } | null;
+    } | null;
+    updated_at?: string | null;
+  };
+};
+
+/** Raised by `request()` on a 503 `website_maintenance` so the app-status store re-reads the status. */
+export const APP_STATUS_CHECK_EVENT = 'luvzy:app-status-check';
+
 export const customerApi = {
+  /** Public, uncached read of the maintenance switch and the Play Store banner. */
+  appStatus: (signal?: AbortSignal) => publicGet<AppStatusResponse>('/app-status', signal, 'no-store'),
   requestWebsiteLoginOtp: (phone: string) => request<{ challenge_id: string; message: string }>('/website/auth/otp/request', { method: 'POST', body: JSON.stringify({ phone }) }),
   verifyWebsiteLoginOtp: (phone: string, challengeId: string, otp: string) => request<{ user?: Customer; registration_required?: boolean; registration_token?: string; challenge_id?: string; message?: string }>('/website/auth/otp/verify', { method: 'POST', body: JSON.stringify({ phone, challenge_id: challengeId, otp }) }),
   requestWebsitePhoneLinkOtp: (email: string, password: string, phone: string) => request<{ challenge_id: string; message: string }>('/website/auth/phone/link/request', { method: 'POST', body: JSON.stringify({ email, password, phone }) }),

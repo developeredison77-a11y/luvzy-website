@@ -5,6 +5,8 @@ import { MemoryRouter } from 'react-router-dom';
 import DeleteAccountPage from '../src/app/DeleteAccountPage';
 import { ApiRequestError, customerApi } from '../src/services/customerApi';
 import { resetAppState } from './helpers';
+import { useDemoStore } from '../src/stores/demoStore';
+import { useAppStatusStore } from '../src/services/appStatus';
 
 const NEUTRAL = 'If this number has an account, we sent a code.';
 
@@ -110,5 +112,27 @@ describe('signed-out account deletion', () => {
     await fillConfirm(user, { word: 'delete' });
     expect(await screen.findByText(/type delete in capital letters/i)).toBeInTheDocument();
     expect(confirm).not.toHaveBeenCalled();
+  });
+});
+
+describe('account deletion during website maintenance', () => {
+  beforeEach(() => { resetAppState(); });
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); useAppStatusStore.getState().reset(); });
+
+  it('points to the SMS code when the session check is refused, instead of loading forever', async () => {
+    useDemoStore.setState({ authStatus: 'checking', signedIn: false });
+    useAppStatusStore.setState({ maintenance: { enabled: true, title: 'Back soon', description: '', restoreMessage: '' } });
+    const user = userEvent.setup();
+    render(<MemoryRouter><DeleteAccountPage /></MemoryRouter>);
+    expect(screen.getByText(/can’t check your sign-in/i)).toBeInTheDocument();
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /use an sms code/i }));
+    expect(screen.getByLabelText(/mobile number linked/i)).toBeVisible();
+  });
+
+  it('keeps the loading state while the session check runs outside maintenance', () => {
+    useDemoStore.setState({ authStatus: 'checking', signedIn: false });
+    render(<MemoryRouter><DeleteAccountPage /></MemoryRouter>);
+    expect(screen.queryByText(/can’t check your sign-in/i)).not.toBeInTheDocument();
   });
 });

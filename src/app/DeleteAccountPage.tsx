@@ -3,6 +3,7 @@ import { TextWithLinks } from '../text';
 import { ApiRequestError, SESSION_ENDED_EVENT, customerApi, setAccountClosing, takeHeldSessionEnd } from '../services/customerApi';
 import { SkeletonScope } from './SkeletonScope';
 import { useDemoStore } from '../stores/demoStore';
+import { useAppStatusStore } from '../services/appStatus';
 import { useWalletStore } from '../stores/walletStore';
 import './delete-account.css';
 
@@ -24,6 +25,8 @@ function normalizeIndianPhone(value: string): string | null {
 export default function DeleteAccountPage() {
   const signedIn = useDemoStore((state) => state.signedIn);
   const authStatus = useDemoStore((state) => state.authStatus);
+  // During website maintenance the session check is refused, so the signed-in state stays unknown.
+  const maintenance = useAppStatusStore((state) => state.maintenance.enabled);
   const uid = useId().replaceAll(':', '');
   const [method, setMethod] = useState<'signed' | 'recovery'>('signed');
   const [phone, setPhone] = useState('');
@@ -209,6 +212,7 @@ export default function DeleteAccountPage() {
               </div>
               <div className="panel signin-panel" role="tabpanel" id={`${uid}-panel-signed`} aria-labelledby={`${uid}-tab-signed`} hidden={method !== 'signed'}>
                 {closed ? <><h3>{"Your account has been closed"}</h3><p>{"You have been signed out and can no longer sign in with this account. If this was a mistake, contact support from Help & FAQ."}</p><a className="button-main" href="/">{"Back to home"} <span aria-hidden="true">↗</span></a></>
+                  : authStatus === 'checking' && maintenance ? <><h3>{"We can’t check your sign-in right now"}</h3><p>{"LUVZY is under maintenance, so signed-in account closing is paused. You can still close your account with an SMS code sent to your number."}</p><button type="button" className="button-main" onClick={() => chooseMethod('recovery')}>{"Use an SMS code"} <span aria-hidden="true">↗</span></button></>
                   : authStatus === 'checking' ? <SkeletonScope label="Loading…"><h3>{"Close your account"}</h3><p>{"This signs you out everywhere and stops you from signing in. You can’t close your account during a call or while a withdrawal is pending."}</p><label className="field"><span className="field-label">{"Type DELETE to confirm *"}</span><input type="text" readOnly /></label><button type="button" className="btn primary">{"Close my account"}</button></SkeletonScope>
                     : signedIn ? <form onSubmit={(event) => void closeAccount(event)} noValidate>
                       <h3>{"Close your account"}</h3>

@@ -7,6 +7,7 @@ import { resetCallSession } from '../src/services/callSession';
 import { resetStoriesVisibilityMemory } from '../src/app/storiesVisibility';
 import { useDemoStore } from '../src/stores/demoStore';
 import { useRegistrationStore } from '../src/stores/registrationStore';
+import { useAppStatusStore } from '../src/services/appStatus';
 import { useWalletStore } from '../src/stores/walletStore';
 
 export function renderApp(path: string) {
@@ -65,6 +66,7 @@ export function resetAppState() {
   useRegistrationStore.getState().clear();
   useRegistrationStore.getState().clearReferral();
   resetCallSession();
+  useAppStatusStore.getState().reset();
   setAccountClosing(false);
   takeHeldSessionEnd();
   resetStoriesVisibilityMemory();

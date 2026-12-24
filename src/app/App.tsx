@@ -15,6 +15,10 @@ import { ApiRequestError, SESSION_ENDED_EVENT, holdSessionEnd, isAccountClosing,
 import { notificationLinkToPath } from '../utils/notificationLinks';
 import { PLAY_STORE_URL, androidAppIntentUrl, isAndroid } from '../config/appLinks';
 import { loadRazorpay, checkoutLogo, CHECKOUT_THEME } from '../services/razorpay';
+import { useAppStatusStore, useAppStatusSync } from '../services/appStatus';
+import { useCallSessionStore } from '../services/callSession';
+import MaintenancePage from './MaintenancePage';
+import PlayStoreBanner from './PlayStoreBanner';
 import { connectRealtime, isRealtimeConnected, useRealtimeRefresh } from '../services/realtime';
 import type { ContactPrefill } from './ContactUsPage';
 import { CONTACT_REFERENCE } from './contactReference';
@@ -264,8 +268,14 @@ function useSignOut() {
 /** The API's 403 for a member under 18 on Stories: its `code`, or (until every API sends one) its old English message. */
 const isStoriesAgeRestricted = (error: unknown) => error instanceof ApiRequestError && error.status === 403 && (error.code === 'stories_age_restricted' || error.message.includes('18 or over'));
 
+function MaintenanceRoute({ signedIn }: { signedIn: boolean }) {
+  const { signingOut, signOutNow } = useSignOut();
+  return <MaintenancePage signedIn={signedIn} signingOut={signingOut} onSignOut={() => void signOutNow()} />;
+}
+
 function App() {
   const t = englishText;
+  useAppStatusSync();
   useEffect(() => { prefetchLazyPages(); }, []);
   const { signedIn, signIn, signOut, profile } = useDemoStore();
   // Remember what kind of member is signed in, so the next page load can show the signed-in layout while the session is restored.
@@ -341,17 +351,22 @@ function App() {
     document.addEventListener('visibilitychange', onVisible);
     return () => { window.clearInterval(fallbackTimer); document.removeEventListener('visibilitychange', onVisible); };
   }, [memberActive, realtimeConnected, refreshUnreadChats]);
+  // While website maintenance blocks the session check the member stays "checking" (not signed out); the check runs again once maintenance ends.
+  const maintenanceActive = useAppStatusStore((state) => state.maintenance.enabled);
+  const wasBlockedByMaintenance = useRef(false);
   useEffect(() => {
+    if (maintenanceActive && wasBlockedByMaintenance.current) return;
     let current = true;
     void customerApi.me()
       .then(({ user }) => {
         if (current && useDemoStore.getState().authStatus === 'checking') { signIn(customerProfile(user)); }
       })
-      .catch(() => {
+      .catch((cause: unknown) => {
+        if (cause instanceof ApiRequestError && cause.code === 'website_maintenance') { wasBlockedByMaintenance.current = true; return; }
         if (current && useDemoStore.getState().authStatus === 'checking') signOut();
       });
     return () => { current = false; };
-  }, [signIn, signOut]);
+  }, [signIn, signOut, maintenanceActive]);
   useEffect(() => {
     if (!signedIn || !profile.id) return;
     let disposed = false;
@@ -475,7 +490,15 @@ function App() {
         : location.pathname === '/community-guidelines' ? <CommunityGuidelinesPage />
           : location.pathname === '/delete-account' ? <DeleteAccountPage />
             : null;
+  // Maintenance replaces every page except the standalone legal/document pages and account deletion; a running call is never cut off.
+  const restoringSession = useRestoringSession() !== null;
+  const callIdle = useCallSessionStore((state) => state.phase === 'idle');
+  if (maintenanceActive && callIdle && !standalonePage) return <>
+    <MaintenanceRoute signedIn={signedIn || restoringSession} />
+    <ToastHost />
+  </>;
   return <div className="app-shell">
+    <PlayStoreBanner />
     <Header unreadChats={unreadChats} />
     {standalonePage ? <div className="standalone-page"><Suspense fallback={pageLoadingFallback}>{standalonePage}</Suspense></div> : <main id="main" className="wrap" tabIndex={-1}>
       <Routes>

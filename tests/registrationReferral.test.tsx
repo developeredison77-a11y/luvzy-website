@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiRequestError, customerApi, type Customer } from '../src/services/customerApi';
 import { REFERRAL_CODE_STORAGE_KEY } from '../src/stores/registrationStore';
@@ -15,7 +15,8 @@ async function verifyPhone(path: string) {
   await user.type(screen.getByLabelText(/verification code digit 1/i), '123456');
   await user.click(screen.getByRole('button', { name: /verify phone number/i }));
   await user.type(await screen.findByLabelText(/full name/i), 'New Member');
-  await user.type(screen.getByLabelText(/date of birth/i), '1995-06-15');
+  // The browser date field (as on edit profile) choosing a date.
+  fireEvent.change(screen.getByLabelText(/date of birth/i), { target: { value: '1995-06-15' } });
   await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
   return user;
 }
