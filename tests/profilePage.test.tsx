@@ -66,6 +66,71 @@ describe('My profile page', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /Waiting for review/ })).toBeDisabled());
   });
 
+  it('shows the photo types and size from the server and offers them in the picker', async () => {
+    vi.spyOn(customerApi, 'profileImageReviewStatus').mockResolvedValue({
+      status: 'approved', reason: null, submitted_at: null, reviewed_at: null, photo: null,
+      upload_limits: { max_image_bytes: 10 * 1024 * 1024, max_video_bytes: 40 * 1024 * 1024, image_types: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic'], image_extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic'], video_types: ['video/mp4'], video_extensions: ['mp4'] },
+    });
+    renderApp('/profile');
+
+    expect(await screen.findByText('Upload a JPG, PNG, WebP, GIF, or HEIC image up to 10 MB.')).toBeInTheDocument();
+    expect(screen.getByText('JPG, PNG, WebP, GIF, HEIC')).toBeInTheDocument();
+    expect(screen.getByText('Up to 10 MB')).toBeInTheDocument();
+    const accept = screen.getByLabelText('Choose a profile photo').getAttribute('accept') ?? '';
+    expect(accept).toContain('image/gif');
+    expect(accept).toContain('.heic');
+    expect(accept).not.toContain('video');
+  });
+
+  it('keeps today\'s types and drops the size when the server sends no upload_limits', async () => {
+    renderApp('/profile');
+
+    expect(await screen.findByText('Upload a JPG, PNG, or WebP image.')).toBeInTheDocument();
+    expect(screen.getByText('JPG, PNG, WebP')).toBeInTheDocument();
+    expect(screen.queryByText(/Up to \d/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Choose a profile photo').getAttribute('accept')).toContain('image/jpeg,image/png,image/webp');
+  });
+
+  it('refuses a too-large or wrong-type photo before any request, using the server limits', async () => {
+    vi.spyOn(customerApi, 'profileImageReviewStatus').mockResolvedValue({
+      status: 'approved', reason: null, submitted_at: null, reviewed_at: null, photo: null,
+      upload_limits: { max_image_bytes: 2 * 1024 * 1024, image_types: ['image/jpeg', 'image/png'], image_extensions: ['jpg', 'jpeg', 'png'] },
+    });
+    const upload = vi.spyOn(customerApi, 'uploadProfileImage');
+    const user = userEvent.setup({ applyAccept: false });
+    renderApp('/profile');
+    await screen.findByText('Upload a JPG or PNG image up to 2 MB.');
+    const input = screen.getByLabelText('Choose a profile photo');
+
+    const big = new File(['x'], 'big.png', { type: 'image/png' });
+    Object.defineProperty(big, 'size', { value: 3 * 1024 * 1024 });
+    await user.upload(input, big);
+    await user.click(screen.getByRole('button', { name: /Submit photo/ }));
+    expect(await screen.findByText('Choose a photo under 2 MB.')).toBeInTheDocument();
+
+    await user.upload(input, new File(['x'], 'anim.gif', { type: 'image/gif' }));
+    await user.click(screen.getByRole('button', { name: /Submit photo/ }));
+    expect(await screen.findByText('Choose a JPG or PNG photo.')).toBeInTheDocument();
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('accepts a 6 MB photo when the server allows 10 MB', async () => {
+    vi.spyOn(customerApi, 'profileImageReviewStatus').mockResolvedValue({
+      status: 'approved', reason: null, submitted_at: null, reviewed_at: null, photo: null,
+      upload_limits: { max_image_bytes: 10 * 1024 * 1024, image_types: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic'], image_extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic'] },
+    });
+    const upload = vi.spyOn(customerApi, 'uploadProfileImage').mockResolvedValue({ status: 'approved', message: 'Photo updated.' } as never);
+    const user = userEvent.setup({ applyAccept: false });
+    renderApp('/profile');
+    await screen.findByText(/up to 10 MB\./);
+
+    const photo = new File(['x'], 'IMG_1.HEIC', { type: '' });
+    Object.defineProperty(photo, 'size', { value: 6 * 1024 * 1024 });
+    await user.upload(screen.getByLabelText('Choose a profile photo'), photo);
+    await user.click(screen.getByRole('button', { name: /Submit photo/ }));
+    await waitFor(() => expect(upload).toHaveBeenCalledWith(photo));
+  });
+
   it('asks for a photo instead of sending an empty upload', async () => {
     const upload = vi.spyOn(customerApi, 'uploadProfileImage');
     const user = userEvent.setup();

@@ -1,4 +1,5 @@
 import { apiBase } from '../config/env';
+import type { MemberUploadLimits } from './uploadLimits';
 
 /** A file served from the backend's public folder (e.g. `/images/default/man_036.webp`). */
 export const backendAssetUrl = (path: string) => `${apiBase}/${path.replace(/^\//, '')}`;
@@ -21,7 +22,7 @@ export type HostTermsPayload = { status: 'accepted' | 'required'; current_versio
 /** How a girl lets boys reach her: video, audio or chat. All true by default. */
 export type CommunicationSettings = { video_call_enabled: boolean; audio_call_enabled: boolean; chat_enabled: boolean };
 export type Customer = { id: number; name: string; email: string | null; profile_type: 'boy' | 'girl' | null; date_of_birth: string | null; city: string | null; photo?: string | null; notifications_enabled: boolean; /** False when the LUVZY team has hidden the member from Explore. */ explore_visible?: boolean; /** `pending`: a girl waiting for the LUVZY team to verify her profile (older APIs omit it). */ verification_status?: 'verified' | 'pending'; /** Set while the account is locked: `deactivated` (closed or suspended) or `unverified` (the LUVZY team removed the verification). Null when not locked (older APIs omit it). */ account_lock?: 'deactivated' | 'unverified' | null; /** Host Terms acceptance: null for boys (and older APIs omit it). */ host_terms?: HostTermsPayload | null; /** Girls choose how boys can reach them; null for boys (and older APIs omit it). */ communication?: CommunicationSettings | null; };
-export type ProfileImageReviewStatus = { status: 'approved' | 'pending' | 'rejected'; reason: string | null; submitted_at: string | null; reviewed_at: string | null; photo: string | null };
+export type ProfileImageReviewStatus = { status: 'approved' | 'pending' | 'rejected'; reason: string | null; submitted_at: string | null; reviewed_at: string | null; photo: string | null; upload_limits?: MemberUploadLimits };
 export type NotificationCategory = 'matches' | 'chats' | 'calls' | 'system';
 export type NotificationTab = 'all' | NotificationCategory;
 export type InboxNotification = {
@@ -217,6 +218,8 @@ export type HomeStorySettings = {
   eligible?: boolean;
   /** Effective server upload limits; optional so an older API response still works. */
   max_image_bytes?: number; max_video_bytes?: number; max_video_seconds?: number;
+  /** Accepted formats and sizes (the same values as the flat fields above); absent on an older API. */
+  upload_limits?: MemberUploadLimits;
 };
 export type HomeStoryUploadResult = { data: HomeStory; moderation_status?: string; video_duration_seconds?: number | null };
 export type HomePost = { id: number; body: string; created_at: string; author: { id: number; name: string } };

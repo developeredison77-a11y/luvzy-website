@@ -6,7 +6,8 @@ import { ApiRequestError, SESSION_ENDED_EVENT, customerApi, type ActiveProfile, 
 import { likesPage, receivedLike, renderApp, resetAppState } from './helpers';
 
 const MB = 1024 * 1024;
-const settings: HomeStorySettings = { enabled: true, comments_enabled: true, reactions_enabled: true, max_image_bytes: 10 * MB, max_video_bytes: 40 * MB, max_video_seconds: 30 };
+const settings: HomeStorySettings = { enabled: true, comments_enabled: true, reactions_enabled: true, max_image_bytes: 10 * MB, max_video_bytes: 40 * MB, max_video_seconds: 30,
+  upload_limits: { max_image_bytes: 10 * MB, max_video_bytes: 40 * MB, max_video_seconds: 30, image_types: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif'], image_extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif'], video_types: ['video/mp4', 'video/webm'], video_extensions: ['mp4', 'webm'] } };
 
 const author = (id: number, name: string) => ({ id, name, age: 25, city: 'Pune', bio: '', work: '', interests: [], photo: null, role: 'girl' as const, online: true, verified: true });
 const story = (id: number, userId: number, overrides: Partial<HomeStory> = {}): HomeStory => ({
@@ -262,12 +263,64 @@ describe('Home page', () => {
     expect(within(dialog).getByRole('button', { name: 'Submit story' })).toBeDisabled();
 
     await user.upload(input, new File(['%PDF'], 'notes.pdf', { type: 'application/pdf' }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/choose a jpg, png or webp image, or an mp4 or webm video/i);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Choose a JPG, PNG, WebP, GIF or HEIC image, or an MP4 or WebM video.');
 
     await user.upload(input, pngFile('small.png', MB));
     await waitFor(() => expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument());
     expect(within(dialog).getByRole('button', { name: 'Submit story' })).toBeEnabled();
     expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('takes the accepted formats from the server: GIF and a HEIC with no browser type are accepted, and the picker offers them', async () => {
+    stubHome();
+    const upload = vi.spyOn(customerApi, 'uploadHomeStory');
+    const user = userEvent.setup({ applyAccept: false });
+    renderApp('/home');
+
+    await user.click(await screen.findByRole('button', { name: /create your story/i }));
+    const dialog = await screen.findByRole('dialog', { name: /create a story/i });
+    const input = within(dialog).getByLabelText('Story image or video');
+    expect(input).toHaveAttribute('accept', expect.stringContaining('image/gif'));
+    expect(input).toHaveAttribute('accept', expect.stringContaining('.heic'));
+
+    await user.upload(input, new File(['GIF89a'], 'funny.gif', { type: 'image/gif' }));
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Submit story' })).toBeEnabled());
+    await user.upload(input, new File(['x'], 'IMG_0001.HEIC', { type: '' }));
+    await waitFor(() => expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument());
+    expect(within(dialog).getByRole('button', { name: 'Submit story' })).toBeEnabled();
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('keeps the old formats and the flat size fields when the server sends no upload_limits', async () => {
+    stubHome({ settings: { enabled: true, comments_enabled: true, reactions_enabled: true, max_image_bytes: 6 * MB, max_video_bytes: 6 * MB } });
+    const user = userEvent.setup({ applyAccept: false });
+    renderApp('/home');
+
+    await user.click(await screen.findByRole('button', { name: /create your story/i }));
+    const dialog = await screen.findByRole('dialog', { name: /create a story/i });
+    const input = within(dialog).getByLabelText('Story image or video');
+    expect(input.getAttribute('accept')).toContain('image/jpeg,image/png,image/webp,video/mp4,video/webm');
+    expect(input.getAttribute('accept')).not.toContain('gif');
+
+    await user.upload(input, new File(['GIF89a'], 'funny.gif', { type: 'image/gif' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Choose a JPG, PNG or WebP image, or an MP4 or WebM video.');
+    await user.upload(input, pngFile('big.png', 7 * MB));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('This image is too large. Maximum size is 6 MB.');
+  });
+
+  it('falls back to the empty preview when the browser cannot draw the chosen photo', async () => {
+    stubHome();
+    const user = userEvent.setup({ applyAccept: false });
+    renderApp('/home');
+
+    await user.click(await screen.findByRole('button', { name: /create your story/i }));
+    const dialog = await screen.findByRole('dialog', { name: /create a story/i });
+    await user.upload(within(dialog).getByLabelText('Story image or video'), new File(['x'], 'IMG_0002.heic', { type: 'image/heic' }));
+    const preview = await within(dialog).findByAltText('Story preview');
+    fireEvent.error(preview);
+    expect(within(dialog).queryByAltText('Story preview')).not.toBeInTheDocument();
+    expect(within(dialog).getByText('Choose one image or video')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Submit story' })).toBeEnabled();
   });
 
   it('lets a member without a date of birth or city create a story straight away', async () => {

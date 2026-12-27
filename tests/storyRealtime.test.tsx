@@ -7,7 +7,8 @@ import { likesPage, renderApp, resetAppState } from './helpers';
 
 // Captions are no longer shown, so the viewer is identified by its (per-story) media.
 const storyMedia = (id: number) => `data:image/png;base64,AAAA${id}`;
-const settings: HomeStorySettings = { enabled: true, comments_enabled: true, reactions_enabled: true, max_image_bytes: 10 * 1024 * 1024, max_video_bytes: 40 * 1024 * 1024, max_video_seconds: 30 };
+const settings: HomeStorySettings = { enabled: true, comments_enabled: true, reactions_enabled: true, max_image_bytes: 10 * 1024 * 1024, max_video_bytes: 40 * 1024 * 1024, max_video_seconds: 30,
+  upload_limits: { max_image_bytes: 10 * 1024 * 1024, max_video_bytes: 40 * 1024 * 1024, max_video_seconds: 30, image_types: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], image_extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'], video_types: ['video/mp4', 'video/webm'], video_extensions: ['mp4', 'webm'] } };
 const author = (id: number, name: string) => ({ id, name, age: 25, city: 'Pune', bio: '', work: '', interests: [], photo: null, role: 'girl' as const, online: true, verified: true });
 const story = (id: number, userId: number, name: string, minutesAgo: number): HomeStory => ({
   id, user_id: userId, author: author(userId, name), caption: `Story ${id}`, media_type: 'image', media_url: `data:image/png;base64,AAAA${id}`,

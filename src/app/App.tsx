@@ -11,6 +11,7 @@ import { ageFromDateOfBirth } from '../utils/validation';
 import { reveal } from '../utils/reveal';
 import { bonusPercent, coinPackTiers } from '../utils/coinPacks';
 import { TextWithLinks, ENGLISH_LOCALE, englishText, formatDate, formatNumber, formatRelative, type MessageKey, type TranslateFn } from '../text';
+import { acceptAttribute, fileKind, formatArticle, formatLabel, formatLabels, megabytes, resolveLimits } from '../services/uploadLimits';
 import { ApiRequestError, SESSION_ENDED_EVENT, holdSessionEnd, isAccountClosing, VERIFICATION_PENDING_EVENT, backendAssetUrl, customerApi, isUploadCancelled, showToast, type ActionToast, type BlockedProfile, type SafetyReportCategory, type BlockScope, type ActiveProfile, type CallPayload, type CallType, type ChatAllowance, type ChatConversation, type ChatParticipant, type ChatMessageRecord, type Customer, type ExploreProfileRecord, type HomeProfile, type ReceivedLikeProfile, type HomeStory, type HomeStoryComment, type HomeStorySettings, type HostEarningsChart, type HostEarningsMetric, type HostPayoutAccount, type HostWithdrawalEligibility, type HostWithdrawalRecord, type InboxNotification, type NotificationTab, type CoinPackage, type CurrentHostPlan, type HostPlan, type SpotlightBooking, type SpotlightSettings, type WalletOrder, type WalletOrderStatus, type WalletInsightsSummary, type WalletTransaction, type CommunicationSettings } from '../services/customerApi';
 import { notificationLinkToPath } from '../utils/notificationLinks';
 import { PLAY_STORE_URL, androidAppIntentUrl, isAndroid } from '../config/appLinks';
@@ -1708,27 +1709,22 @@ type HomeStoryGroup = { user: HomeStory['author']; stories: HomeStory[] };
 /** "2 hours ago" in English. */
 const storyRelativeTime = (value: string | null) => value ? formatRelative(value) : "Recently";
 
-const STORY_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const STORY_VIDEO_TYPES = ['video/mp4', 'video/webm'];
-const STORY_EXTENSION_TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp4: 'video/mp4', webm: 'video/webm' };
-const storyFileKind = (file: File): 'image' | 'video' | null => {
-  const type = file.type || STORY_EXTENSION_TYPES[file.name.split('.').pop()?.toLowerCase() ?? ''] || '';
-  if (STORY_IMAGE_TYPES.includes(type)) return 'image';
-  if (STORY_VIDEO_TYPES.includes(type)) return 'video';
-  return null;
-};
-const storyMegabytes = (bytes: number) => {
-  const value = bytes / 1024 / 1024;
-  return Number.isInteger(value) ? String(value) : value.toFixed(1);
-};
-const storyByteLimit = (kind: 'image' | 'video' | null, settings: HomeStorySettings | null) => kind === 'video' ? settings?.max_video_bytes : kind === 'image' ? settings?.max_image_bytes : undefined;
+/** The story's accepted formats and sizes: the server's `upload_limits`, else the older flat fields and today's formats. */
+const storyLimits = (settings: HomeStorySettings | null) => resolveLimits(settings?.upload_limits, settings);
+const storyFileKind = (file: File, settings: HomeStorySettings | null): 'image' | 'video' | null => fileKind(file, storyLimits(settings));
+const storyByteLimit = (kind: 'image' | 'video' | null, settings: HomeStorySettings | null) => { const limits = storyLimits(settings); return kind === 'video' ? limits.maxVideoBytes : kind === 'image' ? limits.maxImageBytes : undefined; };
 /** Synchronous type and size checks against the server's effective limits; returns an error message, or '' when the file is acceptable. */
 function validateStoryFile(file: File, settings: HomeStorySettings | null, t: TranslateFn): string {
-  const kind = storyFileKind(file);
-  if (!kind) return "Choose a JPG, PNG or WebP image, or an MP4 or WebM video.";
+  const kind = storyFileKind(file, settings);
+  if (!kind) {
+    const limits = storyLimits(settings);
+    const images = formatLabel(limits.imageExtensions);
+    const videos = formatLabel(limits.videoExtensions);
+    return `Choose ${formatArticle(images)} ${images} image, or ${formatArticle(videos)} ${videos} video.`;
+  }
   if (file.size === 0) return "This file is empty. Choose another one.";
   const limit = storyByteLimit(kind, settings);
-  if (limit && file.size > limit) return t(kind === 'video' ? 'stories.upload.too_large_video' : 'stories.upload.too_large_image', { size: storyMegabytes(limit) });
+  if (limit && file.size > limit) return t(kind === 'video' ? 'stories.upload.too_large_video' : 'stories.upload.too_large_image', { size: megabytes(limit) });
   return '';
 }
 /** Reads a video's duration from its metadata; resolves null when the browser cannot read it so the server stays the judge. */
@@ -1753,9 +1749,10 @@ const STORY_LONG_PRESS_MS = 450;
 const compactStoryCount = (value: number) => formatNumber(value, { notation: 'compact', maximumFractionDigits: 1 });
 /** The size limits line under the file picker, as one sentence (the settings decide which parts exist). */
 function storyLimitsText(settings: HomeStorySettings, t: TranslateFn): string {
-  const image = settings.max_image_bytes ? storyMegabytes(settings.max_image_bytes) : '';
-  const video = settings.max_video_bytes ? storyMegabytes(settings.max_video_bytes) : '';
-  const seconds = settings.max_video_seconds;
+  const limits = storyLimits(settings);
+  const image = limits.maxImageBytes ? megabytes(limits.maxImageBytes) : '';
+  const video = limits.maxVideoBytes ? megabytes(limits.maxVideoBytes) : '';
+  const seconds = limits.maxVideoSeconds;
   if (image && video) return seconds ? t('stories.upload.limits_both_seconds', { image, video, seconds }) : t('stories.upload.limits_both', { image, video });
   if (image) return t('stories.upload.limits_image', { image });
   return seconds ? t('stories.upload.limits_video_seconds', { video, seconds }) : t('stories.upload.limits_video', { video });
@@ -1763,8 +1760,8 @@ function storyLimitsText(settings: HomeStorySettings, t: TranslateFn): string {
 function storyUploadErrorMessage(error: unknown, file: File | null, settings: HomeStorySettings | null, t: TranslateFn): string {
   const message = error instanceof Error && error.message ? error.message : "Story upload failed. Try again.";
   if (error instanceof ApiRequestError && error.status === 413) {
-    const limit = file ? storyByteLimit(storyFileKind(file), settings) : undefined;
-    return limit ? `${message.replace(/\s+$/, '')} ${t('stories.upload.max_size', { size: storyMegabytes(limit) })}` : message;
+    const limit = file ? storyByteLimit(storyFileKind(file, settings), settings) : undefined;
+    return limit ? `${message.replace(/\s+$/, '')} ${t('stories.upload.max_size', { size: megabytes(limit) })}` : message;
   }
   if (error instanceof ApiRequestError) return error.fieldErrors.media?.[0] ?? message;
   return message;
@@ -1806,6 +1803,8 @@ function HomeStories() {
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [uploadError, setUploadError] = useState('');
   const [previewUrl, setPreviewUrl] = useState('');
+  // The browser cannot draw every accepted photo (Chrome shows no HEIC): then the dialog keeps its empty preview.
+  const [previewFailed, setPreviewFailed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   // True once the whole upload body reached the server: it may be publishing the story, so the dialog can no longer be cancelled.
   const [processing, setProcessing] = useState(false);
@@ -1906,6 +1905,7 @@ function HomeStories() {
     if (uploadError) document.querySelector('.nc-story-create-dialog .nc-story-upload-error')?.scrollIntoView?.({ block: 'nearest' });
   }, [uploadError]);
   useEffect(() => {
+    setPreviewFailed(false);
     if (!file) { setPreviewUrl(''); return; }
     const url = URL.createObjectURL(file);
     setPreviewUrl(url);
@@ -1968,13 +1968,14 @@ function HomeStories() {
     if (!chosen) return;
     const problem = validateStoryFile(chosen, settings, t);
     if (problem) { setUploadError(problem); return; }
-    if (storyFileKind(chosen) === 'video' && settings?.max_video_seconds) {
+    const maxSeconds = storyLimits(settings).maxVideoSeconds;
+    if (storyFileKind(chosen, settings) === 'video' && maxSeconds) {
       setCheckingFile(true);
       const seconds = await readVideoDuration(chosen);
       if (check !== fileCheck.current) return;
       setCheckingFile(false);
-      if (seconds !== null && seconds > settings.max_video_seconds) {
-        setUploadError(t('stories.upload.too_long', { seconds: settings.max_video_seconds }));
+      if (seconds !== null && seconds > maxSeconds) {
+        setUploadError(t('stories.upload.too_long', { seconds: maxSeconds }));
         return;
       }
     }
@@ -2086,7 +2087,7 @@ function HomeStories() {
     </div>}
     {myStories.some((story) => story.status !== 'approved' || (story.expires_at && Date.parse(story.expires_at) <= Date.now())) && <aside className="nc-home-story-submissions" aria-label={"Your story submissions"}><strong>{"Your story submissions"}</strong>{myStories.filter((story) => story.status !== 'approved' || (story.expires_at && Date.parse(story.expires_at) <= Date.now())).slice(0, 4).map((story) => <div key={story.id}><span>{story.media_type === 'video' ? "Video story" : "Image story"}<small>{story.status === 'approved' ? "Expired" : story.status === 'rejected' ? "Rejected" : story.status === 'removed' ? "Removed" : story.status === 'hidden' ? "Hidden" : story.status === 'expired' ? "Expired" : "Pending review"}</small>{story.status === 'hidden' && <small className="nc-home-story-submission-note">{"This story is hidden from other members."}</small>}{story.status === 'rejected' && story.rejection_reason && <small className="nc-home-story-submission-note">{`Reason: ${story.rejection_reason}`}</small>}</span>{story.status !== 'removed' && <button type="button" onClick={async () => { if (window.confirm("Delete this story?")) { await customerApi.deleteHomeStory(story.id); await loadStories(filter); } }}>{"Delete"}</button>}</div>)}</aside>}
     {viewingUserId !== null && <HomeStoryViewer groups={groups} initialUserId={viewingUserId} settings={settings} viewedIds={viewedStoryIds.current} onClose={closeViewer} onRefresh={() => void loadStories(filter)} />}
-    {createOpen && createPortal(<div className="nc-story-create-backdrop" role="presentation" onClick={() => { if (!submitting) closeCreate(); }}><section className="nc-story-create-dialog" role="dialog" aria-modal="true" aria-labelledby="nc-story-create-title" tabIndex={-1} onClick={(event) => event.stopPropagation()}><button className="nc-story-create-close" type="button" aria-label={"Close"} disabled={processing} title={processing ? processingNote : undefined} aria-describedby={processing ? 'nc-story-processing-note' : undefined} onClick={closeCreate}><X size={20} /></button><span className="nc-home-stories-eyebrow">{"YOUR MOMENT"}</span><h2 id="nc-story-create-title">{"Create a story"}</h2><p>{"Share one image or video. Your story goes live after our team approves it."}</p><button type="button" className={`nc-story-upload-preview${submitting ? ' is-disabled' : ''}`} disabled={submitting} onClick={() => fileInput.current?.click()}>{previewUrl ? file && storyFileKind(file) === 'video' ? <video src={previewUrl} muted playsInline /> : <img src={previewUrl} alt={"Story preview"} /> : <><Plus size={30} /><span>{checkingFile ? "Checking video…" : "Choose one image or video"}</span></>}</button><input ref={fileInput} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" aria-label={"Story image or video"} disabled={submitting} onChange={(event) => { const chosen = event.target.files?.[0] ?? null; void chooseFile(chosen); event.target.value = ''; }} />{settings && Boolean(settings.max_image_bytes || settings.max_video_bytes) && <p className="nc-story-upload-limits">{storyLimitsText(settings, t)}</p>}{file && <p className="nc-story-upload-filename">{t('stories.create.file_info', { name: file.name, size: (file.size / 1024 / 1024).toFixed(1) })}</p>}{uploadProgress !== null && <div className="nc-story-upload-progress" role="progressbar" aria-label={"Upload progress"} aria-valuenow={uploadProgress} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${uploadProgress}%` }} /></div>}{processing && <p id="nc-story-processing-note" className="nc-story-upload-processing" role="status">{processingNote}</p>}{uploadError && <p className="form-error nc-story-upload-error" role="alert">{uploadError}</p>}<footer><button type="button" className="nc-story-create-cancel" disabled={processing} title={processing ? processingNote : undefined} aria-describedby={processing ? 'nc-story-processing-note' : undefined} onClick={closeCreate}>{"Cancel"}</button><button type="button" className="nc-story-create-submit" disabled={!file || submitting || checkingFile || settings?.enabled === false} onClick={(event) => { const form = (event.currentTarget as HTMLButtonElement).closest('.nc-story-create-dialog')?.querySelector('form'); form?.requestSubmit(); }}>{processing ? "Processing…" : submitting ? "Uploading…" : "Submit story"}</button></footer><form noValidate className="sr-only" onSubmit={submitStory}><button type="submit" tabIndex={-1} aria-hidden="true">Submit</button></form></section></div>, document.body)}
+    {createOpen && createPortal(<div className="nc-story-create-backdrop" role="presentation" onClick={() => { if (!submitting) closeCreate(); }}><section className="nc-story-create-dialog" role="dialog" aria-modal="true" aria-labelledby="nc-story-create-title" tabIndex={-1} onClick={(event) => event.stopPropagation()}><button className="nc-story-create-close" type="button" aria-label={"Close"} disabled={processing} title={processing ? processingNote : undefined} aria-describedby={processing ? 'nc-story-processing-note' : undefined} onClick={closeCreate}><X size={20} /></button><span className="nc-home-stories-eyebrow">{"YOUR MOMENT"}</span><h2 id="nc-story-create-title">{"Create a story"}</h2><p>{"Share one image or video. Your story goes live after our team approves it."}</p><button type="button" className={`nc-story-upload-preview${submitting ? ' is-disabled' : ''}`} disabled={submitting} onClick={() => fileInput.current?.click()}>{previewUrl && !previewFailed ? file && storyFileKind(file, settings) === 'video' ? <video src={previewUrl} muted playsInline /> : <img src={previewUrl} alt={"Story preview"} onError={() => setPreviewFailed(true)} /> : <><Plus size={30} /><span>{checkingFile ? "Checking video…" : "Choose one image or video"}</span></>}</button><input ref={fileInput} className="sr-only" type="file" accept={acceptAttribute(storyLimits(settings), { video: true })} aria-label={"Story image or video"} disabled={submitting} onChange={(event) => { const chosen = event.target.files?.[0] ?? null; void chooseFile(chosen); event.target.value = ''; }} />{settings && Boolean(storyLimits(settings).maxImageBytes || storyLimits(settings).maxVideoBytes) && <p className="nc-story-upload-limits">{storyLimitsText(settings, t)}</p>}{file && <p className="nc-story-upload-filename">{t('stories.create.file_info', { name: file.name, size: (file.size / 1024 / 1024).toFixed(1) })}</p>}{uploadProgress !== null && <div className="nc-story-upload-progress" role="progressbar" aria-label={"Upload progress"} aria-valuenow={uploadProgress} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${uploadProgress}%` }} /></div>}{processing && <p id="nc-story-processing-note" className="nc-story-upload-processing" role="status">{processingNote}</p>}{uploadError && <p className="form-error nc-story-upload-error" role="alert">{uploadError}</p>}<footer><button type="button" className="nc-story-create-cancel" disabled={processing} title={processing ? processingNote : undefined} aria-describedby={processing ? 'nc-story-processing-note' : undefined} onClick={closeCreate}>{"Cancel"}</button><button type="button" className="nc-story-create-submit" disabled={!file || submitting || checkingFile || settings?.enabled === false} onClick={(event) => { const form = (event.currentTarget as HTMLButtonElement).closest('.nc-story-create-dialog')?.querySelector('form'); form?.requestSubmit(); }}>{processing ? "Processing…" : submitting ? "Uploading…" : "Submit story"}</button></footer><form noValidate className="sr-only" onSubmit={submitStory}><button type="submit" tabIndex={-1} aria-hidden="true">Submit</button></form></section></div>, document.body)}
   </section>;
 }
 
@@ -5282,11 +5283,13 @@ function ProfilePage() {
   const [photoMessage, setPhotoMessage] = useState('');
   const [photoBusy, setPhotoBusy] = useState(false);
   const [chosenFile, setChosenFile] = useState('');
+  const [photoLimits, setPhotoLimits] = useState(() => resolveLimits());
   const refreshPhotoStatus = useCallback(async () => {
     try {
       const result = await customerApi.profileImageReviewStatus();
       setPhotoStatus({ status: result.status, reason: result.reason });
       setPhotoUrl(result.photo);
+      setPhotoLimits(resolveLimits(result.upload_limits));
     } catch {
       setPhotoStatus(null);
     }
@@ -5307,6 +5310,9 @@ function ProfilePage() {
     const file = (form.elements.namedItem('profile_image') as HTMLInputElement | null)?.files?.[0];
     if (photoBusy || photoStatus?.status === 'pending') return;
     if (!file) { setPhotoError("Choose a photo to upload first."); return; }
+    // Same checks as the server, from its published limits, so a wrong file never starts an upload.
+    if (fileKind(file, photoLimits) !== 'image') { setPhotoError(`Choose ${formatArticle(formatLabel(photoLimits.imageExtensions))} ${formatLabel(photoLimits.imageExtensions)} photo.`); return; }
+    if (photoLimits.maxImageBytes && file.size > photoLimits.maxImageBytes) { setPhotoError(`Choose a photo under ${megabytes(photoLimits.maxImageBytes)} MB.`); return; }
     setPhotoBusy(true); setPhotoError(''); setPhotoMessage('');
     try {
       const response = await customerApi.uploadProfileImage(file);
@@ -5358,13 +5364,13 @@ function ProfilePage() {
     <section className="nc-profile-panel nc-profile-photo" aria-labelledby="nc-profile-photo-title">
       <div className="nc-profile-photo-copy">
         <span className="nc-profile-panel-icon" aria-hidden="true"><ImageIcon size={22} /></span>
-        <div><h2 id="nc-profile-photo-title">{"Profile photo"}</h2><p>{"Upload a JPG, PNG, or WebP image up to 5 MB."}</p><small>{"When manual review is enabled, your current approved photo stays visible until the new one is approved."}</small></div>
+        <div><h2 id="nc-profile-photo-title">{"Profile photo"}</h2><p>{`Upload ${formatArticle(formatLabel(photoLimits.imageExtensions, { oxford: true }))} ${formatLabel(photoLimits.imageExtensions, { oxford: true })} image${photoLimits.maxImageBytes ? ` up to ${megabytes(photoLimits.maxImageBytes)} MB` : ''}.`}</p><small>{"When manual review is enabled, your current approved photo stays visible until the new one is approved."}</small></div>
       </div>
       <form noValidate onSubmit={(event) => void submitProfilePhoto(event)} className="nc-profile-photo-form">
         <span className="nc-profile-photo-current">{photoUrl ? <img src={photoUrl} alt={"Your current profile photo"} /> : <span className="nc-profile-photo-empty">{profile.name[0]}</span>}{photoStatus?.status === 'approved' && photoUrl && <i aria-label={"Approved"}><Check size={13} strokeWidth={3} /></i>}</span>
         <label className={`nc-profile-dropzone${uploadLocked ? ' is-disabled' : ''}`}>
-          <input name="profile_image" type="file" accept="image/jpeg,image/png,image/webp" aria-label={"Choose a profile photo"} disabled={uploadLocked} onChange={(event) => { setChosenFile(event.currentTarget.files?.[0]?.name ?? ''); setPhotoError(''); }} />
-          <CloudUpload size={26} aria-hidden="true" /><strong>{chosenFile ? "Photo selected" : "Upload photo"}</strong><small>{chosenFile || "JPG, PNG, WebP"}</small>{!chosenFile && <small>{"Up to 5 MB"}</small>}
+          <input name="profile_image" type="file" accept={acceptAttribute(photoLimits)} aria-label={"Choose a profile photo"} disabled={uploadLocked} onChange={(event) => { setChosenFile(event.currentTarget.files?.[0]?.name ?? ''); setPhotoError(''); }} />
+          <CloudUpload size={26} aria-hidden="true" /><strong>{chosenFile ? "Photo selected" : "Upload photo"}</strong><small>{chosenFile || formatLabels(photoLimits.imageExtensions).join(', ')}</small>{!chosenFile && photoLimits.maxImageBytes && <small>{`Up to ${megabytes(photoLimits.maxImageBytes)} MB`}</small>}
         </label>
         <div className="nc-profile-photo-actions">
           <button className="btn primary" type="submit" disabled={uploadLocked}><Upload size={18} aria-hidden="true" /> {photoBusy ? "Submitting…" : photoStatus?.status === 'pending' ? "Waiting for review" : "Submit photo"}</button>
