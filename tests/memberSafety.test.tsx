@@ -682,7 +682,7 @@ describe('member profile, safety and account closure', () => {
       stubHome({ online: 4, unread: 2 });
       renderApp('/home');
       expect(await screen.findByRole('heading', { name: /good to see you/i })).toBeInTheDocument();
-      expect(screen.queryByText('4 Girls Online')).not.toBeInTheDocument();
+      expect(screen.queryByText('4 Hosts Online')).not.toBeInTheDocument();
       expect(screen.queryByText('2 Unread Chats')).not.toBeInTheDocument();
       expect(screen.queryByLabelText('Community activity')).not.toBeInTheDocument();
     });

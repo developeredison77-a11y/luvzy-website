@@ -153,7 +153,7 @@ describe('local React user journeys', () => {
     renderApp('/home');
 
     expect(await screen.findByRole('heading', { name: /good to see you/i })).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: 'Active Girls' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Online Hosts' })).toBeInTheDocument();
     expect(await screen.findByText('Backend Profile, 25')).toBeInTheDocument();
     expect(screen.getByText('1 active now')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Random Video Calls' })).toBeInTheDocument();
@@ -195,7 +195,7 @@ describe('local React user journeys', () => {
 
     expect(await screen.findByText('0 active now')).toBeInTheDocument();
     expect(screen.queryByText('Currently Online, 25')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Loading active girls')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Loading online hosts')).not.toBeInTheDocument();
   });
 
   it('points the Home Liked You activity link at the live /likes page when nobody liked me yet', async () => {
@@ -307,11 +307,12 @@ describe('local React user journeys', () => {
     await user.click(screen.getByRole('button', { name: 'Boy' }));
     pickDate(screen.getByLabelText(/date of birth/i), '1995-06-15');
     await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
+    await user.click(screen.getByRole('checkbox', { name: /I agree to the Terms of Service/i }));
     await user.click(screen.getByRole('button', { name: /create account/i }));
     await waitFor(() => expect(useDemoStore.getState().profile.name).toBe('New Member'));
     expect(screen.getAllByRole('link', { name: /home/i }).length).toBeGreaterThan(0);
     expect(createAccount).toHaveBeenCalledWith(expect.objectContaining({
-      phone: '+919876543210', challenge_id: 'new-challenge', registration_token: '1234567890abcdefghijklmnop', name: 'New Member', account_type: 'boy', adult_consent: true,
+      phone: '+919876543210', challenge_id: 'new-challenge', registration_token: '1234567890abcdefghijklmnop', name: 'New Member', account_type: 'boy', adult_consent: true, terms_accepted: true,
     }));
   });
 
@@ -329,6 +330,7 @@ describe('local React user journeys', () => {
     await user.click(screen.getByRole('button', { name: 'Boy' }));
     pickDate(screen.getByLabelText(/date of birth/i), '1995-06-15');
     await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
+    await user.click(screen.getByRole('checkbox', { name: /I agree to the Terms of Service/i }));
     await user.click(screen.getByRole('button', { name: /create account/i }));
 
     // The rejection is visible and the form is back on verifying the same number, not silently unchanged.

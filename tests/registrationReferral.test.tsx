@@ -18,6 +18,7 @@ async function verifyPhone(path: string) {
   // The browser date field (as on edit profile) choosing a date.
   fireEvent.change(screen.getByLabelText(/date of birth/i), { target: { value: '1995-06-15' } });
   await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
+  await user.click(screen.getByRole('checkbox', { name: /I agree to the Terms of Service/i }));
   return user;
 }
 

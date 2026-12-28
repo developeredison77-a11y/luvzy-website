@@ -20,6 +20,7 @@ async function toProfileStep() {
   await user.click(screen.getByRole('button', { name: 'Boy' }));
   pickDate(screen.getByLabelText(/date of birth/i), '1995-06-15');
   await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
+  await user.click(screen.getByRole('checkbox', { name: /I agree to the Terms of Service/i }));
   return user;
 }
 

@@ -34,7 +34,7 @@ describe('My profile page', () => {
     expect(within(about).getByText('Boy')).toBeInTheDocument();
 
     const connections = screen.getByRole('region', { name: 'My connections' });
-    expect(await within(connections).findByRole('link', { name: /2 Matches/ })).toHaveAttribute('href', '/matches');
+    expect(await within(connections).findByRole('link', { name: /2 Connections/ })).toHaveAttribute('href', '/matches');
     expect(within(connections).getByRole('link', { name: /0 Liked you/ })).toHaveAttribute('href', '/likes');
 
     const account = screen.getByRole('region', { name: 'Account & preferences' });

@@ -49,7 +49,7 @@ describe('legal document pages render from the document endpoint', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     const toc = screen.getByRole('navigation', { name: 'Terms sections' });
     expect(within(toc).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['#agreement', '#host-terms', '#questions']);
-    expect(screen.getByText(/24 November 2026/)).toBeInTheDocument();
+    expect(screen.getAllByText(/24 November 2026/)).toHaveLength(2);
   });
 
   it('shows an error with Retry when nothing is saved, and loads the text on Retry', async () => {
@@ -93,8 +93,8 @@ describe('legal document pages render from the document endpoint', () => {
     localStorage.setItem('luvzy.documents.en.v1.terms-of-service', JSON.stringify(legalBody('terms-of-service', terms('1 January 2026'))));
     stubLegalApi({ 'terms-of-service': () => legalBody('terms-of-service', terms('24 November 2026')) });
     renderTerms();
-    expect(screen.getByText(/1 January 2026/)).toBeInTheDocument();
-    expect(await screen.findByText(/24 November 2026/)).toBeInTheDocument();
+    expect(screen.getAllByText(/1 January 2026/)).toHaveLength(2);
+    expect(await screen.findAllByText(/24 November 2026/)).toHaveLength(2);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -124,7 +124,7 @@ describe('legal document pages render from the document endpoint', () => {
     stubLegalApi({ 'terms-of-service': () => legalBody('terms-of-service', terms('25 November 2026')) });
     renderTerms('/terms#host-terms');
     await waitFor(() => expect(scrolled).toContain('host-terms'));
-    await screen.findByText(/25 November 2026/);
+    await screen.findAllByText(/25 November 2026/);
     expect(scrolled).toEqual(['host-terms']);
   });
 

@@ -1,6 +1,20 @@
 // English message keys retained from the published catalogue.
-// 1888 keys.
+// 1897 keys.
 export type MessageKey =
+  | 'age_check.delete_text'
+  | 'age_check.earnings_text'
+  | 'age_check.earnings_title'
+  | 'age_check.header_pill'
+  | 'age_check.required.failed'
+  | 'age_check.required.submit'
+  | 'age_check.required.text'
+  | 'age_check.required.title'
+  | 'age_check.restricted.host_earnings'
+  | 'age_check.restricted.text'
+  | 'age_check.restricted.title'
+  | 'age_check.support_text'
+  | 'age_check.wallet_text'
+  | 'age_check.wallet_title'
   | 'auth.art.text'
   | 'auth.art.title'
   | 'auth.disclaimer'

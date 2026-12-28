@@ -29,6 +29,7 @@ async function toProfileStep() {
   await user.type(await screen.findByLabelText(/full name/i), 'New Member');
   await user.click(screen.getByRole('button', { name: 'Boy' }));
   await user.click(screen.getByRole('checkbox', { name: /18 or older/i }));
+  await user.click(screen.getByRole('checkbox', { name: /I agree to the Terms of Service/i }));
   return user;
 }
 

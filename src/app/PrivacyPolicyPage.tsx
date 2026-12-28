@@ -31,7 +31,7 @@ export default function PrivacyPolicyPage() {
   }, [policySections]);
 
   return <div className="luvzy-policy">
-    <div className="draft-bar"><strong>{"Updated 22 December 2026."}</strong> {"Retention periods, account closing and the service providers we use are described in this policy."}</div>
+    <div className="draft-bar">{content?.meta.lastUpdated && <><strong>{t('help.legal_page.privacy_last_updated', { date: content.meta.lastUpdated })}</strong> </>}{"Retention periods, account closing and the service providers we use are described in this policy."}</div>
 
     <main id="main">
     <div id="top" className="hero">
@@ -57,7 +57,7 @@ export default function PrivacyPolicyPage() {
     </div>
 
     <div className="container">
-      <LegalDocumentNotices doc={doc} />
+      <LegalDocumentNotices doc={doc} draft={content?.meta.draft === true} />
       <section className="glance" aria-label={"Privacy principles"}>
         <article className="glance-card"><div className="glance-icon" aria-hidden="true">♧</div><h3>{"Know what you share"}</h3><p>{"Understand profile visibility and the information different features use."}</p></article>
         <article className="glance-card"><div className="glance-icon" aria-hidden="true">♡</div><h3>{"Connect with confidence"}</h3><p>{"See how chats, stories, video introductions and safety reports are handled."}</p></article>

@@ -686,6 +686,7 @@ test('new verified phone completes database registration through the API', async
   await page.getByLabel(/full name/i).fill('Registered Member');
   await page.getByRole('button', { name: 'Boy' }).click();
   await page.getByRole('checkbox', { name: /18 or older/i }).check();
+  await page.getByRole('checkbox', { name: /I agree to the Terms of Service/i }).check();
   await page.getByRole('button', { name: /create account/i }).click();
   await expect(page.getByRole('navigation', { name: /main navigation/i })).toBeVisible();
 });
@@ -772,15 +773,15 @@ test('Likes and Matches load saved verified profiles from the API and keep searc
   await page.getByRole('button', { name: /^View Boy Explorer 1, 21/ }).click();
   await expect(page).toHaveURL(/\/u\/810$/);
   await page.goto('/matches');
-  await expect(page.getByRole('heading', { name: 'Matches', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Connections', exact: true })).toBeVisible();
   await expect(page.locator('.nc-explore-grid > .nc-explore-person')).toHaveCount(3);
   await expect(page.getByLabel('Filter by city')).toHaveCount(0);
   await expect(page.getByLabel('Filter by interest')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /more filters/i })).toHaveCount(0);
-  await page.getByLabel('Search matches by name, city, or interests').fill('Explorer 3');
+  await page.getByLabel('Search connections by name, city, or interests').fill('Explorer 3');
   await expect(page.getByRole('heading', { name: 'Boy Explorer 3, 23' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Boy Explorer 1, 21' })).toHaveCount(0);
-  await page.getByLabel('Search matches by name, city, or interests').fill('');
+  await page.getByLabel('Search connections by name, city, or interests').fill('');
   await expect(page.locator('.nc-explore-grid > .nc-explore-person')).toHaveCount(3);
 });
 
@@ -813,7 +814,7 @@ test('Likes and Matches search and scroll-load saved profiles in 24-item batches
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await expect(matchCards).toHaveCount(count);
   }
-  await page.getByLabel('Search matches by name, city, or interests').fill('Explorer 3');
+  await page.getByLabel('Search connections by name, city, or interests').fill('Explorer 3');
   await expect(matchCards).toHaveCount(11);
 });
 

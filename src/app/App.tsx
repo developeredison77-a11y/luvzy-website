@@ -6,7 +6,7 @@ import { interests } from '../mocks/fixtures';
 import { useDemoStore } from '../stores/demoStore';
 import { normalizeReferralCode, useRegistrationStore } from '../stores/registrationStore';
 import { useWalletStore } from '../stores/walletStore';
-import type { AccountLock, CallReadinessReason, ContactAction, HostTermsState, Person, Profile, Role } from '../types/models';
+import type { AccountLock, AgeCheck, CallReadinessReason, ContactAction, HostTermsState, Person, Profile, Role } from '../types/models';
 import { ageFromDateOfBirth } from '../utils/validation';
 import { reveal } from '../utils/reveal';
 import { bonusPercent, coinPackTiers } from '../utils/coinPacks';
@@ -24,6 +24,7 @@ import { connectRealtime, isRealtimeConnected, useRealtimeRefresh } from '../ser
 import type { ContactPrefill } from './ContactUsPage';
 import { CONTACT_REFERENCE } from './contactReference';
 import { ModalPortal } from './dialog';
+import { AcceptTermsPrompt } from './AcceptTermsPage';
 import { useDialogAccessibility } from './useDialogAccessibility';
 import { MaybeSkeleton, SkeletonScope } from './SkeletonScope';
 import { PageLoadingFallback, SessionChecking } from './PageLoadingFallback';
@@ -45,12 +46,14 @@ const PAGE_LOADERS = {
   help: () => import('./HelpFAQPage'),
   guidelines: () => import('./CommunityGuidelinesPage'),
   deleteAccount: () => import('./DeleteAccountPage'),
+  childSafety: () => import('./ChildSafetyStandardsPage'),
   ratings: () => import('./HostRatingsPage').then((module) => ({ default: module.HostRatingsPage })),
   contact: () => import('./ContactUsPage'),
   referrals: () => import('./ReferralsPage').then((module) => ({ default: module.ReferralsPage })),
 };
 const FeaturedSpotlightPage = lazy(PAGE_LOADERS.spotlight);
 const PrivacyPolicyPage = lazy(PAGE_LOADERS.privacy);
+const ChildSafetyStandardsPage = lazy(PAGE_LOADERS.childSafety);
 const TermsOfServicePage = lazy(PAGE_LOADERS.terms);
 const HelpFAQPage = lazy(PAGE_LOADERS.help);
 const CommunityGuidelinesPage = lazy(PAGE_LOADERS.guidelines);
@@ -75,7 +78,7 @@ const HOME_LIKED_YOU_COUNT = 6;
 const HOME_ACTIVE_PROFILE_SKELETON_COUNT = 6;
 const HOME_STORY_SKELETON_COUNT = 6;
 const randomCallPlaceholder: Person = {
-  id: 0, name: 'Your next connection', age: 0, city: '', bio: '', work: '', interests: [],
+  id: 0, name: 'Available host', age: 0, city: '', bio: '', work: '', interests: [],
   photo: '', role: 'girl', distance: '',
 };
 const profilePhotos = {
@@ -140,7 +143,9 @@ function customerProfile(user: Customer) {
     photo: user.photo ?? undefined,
     verificationPending: user.verification_status === 'pending',
     accountLock: user.account_lock ?? null,
+    ageCheck: user.age_check ?? null,
     hostTerms: hostTermsFrom(user.host_terms),
+    memberTerms: user.member_terms ?? null,
   };
 }
 function hostTermsFrom(hostTerms: Customer['host_terms']): HostTermsState | null {
@@ -152,10 +157,11 @@ const sameHostTerms = (a: HostTermsState | null | undefined, b: HostTermsState |
 const hostTermsRequired = (profile: Profile) => profile.role === 'girl' && profile.hostTerms?.status === 'required';
 /** A locked account (deactivated, or verification removed by the team): the member only sees the matching lock page and support. */
 const accountLocked = (profile: Profile) => profile.accountLock === 'deactivated' || profile.accountLock === 'unverified';
-/** The page a gated member belongs on: a lock page when the account is locked, else the waiting page. */
-const gatePath = (profile: Profile) => profile.accountLock === 'deactivated' ? '/account-deactivated' : profile.accountLock === 'unverified' ? '/account-unverified' : '/verification-pending';
-/** Members who only see one gate page: a locked account, a girl waiting for verification, or one who must accept the Host Terms. */
-const accountGated = (profile: Profile) => accountLocked(profile) || profile.verificationPending === true || hostTermsRequired(profile);
+/** The page a gated member belongs on: a lock page when the account is locked, else an 18+ page, else the waiting page. */
+const gatePath = (profile: Profile) => profile.accountLock === 'deactivated' ? '/account-deactivated' : profile.accountLock === 'unverified' ? '/account-unverified'
+  : profile.ageCheck === 'required' ? '/confirm-date-of-birth' : profile.ageCheck === 'restricted' ? '/age-restricted' : '/verification-pending';
+/** Members who only see one gate page: a locked account, an 18+ check, a girl waiting for verification, or one who must accept the Host Terms. */
+const accountGated = (profile: Profile) => accountLocked(profile) || Boolean(profile.ageCheck) || profile.verificationPending === true || hostTermsRequired(profile);
 
 
 /** Sign-in and registration show their messages inline on the form, so they never show toasts. */
@@ -400,13 +406,17 @@ function App() {
           const pending = user.verification_status === 'pending';
           const hostTerms = hostTermsFrom(user.host_terms);
           const accountLock = user.account_lock ?? null;
+          const memberTerms = user.member_terms ?? null;
+          const ageCheck = user.age_check ?? null;
+          const ageChanged = ageCheck !== (state.profile.ageCheck ?? null);
+          const termsChanged = JSON.stringify(memberTerms) !== JSON.stringify(state.profile.memberTerms ?? null);
           const pendingChanged = pending !== (state.profile.verificationPending === true);
           const lockChanged = accountLock !== (state.profile.accountLock ?? null);
           // An approved profile picture arrives as a new versioned URL; every avatar reads it from the profile, so it updates without a reload.
           const photo = user.photo ?? undefined;
           const photoChanged = photo !== state.profile.photo;
-          if (!pendingChanged && !lockChanged && !photoChanged && sameHostTerms(state.profile.hostTerms, hostTerms)) return;
-          state.updateProfile({ ...state.profile, verificationPending: pending, accountLock, hostTerms, photo });
+          if (!pendingChanged && !lockChanged && !photoChanged && !termsChanged && !ageChanged && sameHostTerms(state.profile.hostTerms, hostTerms)) return;
+          state.updateProfile({ ...state.profile, verificationPending: pending, accountLock, ageCheck, hostTerms, memberTerms, photo });
           // No toast: verification, Host Terms and the account lock change only through an admin, and admin changes never toast the member.
           // The page she lands on (a lock page, the waiting page, or Home) shows the new state.
         })
@@ -479,17 +489,19 @@ function App() {
     const isHelp = location.pathname === '/help';
     const isCommunityGuidelines = location.pathname === '/community-guidelines';
     const isDeleteAccount = location.pathname === '/delete-account';
+    const isChildSafety = location.pathname === '/child-safety-standards';
     const slug = location.pathname.split('/').filter(Boolean).at(-1);
-    const pageName = slug === undefined ? "Meet, Talk, Connect" : Object.hasOwn(PAGE_NAME_KEYS, slug) ? t(PAGE_NAME_KEYS[slug]) : slug.replace(/-/g, ' ');
-    document.title = isDeleteAccount ? "Delete Account · LUVZY" : isCommunityGuidelines ? "Community Guidelines · LUVZY" : isHelp ? "Help & FAQ · LUVZY" : isPrivacyPolicy ? "Privacy Policy · LUVZY" : isTermsOfService ? "Terms of Service · LUVZY" : /^\/chats\//.test(location.pathname) ? "Chats · LUVZY" : /^\/contact-us(\/|$)/.test(location.pathname) ? "Contact us · LUVZY" : location.pathname === '/verification-pending' ? "Verification pending · LUVZY" : location.pathname === '/account-deactivated' ? "Account deactivated · LUVZY" : location.pathname === '/account-unverified' ? "Account unverified · LUVZY" : /^\/(u|home\/profile|profile)\/[^/]+/.test(location.pathname) ? "Profile · LUVZY" : t('common.title.page', { page: pageName });
+    const pageName = slug === undefined ? "Chat, Call, Connect" : Object.hasOwn(PAGE_NAME_KEYS, slug) ? t(PAGE_NAME_KEYS[slug]) : slug.replace(/-/g, ' ');
+    document.title = isChildSafety ? "Child Safety Standards · LUVZY" : isDeleteAccount ? "Delete Account · LUVZY" : isCommunityGuidelines ? "Community Guidelines · LUVZY" : isHelp ? "Help & FAQ · LUVZY" : isPrivacyPolicy ? "Privacy Policy · LUVZY" : isTermsOfService ? "Terms of Service · LUVZY" : /^\/chats\//.test(location.pathname) ? "Chats · LUVZY" : /^\/contact-us(\/|$)/.test(location.pathname) ? "Contact us · LUVZY" : location.pathname === '/confirm-date-of-birth' ? `${t('age_check.required.title')} · LUVZY` : location.pathname === '/age-restricted' ? `${t('age_check.restricted.title')} · LUVZY` : location.pathname === '/verification-pending' ? "Verification pending · LUVZY" : location.pathname === '/account-deactivated' ? "Account deactivated · LUVZY" : location.pathname === '/account-unverified' ? "Account unverified · LUVZY" : /^\/(u|home\/profile|profile)\/[^/]+/.test(location.pathname) ? "Profile · LUVZY" : t('common.title.page', { page: pageName });
     const description = document.querySelector<HTMLMetaElement>('meta[name="description"]');
-    if (description) description.content = isDeleteAccount ? "Learn about account deletion and review the available steps for your LUVZY account." : isCommunityGuidelines ? "Read LUVZY’s community standards for respectful, authentic and safer connections." : isHelp ? "Find answers about your LUVZY account, connections, Coins, safety and more." : isPrivacyPolicy ? "Review LUVZY’s draft Privacy Policy and how the service handles personal information." : isTermsOfService ? "Read LUVZY’s Terms of Service, including account, safety, privacy and purchase terms." : "LUVZY — meet, talk, connect.";
+    if (description) description.content = isChildSafety ? "Read LUVZY’s standards against child sexual abuse and exploitation." : isDeleteAccount ? "Learn about account deletion and review the available steps for your LUVZY account." : isCommunityGuidelines ? "Read LUVZY’s community standards for respectful, authentic and safer connections." : isHelp ? "Find answers about your LUVZY account, connections, Coins, safety and more." : isPrivacyPolicy ? "Review LUVZY’s draft Privacy Policy and how the service handles personal information." : isTermsOfService ? "Read LUVZY’s Terms of Service, including account, safety, privacy and purchase terms." : "LUVZY — chat, call, connect.";
   }, [isPrivacyPolicy, isTermsOfService, location.pathname, t]);
   const standalonePage = isPrivacyPolicy ? <PrivacyPolicyPage />
     : isTermsOfService ? <TermsOfServicePage />
       : location.pathname === '/help' ? <HelpFAQPage />
         : location.pathname === '/community-guidelines' ? <CommunityGuidelinesPage />
           : location.pathname === '/delete-account' ? <DeleteAccountPage />
+          : location.pathname === '/child-safety-standards' ? <ChildSafetyStandardsPage />
             : null;
   // Maintenance replaces every page except the standalone legal/document pages and account deletion; a running call is never cut off.
   const restoringSession = useRestoringSession() !== null;
@@ -520,10 +532,10 @@ function App() {
         <Route path="/chats" element={<Protected><ChatsPage /></Protected>} />
         <Route path="/chats/:id" element={<Protected><ChatsPage /></Protected>} />
         <Route path="/calls" element={<Protected><CallsPage /></Protected>} />
-        <Route path="/earnings" element={<Protected allowHostTermsLock><HostOnlyEarningsRoute /></Protected>} />
+        <Route path="/earnings" element={<Protected allowHostTermsLock allowAgeLock><HostOnlyEarningsRoute /></Protected>} />
         <Route path="/ratings" element={<Protected><HostOnlyRoute><Suspense fallback={pageLoadingFallback}><HostRatingsPage /></Suspense></HostOnlyRoute></Protected>} />
         <Route path="/referrals" element={<Protected><BoyOnlyRoute><Suspense fallback={pageLoadingFallback}><ReferralsPage /></Suspense></BoyOnlyRoute></Protected>} />
-        <Route path="/wallet" element={<Protected><WalletPage /></Protected>} />
+        <Route path="/wallet" element={<Protected allowAgeLock><WalletPage /></Protected>} />
         <Route path="/coin-packages" element={<Navigate to="/wallet" replace />} />
         <Route path="/host-plans" element={<Protected><HostPlansPage /></Protected>} />
         <Route path="/premium" element={<Navigate to="/wallet" replace />} />
@@ -536,6 +548,8 @@ function App() {
         <Route path="/verification-pending" element={<VerificationPendingRoute />} />
         <Route path="/account-deactivated" element={<AccountLockRoute lock="deactivated" />} />
         <Route path="/account-unverified" element={<AccountLockRoute lock="unverified" />} />
+        <Route path="/confirm-date-of-birth" element={<AgeCheckRoute check="required" />} />
+        <Route path="/age-restricted" element={<AgeCheckRoute check="restricted" />} />
         <Route path="*" element={<Navigate to={signedIn ? '/home' : '/'} replace />} />
       </Routes>
     </main>}
@@ -543,6 +557,7 @@ function App() {
     <BottomNav unreadChats={unreadChats} />
     <ToastHost />
     {memberActive && <CallLayer />}
+    <AcceptTermsPrompt hidden={standalonePage !== null || !callIdle || accountGated(profile)} />
   </div>;
 }
 
@@ -594,7 +609,7 @@ function PresenceConfirmDialog({ goingOnline, onConfirm, onCancel }: { goingOnli
   return <ModalPortal onClick={onCancel}><section className="dialog-card nc-presence-confirm" role="dialog" aria-modal="true" aria-labelledby="nc-presence-confirm-title" aria-describedby="nc-presence-confirm-text" onClick={(event) => event.stopPropagation()}>
     <span className={`nc-presence-confirm-icon ${goingOnline ? 'online' : ''}`} aria-hidden="true"><span className="nc-status-track"><span className="nc-status-thumb" /></span></span>
     <h2 id="nc-presence-confirm-title">{goingOnline ? "Go online?" : "Go offline?"}</h2>
-    <p id="nc-presence-confirm-text">{goingOnline ? "Boys will see you in Active Girls and can call you. They will also be told that you are online now. Answer calls in the LUVZY mobile app." : "You will be hidden from Active Girls and boys cannot call you until you go online again."}</p>
+    <p id="nc-presence-confirm-text">{goingOnline ? "Boys will see you in Online Hosts and can call you. They will also be told that you are online now. Answer calls in the LUVZY mobile app." : "You will be hidden from Online Hosts and boys cannot call you until you go online again."}</p>
     <div className="nc-presence-confirm-actions"><button type="button" className="btn outline" onClick={onCancel}>{"Cancel"}</button><button type="button" className={`btn primary ${goingOnline ? 'nc-presence-go-online' : ''}`} onClick={onConfirm}>{goingOnline ? "Go online" : "Go offline"}</button></div>
   </section></ModalPortal>;
 }
@@ -712,12 +727,12 @@ function Header({ unreadChats }: { unreadChats: number | null }) {
   const letter = profile.name.trim().charAt(0).toUpperCase() || 'L';
   const landingHref = (section: string) => location.pathname === '/' ? `#${section}` : `/#${section}`;
   if (waitingForVerification) return <header className="top nc-verify-header" id="header">
-    <Link to={gatePath(profile)} className="logo luvzy-header-brand" aria-label={"LUVZY home"}><img className="luvzy-header-logo" src="/images/luvzy_logo.webp" width={606} height={169} alt={"LUVZY · Meet, Talk, Connect"} /></Link>
-    <div className="top-right"><span className="nc-verify-header-pill">{profile.accountLock === 'deactivated' ? <Lock size={15} aria-hidden="true" /> : profile.accountLock === 'unverified' ? <ShieldAlert size={15} aria-hidden="true" /> : <Hourglass size={15} aria-hidden="true" />} {profile.accountLock === 'deactivated' ? "Account deactivated" : profile.accountLock === 'unverified' ? "Account unverified" : profile.verificationPending ? "Verification pending" : "Host Terms required"}</span><button type="button" className="nc-verify-header-signout" disabled={signingOut} onClick={() => void signOutNow()}><LogOut size={16} aria-hidden="true" />{signingOut ? "Signing out…" : "Sign out"}</button></div>
+    <Link to={gatePath(profile)} className="logo luvzy-header-brand" aria-label={"LUVZY home"}><img className="luvzy-header-logo" src="/images/luvzy_logo.webp" width={606} height={169} alt={"LUVZY · Chat, Call, Connect"} /></Link>
+    <div className="top-right"><span className="nc-verify-header-pill">{profile.accountLock === 'deactivated' ? <Lock size={15} aria-hidden="true" /> : profile.accountLock === 'unverified' ? <ShieldAlert size={15} aria-hidden="true" /> : profile.ageCheck ? <CalendarDays size={15} aria-hidden="true" /> : <Hourglass size={15} aria-hidden="true" />} {profile.accountLock === 'deactivated' ? "Account deactivated" : profile.accountLock === 'unverified' ? "Account unverified" : profile.ageCheck ? t('age_check.header_pill') : profile.verificationPending ? "Verification pending" : "Host Terms required"}</span><button type="button" className="nc-verify-header-signout" disabled={signingOut} onClick={() => void signOutNow()}><LogOut size={16} aria-hidden="true" />{signingOut ? "Signing out…" : "Sign out"}</button></div>
   </header>;
   return <header className="top" id="header">
     <Link to={signedIn ? '/home' : '/'} className="logo luvzy-header-brand" aria-label={"LUVZY home"}>
-      <img className="luvzy-header-logo" src="/images/luvzy_logo.webp" width={606} height={169} alt={"LUVZY · Meet, Talk, Connect"} />
+      <img className="luvzy-header-logo" src="/images/luvzy_logo.webp" width={606} height={169} alt={"LUVZY · Chat, Call, Connect"} />
     </Link>
     {signedIn ? <MaybeSkeleton skeleton={restoring !== null} label=""><nav className="top-nav" aria-label={"Main navigation"}>{menu.filter(([path]) => navLinkVisible(path, profile.role)).map(([path, label, Icon]) => <NavLink key={path} to={path} label={t(label)} icon={<Icon size={17} />} unreadCount={path === '/chats' ? unreadChats : null} />)}</nav></MaybeSkeleton> : <nav className="landing-nav" aria-label={"Landing page"}><a href={landingHref('how-it-works')}>{"How it works"}</a><a href={landingHref('why-luvzy')}>{"Why LUVZY"}</a><a href={landingHref('your-safety')}>{"Your safety"}</a><a href={landingHref('faqs')}>{"FAQs"}</a></nav>}
     <div className="top-right">
@@ -760,7 +775,7 @@ function Footer() {
   if (signedIn || ['/login', '/register'].includes(pathname)) {
     return <footer className="auth-footer"><div className="auth-footer-inner"><Link to="/" className="auth-footer-logo" aria-label={"LUVZY home"}><img src="/images/luvzy_logo.webp" width={606} height={169} alt="LUVZY" /></Link><p>{`© ${new Date().getFullYear()} LUVZY. All rights reserved.`}</p></div></footer>;
   }
-  return <footer className="landing-footer"><div className="landing-footer-inner"><div className="landing-footer-brand"><Link to="/" className="footer-wordmark"><img src="/images/luvzy_logo.webp" width={606} height={169} alt="LUVZY" /></Link><p>{"More meaningful conversations, more personal connections, and more room to be yourself."}</p><span className="landing-adult-note"><Shield size={13} /> {"For adults 18 and above"}</span></div><div className="landing-footer-column"><strong>{"Explore"}</strong><a href={landingHref('how-it-works')}>{"How it works"}</a><a href={landingHref('why-luvzy')}>{"Features"}</a><a href={landingHref('your-safety')}>{"Safety"}</a></div><div className="landing-footer-column"><strong>{"Connect"}</strong><Link to="/register">{"Create account"}</Link><Link to="/login">{"Sign in"}</Link><Link to="/help">{"Help & FAQ"}</Link><Link to="/delete-account">{"Delete account"}</Link></div><div className="landing-footer-column"><strong>{"Information"}</strong><Link to="/privacy-policy">{"Privacy policy"}</Link><Link to="/terms">{"Terms of service"}</Link><Link to="/community-guidelines">{"Community Guidelines"}</Link></div><div className="landing-footer-bottom"><span>{`© ${new Date().getFullYear()} LUVZY. All rights reserved.`}</span><span>{"Some features, including calls and coin purchases, are available only when enabled."}</span></div></div></footer>;
+  return <footer className="landing-footer"><div className="landing-footer-inner"><div className="landing-footer-brand"><Link to="/" className="footer-wordmark"><img src="/images/luvzy_logo.webp" width={606} height={169} alt="LUVZY" /></Link><p>{"More meaningful conversations, more personal connections, and more room to be yourself."}</p><span className="landing-adult-note"><Shield size={13} /> {"For adults 18 and above"}</span></div><div className="landing-footer-column"><strong>{"Explore"}</strong><a href={landingHref('how-it-works')}>{"How it works"}</a><a href={landingHref('why-luvzy')}>{"Features"}</a><a href={landingHref('your-safety')}>{"Safety"}</a></div><div className="landing-footer-column"><strong>{"Connect"}</strong><Link to="/register">{"Create account"}</Link><Link to="/login">{"Sign in"}</Link><Link to="/help">{"Help & FAQ"}</Link><Link to="/delete-account">{"Delete account"}</Link></div><div className="landing-footer-column"><strong>{"Information"}</strong><Link to="/privacy-policy">{"Privacy policy"}</Link><Link to="/terms">{"Terms of service"}</Link><Link to="/community-guidelines">{"Community Guidelines"}</Link><Link to="/child-safety-standards">{"Child Safety Standards"}</Link></div><div className="landing-footer-bottom"><span>{`© ${new Date().getFullYear()} LUVZY. All rights reserved.`}</span><span>{"Some features, including calls and coin purchases, are available only when enabled."}</span></div></div></footer>;
 }
 
 function BottomNav({ unreadChats }: { unreadChats: number | null }) {
@@ -775,15 +790,20 @@ function BottomNav({ unreadChats }: { unreadChats: number | null }) {
   return <nav className="bottom-nav" aria-label={"Mobile app navigation"}><MaybeSkeleton skeleton={restoring !== null} label="">{tabs.filter(([path]) => navLinkVisible(path, profile.role)).map(([path, label, Icon]) => <Link key={path} to={path} className={`bottom-btn ${location.pathname.startsWith(path) ? 'active' : ''}`} aria-label={path === '/chats' && (unreadChats ?? 0) > 0 ? t('common.nav.item_unread', { label: t(label), unread: unreadChats ?? 0 }) : undefined}><Icon size={19} /><span>{t(label)}</span>{path === '/chats' && (unreadChats ?? 0) > 0 && <span className="nc-chat-unread-badge" aria-hidden="true">{(unreadChats ?? 0) > 99 ? '99+' : unreadChats}</span>}</Link>)}</MaybeSkeleton></nav>;
 }
 
-/** `allowHostTermsLock`: a verified girl who has not accepted the current Host Terms may still open this page (Earnings, Notifications, Safety). A pending girl never may. */
-function Protected({ children, allowHostTermsLock = false }: { children: React.ReactNode; allowHostTermsLock?: boolean }) {
+/** An 18+ locked member who may open her money history: not for a locked account or a girl still waiting for verification. */
+const ageLockedReadable = (profile: Profile) => Boolean(profile.ageCheck) && !accountLocked(profile) && profile.verificationPending !== true;
+
+/** `allowHostTermsLock`: a verified girl who has not accepted the current Host Terms may still open this page (Earnings, Notifications, Safety). A pending girl never may.
+ * `allowAgeLock`: an 18+ locked member may still read this page (Wallet, Earnings); the server refuses purchases and withdrawals. */
+function Protected({ children, allowHostTermsLock = false, allowAgeLock = false }: { children: React.ReactNode; allowHostTermsLock?: boolean; allowAgeLock?: boolean }) {
   const { signedIn, authStatus, profile } = useDemoStore();
   const location = useLocation();
   if (authStatus === 'checking') return <SessionChecking />;
   if (!signedIn) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   // A girl waiting for the team's verification, or who must accept the Host Terms, cannot use member pages yet.
   // A locked account never gets the Host Terms exception: it only has its lock page.
-  const gated = accountGated(profile) && !(allowHostTermsLock && profile.verificationPending !== true && !accountLocked(profile));
+  const gated = accountGated(profile) && !(allowHostTermsLock && profile.verificationPending !== true && !accountLocked(profile) && !profile.ageCheck)
+    && !(allowAgeLock && ageLockedReadable(profile));
   return gated ? <Navigate to={gatePath(profile)} replace /> : <>{children}</>;
 }
 
@@ -792,7 +812,7 @@ function VerificationPendingRoute() {
   const { signedIn, authStatus, profile } = useDemoStore();
   if (authStatus === 'checking') return <SessionChecking />;
   if (!signedIn) return <Navigate to="/login" replace />;
-  if (accountLocked(profile)) return <Navigate to={gatePath(profile)} replace />;
+  if (accountLocked(profile) || profile.ageCheck) return <Navigate to={gatePath(profile)} replace />;
   return accountGated(profile) ? <VerificationPendingPage /> : <Navigate to="/home" replace />;
 }
 
@@ -803,6 +823,15 @@ function AccountLockRoute({ lock }: { lock: AccountLock }) {
   if (!signedIn) return <Navigate to="/login" replace />;
   if (profile.accountLock !== lock) return <Navigate to={accountGated(profile) ? gatePath(profile) : '/home'} replace />;
   return lock === 'deactivated' ? <DeactivatedAccountPage /> : <UnverifiedAccountPage />;
+}
+
+/** Only a signed-in member with the matching 18+ check sees these pages; a locked account keeps its lock page. */
+function AgeCheckRoute({ check }: { check: NonNullable<AgeCheck> }) {
+  const { signedIn, authStatus, profile } = useDemoStore();
+  if (authStatus === 'checking') return <SessionChecking />;
+  if (!signedIn) return <Navigate to="/login" replace />;
+  if (accountLocked(profile) || profile.ageCheck !== check) return <Navigate to={accountGated(profile) ? gatePath(profile) : '/home'} replace />;
+  return <AgeCheckPage check={check} />;
 }
 
 /** A clock time such as "09:05 am" in the current language (Latin digits). */
@@ -994,7 +1023,7 @@ function AccountLockPage({ lock }: { lock: AccountLock }) {
         <span className="nc-verify-eyebrow">{deactivated ? "ACCOUNT DEACTIVATED" : "VERIFICATION REMOVED"}</span>
         <h1 id="nc-verify-title">{deactivated ? "Your account has been deactivated" : "Your account is no longer verified"}</h1>
         <p>{deactivated
-          ? "Your LUVZY account is deactivated, so Home, Explore, chats and calls are paused. If you think this is a mistake, or you closed your account and want it back, contact our team."
+          ? "Your LUVZY account is deactivated, so Home, Explore, chats and calls are paused. If your account was suspended and you think this is a mistake, contact our team. Deleted accounts cannot be restored."
           : "The LUVZY team removed the verification from your account, so member features are paused. Contact our team to find out why and what to do next."}</p>
         <div className="nc-verify-status" role="status" aria-live="polite"><i aria-hidden="true" /><span><strong>{deactivated ? "Account deactivated" : "Account not verified"}</strong><small>{connected ? "This page updates live." : "We check again every 15 seconds."}{lastChecked ? ` ${t('host_verification.pending.last_checked', { time: clockTime(lastChecked) })}` : ''}</small></span></div>
         <div className="nc-verify-actions"><Link to="/contact-us" state={contactState} className="nc-verify-primary"><LifeBuoy size={18} />{"Contact us"}</Link>{signOutButton}</div>
@@ -1021,6 +1050,89 @@ function DeactivatedAccountPage() {
 /** Sign-in lands here when the LUVZY team removed the account's verification. */
 function UnverifiedAccountPage() {
   return <AccountLockPage lock="unverified" />;
+}
+
+/** Confirm date of birth (`required`) or the under-18 lock (`restricted`): the waiting page's markup and classes. */
+function AgeCheckPage({ check }: { check: NonNullable<AgeCheck> }) {
+  const t = englishText;
+  const { signingOut, signOutNow } = useSignOut();
+  const profile = useDemoStore((state) => state.profile);
+  const host = profile.role === 'girl';
+  // Re-reads the account now and then, so a correction by the team opens the app without a reload.
+  useAccountLockWatch();
+  const required = check === 'required';
+  const signOutButton = <button type="button" className="nc-verify-secondary" disabled={signingOut} onClick={() => void signOutNow()}><LogOut size={18} />{signingOut ? "Signing out…" : "Sign out"}</button>;
+  return <section className="page nc-verify-page" aria-labelledby="nc-verify-title">
+    <div className="nc-verify-hero">
+      <div className="nc-verify-art" aria-hidden="true">
+        <span className="nc-verify-ring" /><span className="nc-verify-ring is-outer" />
+        <span className="nc-verify-avatar"><b>18+</b></span>
+        <span className="nc-verify-badge">{required ? <CalendarDays size={20} /> : <Lock size={20} />}</span>
+      </div>
+      <div className="nc-verify-copy">
+        <h1 id="nc-verify-title">{t(required ? 'age_check.required.title' : 'age_check.restricted.title')}</h1>
+        <p>{t(required ? 'age_check.required.text' : 'age_check.restricted.text')}</p>
+        {!required && host && <p>{t('age_check.restricted.host_earnings')}</p>}
+        {required
+          ? <DateOfBirthConfirmForm signOutButton={signOutButton} />
+          : <div className="nc-verify-actions"><Link to="/contact-us" className="nc-verify-primary"><LifeBuoy size={18} />{"Contact support"}</Link>{signOutButton}</div>}
+      </div>
+    </div>
+    <section className="nc-verify-wait" aria-labelledby="nc-verify-wait-title">
+      <h2 id="nc-verify-wait-title">{"Need help?"}</h2>
+      <div className="nc-verify-links">
+        {ageLockedReadable(profile) && (host
+          ? <Link to="/earnings"><span><Star size={22} /></span><strong>{t('age_check.earnings_title')}</strong><small>{t('age_check.earnings_text')}</small><ChevronRight size={18} /></Link>
+          : <Link to="/wallet"><span><Wallet size={22} /></span><strong>{t('age_check.wallet_title')}</strong><small>{t('age_check.wallet_text')}</small><ChevronRight size={18} /></Link>)}
+        <Link to="/contact-us"><span><LifeBuoy size={22} /></span><strong>{"Contact support"}</strong><small>{t('age_check.support_text')}</small><ChevronRight size={18} /></Link>
+        <Link to="/delete-account"><span><Trash2 size={22} /></span><strong>{"Delete account"}</strong><small>{t('age_check.delete_text')}</small><ChevronRight size={18} /></Link>
+        <Link to="/help"><span><CircleHelp size={22} /></span><strong>{"Help & FAQ"}</strong><small>{"Answers about calls, coins, earnings and more."}</small><ChevronRight size={18} /></Link>
+      </div>
+    </section>
+  </section>;
+}
+
+function DateOfBirthConfirmForm({ signOutButton }: { signOutButton: React.ReactNode }) {
+  const t = englishText;
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  // The team is reviewing the date: the server's message replaces the form.
+  const [underReview, setUnderReview] = useState('');
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (submitting) return;
+    const invalid = dateOfBirthError(dateOfBirth);
+    setError(invalid ?? '');
+    setMessage('');
+    if (invalid) return;
+    setSubmitting(true);
+    try {
+      const result = await customerApi.confirmDateOfBirth(dateOfBirth);
+      const state = useDemoStore.getState();
+      if (state.signedIn) state.updateProfile({ ...state.profile, ageCheck: result.age_check ?? null, age: ageFromDateOfBirth(result.date_of_birth) ?? state.profile.age });
+      window.dispatchEvent(new Event('luvzy:account-check'));
+    } catch (cause) {
+      const fieldError = cause instanceof ApiRequestError ? cause.fieldErrors.date_of_birth?.[0] : undefined;
+      if (fieldError) setError(fieldError);
+      // Confirmed meanwhile (another device): the account check moves the member on.
+      else if (cause instanceof ApiRequestError && cause.code === 'date_of_birth_already_set') window.dispatchEvent(new Event('luvzy:account-check'));
+      else if (cause instanceof ApiRequestError && cause.code === 'date_of_birth_under_review') setUnderReview(cause.message);
+      else setMessage(t('age_check.required.failed'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+  if (underReview) return <>
+    <p role="alert">{underReview}</p>
+    <div className="nc-verify-actions">{signOutButton}</div>
+  </>;
+  return <form className="nc-verify-consent" onSubmit={(event) => void submit(event)} noValidate>
+    <Field label={"Date of birth"} required error={error || undefined}><input name="date_of_birth" type="date" max={eighteenYearsAgo()} value={dateOfBirth} onChange={(event) => { setDateOfBirth(event.target.value); setError(''); }} required aria-invalid={error ? true : undefined} /></Field>
+    {message && <p className="nc-field-error nc-consent-error" role="alert">{message}</p>}
+    <div className="nc-verify-actions"><button type="submit" className="nc-verify-primary" disabled={submitting} aria-busy={submitting}>{submitting ? "Saving…" : t('age_check.required.submit')}</button>{signOutButton}</div>
+  </form>;
 }
 
 function HostOnlyRoute({ children }: { children: React.ReactNode }) {
@@ -1051,17 +1163,17 @@ function Landing() {
   const { signedIn } = useDemoStore();
   if (signedIn) return <Navigate to="/home" replace />;
   return <section className="page landing-layout">
-    <div className="landing-section landing-hero-section"><div className="landing-inner"><div className="hero-landing"><div className="landing-copy"><span className="landing-eyebrow-pill"><Sparkles size={13} /> {"A MORE PERSONAL WAY TO MEET"}</span><h1><TextWithLinks k="auth.landing.hero_title" params={{ accent: <span><TextWithLinks k="auth.landing.hero_accent" params={{ br: <br className="desktop-break" /> }} /></span> }} /></h1><p>{"Meet people who match your vibe. Start with a conversation, explore a real connection, and take the next step when it feels right."}</p><div className="landing-actions"><Link className="btn primary" to="/register">{"Start connecting"} <ArrowRight size={16} /></Link><a className="btn outline" href="#how-it-works">{"See how it works"}</a></div><div className="landing-proof"><span><Shield size={13} /> {"For adults 18+"}</span><span><Heart size={13} /> {"Connect at your pace"}</span></div></div><div className="landing-photo"><img className="landing-hero-image" src="/images/main-model.webp" width={1024} height={1536} alt={"A smiling woman chatting on her phone"} loading="eager" fetchPriority="high" decoding="async" /><span className="landing-image-badge"><Sparkles size={12} /> {"Made for meaningful moments"}</span><span className="landing-photo-caption"><span className="eyebrow">{"✦ CONNECTIONS WORTH MAKING"}</span><strong>{"Meet people your way."}</strong><small>{"Explore · Connect · Message · Video intro"}</small></span><span className="landing-photo-heart" aria-hidden="true"><Heart size={17} /></span></div></div><div className="landing-value-strip"><span><Compass size={15} /> {"Explore people who feel like your kind"}</span><span><MessageCircle size={15} /> {"Make the first hello meaningful"}</span><span><Video size={15} /> {"Get closer with video introductions"}</span></div></div></div>
+    <div className="landing-section landing-hero-section"><div className="landing-inner"><div className="hero-landing"><div className="landing-copy"><span className="landing-eyebrow-pill"><Sparkles size={13} /> {"A MORE PERSONAL WAY TO TALK"}</span><h1><TextWithLinks k="auth.landing.hero_title" params={{ accent: <span><TextWithLinks k="auth.landing.hero_accent" params={{ br: <br className="desktop-break" /> }} /></span> }} /></h1><p>{"Explore profiles, chat with members and start video calls. Chats and calls with hosts are paid in coins, and the price is shown first."}</p><div className="landing-actions"><Link className="btn primary" to="/register">{"Start connecting"} <ArrowRight size={16} /></Link><a className="btn outline" href="#how-it-works">{"See how it works"}</a></div><div className="landing-proof"><span><Shield size={13} /> {"For adults 18+"}</span><span><Heart size={13} /> {"Connect at your pace"}</span></div></div><div className="landing-photo"><img className="landing-hero-image" src="/images/main-model.webp" width={1024} height={1536} alt={"A smiling woman chatting on her phone"} loading="eager" fetchPriority="high" decoding="async" /><span className="landing-image-badge"><Sparkles size={12} /> {"Made for meaningful moments"}</span><span className="landing-photo-caption"><span className="eyebrow">{"✦ CONNECTIONS WORTH MAKING"}</span><strong>{"Talk to people your way."}</strong><small>{"Explore · Connect · Message · Video intro"}</small></span><span className="landing-photo-heart" aria-hidden="true"><Heart size={17} /></span></div></div><div className="landing-value-strip"><span><Compass size={15} /> {"Explore people who feel like your kind"}</span><span><MessageCircle size={15} /> {"Make the first hello meaningful"}</span><span><Video size={15} /> {"Talk face to face in the app"}</span></div></div></div>
 
-    <div className="landing-section landing-how-section" id="how-it-works"><div className="landing-inner"><div className="landing-section-heading centered"><span className="landing-overline">{"SIMPLE BY DESIGN"}</span><h2><TextWithLinks k="auth.landing.how_title" params={{ br: <br className="desktop-break" />, accent: <em>{"something special."}</em> }} /></h2><p>{"Real connections take more than a swipe. Explore, start talking, and see where your story goes."}</p></div><div className="landing-step-grid"><article className="landing-step"><span className="landing-icon"><Compass size={17} /></span><span className="landing-step-number">{"01 / EXPLORE"}</span><h3>{"Find your vibe"}</h3><p>{"Explore profiles, find interesting people, and notice the little things that catch your eye."}</p></article><article className="landing-step"><span className="landing-icon"><MessageCircle size={17} /></span><span className="landing-step-number">{"02 / CONNECT"}</span><h3>{"Start with a hello"}</h3><p>{"Show interest, open a conversation, and get to know someone without rushing the moment."}</p></article><article className="landing-step"><span className="landing-icon"><Video size={17} /></span><span className="landing-step-number">{"03 / GET CLOSER"}</span><h3>{"Make it more personal"}</h3><p>{"When you’re ready, take the conversation further with an in-app video introduction."}</p></article></div></div></div>
+    <div className="landing-section landing-how-section" id="how-it-works"><div className="landing-inner"><div className="landing-section-heading centered"><span className="landing-overline">{"SIMPLE BY DESIGN"}</span><h2><TextWithLinks k="auth.landing.how_title" params={{ br: <br className="desktop-break" />, accent: <em>{"a conversation at your own pace."}</em> }} /></h2><p>{"Conversations take more than a swipe. Explore, start talking, and see where your story goes."}</p></div><div className="landing-step-grid"><article className="landing-step"><span className="landing-icon"><Compass size={17} /></span><span className="landing-step-number">{"01 / EXPLORE"}</span><h3>{"Find shared interests"}</h3><p>{"Explore profiles, find interesting people, and notice the little things that catch your eye."}</p></article><article className="landing-step"><span className="landing-icon"><MessageCircle size={17} /></span><span className="landing-step-number">{"02 / CONNECT"}</span><h3>{"Start with a hello"}</h3><p>{"Show interest, open a conversation, and get to know someone without rushing the moment."}</p></article><article className="landing-step"><span className="landing-icon"><Video size={17} /></span><span className="landing-step-number">{"03 / VIDEO CALL"}</span><h3>{"Talk face to face"}</h3><p>{"When you’re ready, take the conversation further with an in-app video introduction."}</p></article></div></div></div>
 
-    <div className="landing-section landing-chemistry-section" id="why-luvzy"><div className="landing-inner landing-chemistry"><div className="landing-chemistry-copy"><span className="landing-overline">{"MORE THAN JUST A MATCH"}</span><h2><TextWithLinks k="auth.landing.why_title" params={{ br: <br className="desktop-break" />, accent: <em><TextWithLinks k="auth.landing.why_accent" params={{ br: <br className="desktop-break" /> }} /></em> }} /></h2><p>{"Designed to make getting to know someone feel warm, real, and a little more human."}</p><ul><li><Check size={14} /><span><strong>{"Explore with intention"}</strong><small>{"Find people you’d genuinely like to know."}</small></span></li><li><Check size={14} /><span><strong>{"Go beyond an introduction"}</strong><small>{"From a first message to a more personal interaction."}</small></span></li><li><Check size={14} /><span><strong>{"Always on your pace"}</strong><small>{"Choose the conversations and connections that feel right for you."}</small></span></li></ul></div><div className="landing-moment-grid"><article className="landing-moment landing-moment-wide"><span className="landing-icon"><Video size={17} /></span><h3>{"From messages to moments."}</h3><p>{"Take a conversation beyond text with a more personal, face-to-face video introduction."}</p></article><article className="landing-moment"><span className="landing-icon"><Heart size={17} /></span><h3>{"Show your interest"}</h3><p>{"Let someone know they caught your attention."}</p></article><article className="landing-moment landing-moment-blue"><span className="landing-icon"><MessageCircle size={17} /></span><h3>{"Keep talking"}</h3><p>{"Make room for conversations worth continuing."}</p></article></div></div></div>
+    <div className="landing-section landing-chemistry-section" id="why-luvzy"><div className="landing-inner landing-chemistry"><div className="landing-chemistry-copy"><span className="landing-overline">{"MORE THAN A PROFILE"}</span><h2><TextWithLinks k="auth.landing.why_title" params={{ br: <br className="desktop-break" />, accent: <em><TextWithLinks k="auth.landing.why_accent" params={{ br: <br className="desktop-break" /> }} /></em> }} /></h2><p>{"Designed to make getting to know someone feel warm, real, and a little more human."}</p><ul><li><Check size={14} /><span><strong>{"Explore with intention"}</strong><small>{"Find people you’d genuinely like to know."}</small></span></li><li><Check size={14} /><span><strong>{"Go beyond an introduction"}</strong><small>{"From a first message to a more personal interaction."}</small></span></li><li><Check size={14} /><span><strong>{"Always on your pace"}</strong><small>{"Choose the conversations and connections that feel right for you."}</small></span></li></ul></div><div className="landing-moment-grid"><article className="landing-moment landing-moment-wide"><span className="landing-icon"><Video size={17} /></span><h3>{"From messages to moments."}</h3><p>{"Take a conversation beyond text with a more personal, face-to-face video introduction."}</p></article><article className="landing-moment"><span className="landing-icon"><Heart size={17} /></span><h3>{"Show your interest"}</h3><p>{"Let someone know you’d like to chat."}</p></article><article className="landing-moment landing-moment-blue"><span className="landing-icon"><MessageCircle size={17} /></span><h3>{"Keep talking"}</h3><p>{"Make room for conversations worth continuing."}</p></article></div></div></div>
 
     <div className="landing-section landing-safety-section" id="your-safety"><div className="landing-inner"><div className="landing-safety-panel"><div><span className="landing-overline">{"YOUR SPACE, YOUR CHOICE"}</span><h2><TextWithLinks k="auth.landing.safety_title" params={{ br: <br />, accent: <em><TextWithLinks k="auth.landing.safety_accent" params={{ br: <br className="mobile-break" /> }} /></em> }} /></h2><p>{"LUVZY is designed around personal choice and respectful interactions. Set your boundaries and connect with confidence."}</p><span className="landing-adult-note"><Shield size={13} /> {"Adults-only experience · 18+"}</span></div><div className="landing-safety-list"><article><span className="landing-icon"><LockKeyhole size={16} /></span><span><strong>{"Connect on your terms"}</strong><small>{"Choose when you want to engage and who you want to talk to."}</small></span></article><article><span className="landing-icon"><Shield size={16} /></span><span><strong>{"Respect comes first"}</strong><small>{"Tools for reporting or blocking unwanted interactions."}</small></span></article><article><span className="landing-icon"><Heart size={16} /></span><span><strong>{"Own your experience"}</strong><small>{"Stay in control of your profile and the pace of your conversations."}</small></span></article></div></div><article className="landing-clear-card"><span className="landing-icon"><Coins size={17} /></span><span><strong>{"Clear before you connect"}</strong><small>{"Some interactions may use coins. Display any applicable cost before a paid call, so members can decide whether to continue. Coin use and availability depend on the feature and account."}</small></span></article></div></div>
 
-    <div className="landing-section landing-faq-section" id="faqs"><div className="landing-inner landing-faq-layout"><div><span className="landing-overline">{"GOOD TO KNOW"}</span><h2><TextWithLinks k="auth.landing.faq_title" params={{ br: <br className="desktop-break" />, accent: <em>{"wondering."}</em> }} /></h2><p>{"Start your journey with a little more clarity."}</p></div><div className="landing-faq-list"><details><summary>{"Who can use LUVZY?"}<span>+</span></summary><p>{"LUVZY is designed for adults aged 18 and above."}</p></details><details><summary>{"How do I start connecting with someone?"}<span>+</span></summary><p>{"Explore profiles, show interest, and start a conversation when someone feels right to you."}</p></details><details><summary>{"Can I meet people through video?"}<span>+</span></summary><p>{"When you’re ready, you can use an in-app video introduction to make the conversation more personal."}</p></details><details><summary>{"What are coins used for?"}<span>+</span></summary><p>{"Some features may use coins. Any applicable cost is shown before you choose to continue."}</p></details><details><summary>{"How do I handle an uncomfortable interaction?"}<span>+</span></summary><p>{"You can set boundaries and use the available block and report tools. Visit the Safety Center for guidance."}</p></details></div></div></div>
+    <div className="landing-section landing-faq-section" id="faqs"><div className="landing-inner landing-faq-layout"><div><span className="landing-overline">{"GOOD TO KNOW"}</span><h2><TextWithLinks k="auth.landing.faq_title" params={{ br: <br className="desktop-break" />, accent: <em>{"wondering."}</em> }} /></h2><p>{"Start your journey with a little more clarity."}</p></div><div className="landing-faq-list"><details><summary>{"Who can use LUVZY?"}<span>+</span></summary><p>{"LUVZY is designed for adults aged 18 and above."}</p></details><details><summary>{"How do I start connecting with someone?"}<span>+</span></summary><p>{"Explore profiles, show interest, and start a conversation when someone feels right to you."}</p></details><details><summary>{"Can I talk to people on video?"}<span>+</span></summary><p>{"When you’re ready, you can use an in-app video introduction to make the conversation more personal."}</p></details><details><summary>{"What are coins used for?"}<span>+</span></summary><p>{"Some features may use coins. Any applicable cost is shown before you choose to continue."}</p></details><details><summary>{"How do I handle an uncomfortable interaction?"}<span>+</span></summary><p>{"You can set boundaries and use the available block and report tools. Visit the Safety Center for guidance."}</p></details></div></div></div>
 
-    <div className="landing-section landing-cta-section"><div className="landing-inner"><div className="landing-cta"><span className="landing-overline">{"YOUR NEXT HELLO STARTS HERE"}</span><h2><TextWithLinks k="auth.landing.cta_title" params={{ br: <br className="desktop-break" />, accent: <em>{"one hello."}</em> }} /></h2><p>{"Come as you are. Explore profiles, start a conversation, and make moments that feel a little more meaningful."}</p><Link className="btn primary" to="/register">{"Join LUVZY"} <ArrowRight size={16} /></Link><small>{"For adults 18+ · Join at your own pace"}</small></div></div></div>
+    <div className="landing-section landing-cta-section"><div className="landing-inner"><div className="landing-cta"><span className="landing-overline">{"YOUR NEXT HELLO STARTS HERE"}</span><h2><TextWithLinks k="auth.landing.cta_title" params={{ br: <br className="desktop-break" />, accent: <em>{"a hello."}</em> }} /></h2><p>{"Come as you are. Explore profiles, start a conversation, and make moments that feel a little more meaningful."}</p><Link className="btn primary" to="/register">{"Join LUVZY"} <ArrowRight size={16} /></Link><small>{"For adults 18+ · Join at your own pace"}</small></div></div></div>
   </section>;
 }
 
@@ -1090,6 +1202,7 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [fullName, setFullName] = useState('');
   const [city, setCity] = useState(DEFAULT_CITY);
   const [adultConsent, setAdultConsent] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
   // Starts on the latest 18+ date (today - 18 years); the member can change it.
   const [dateOfBirth, setDateOfBirth] = useState(eighteenYearsAgo);
   const [accountType, setAccountType] = useState<Role | ''>('girl');
@@ -1107,7 +1220,7 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const registrationToken = register ? pendingRegistration?.token ?? '' : '';
   const registrationIntent = routeState?.registrationIntent === true;
   const registrationVerified = Boolean(registrationChallengeId && registrationToken && phoneDigits.length === 10);
-  const registrationReady = Boolean(fullName.trim().length >= 2 && accountType && adultConsent && dateOfBirthError(dateOfBirth) === null);
+  const registrationReady = Boolean(fullName.trim().length >= 2 && accountType && adultConsent && termsAccepted && dateOfBirthError(dateOfBirth) === null);
   const signIn = useDemoStore((state) => state.signIn);
   const authStatus = useDemoStore((state) => state.authStatus);
   const otpStep = register ? !registrationVerified && otpRequested : otpRequested || linkOtpRequested;
@@ -1182,7 +1295,7 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       // A field error with no input on the current step (for example an expired phone verification while creating
       // the account) is shown as the form message, so a failed request never looks like nothing happened.
       const shownFields = new Set(register && registrationVerified
-        ? ['name', 'city', 'account_type', 'adult_consent', 'date_of_birth', ...(accountType === 'boy' ? ['referral_code'] : [])]
+        ? ['name', 'city', 'account_type', 'adult_consent', 'terms_accepted', 'date_of_birth', ...(accountType === 'boy' ? ['referral_code'] : [])]
         : [otpStep ? 'otp' : 'phone', ...(accountLink ? ['email', 'password'] : [])]);
       const hiddenMessage = Object.entries(cause.fieldErrors).find(([field, messages]) => !shownFields.has(field) && messages?.length)?.[1]?.[0];
       setFieldErrors(cause.fieldErrors);
@@ -1256,6 +1369,7 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           account_type: accountType as Role,
           notifications_enabled: Boolean(form.get('notifications_enabled')),
           adult_consent: adultConsent,
+          terms_accepted: termsAccepted,
           date_of_birth: dateOfBirth,
           ...(accountType === 'boy' && referralCode ? { referral_code: referralCode } : {}),
         })).user;
@@ -1325,7 +1439,7 @@ function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       {accountLink && !otpStep && <Field label={"Current account password"} required error={fieldErrors.password?.[0]}><input name="password" type="password" autoComplete="current-password" value={linkPasswordValue} aria-invalid={Boolean(fieldErrors.password)} onChange={(event) => { setLinkPasswordValue(event.currentTarget.value); clearFieldError('password'); }} /></Field>}
       {(!register || !registrationVerified) && !otpStep && <Field label={"Mobile number"} required error={fieldErrors.phone?.[0]}><div className="nc-phone-input"><span aria-hidden="true">+91</span><input name="mobile" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder={"10-digit mobile number"} value={phoneDigits} aria-invalid={Boolean(fieldErrors.phone)} onChange={(event) => updatePhone(event.currentTarget.value)} /></div></Field>}
       {otpStep && <Field label={"Verification code"} error={fieldErrors.otp?.[0]}><div className="nc-otp-cells" role="group" aria-label={"Verification code"}>{Array.from({ length: 6 }, (_, index) => <input key={index} ref={(element) => { otpRefs.current[index] = element; }} className="nc-otp-cell" name={index === 0 ? 'otp' : undefined} type="text" inputMode="numeric" autoComplete={index === 0 ? 'one-time-code' : 'off'} aria-label={t('auth.otp.digit_aria', { number: index + 1 })} aria-invalid={Boolean(fieldErrors.otp)} value={otpDigits[index] ?? ''} onChange={(event) => updateOtp(index, event.currentTarget.value)} onKeyDown={(event) => handleOtpKeyDown(index, event)} onPaste={(event) => pasteOtp(index, event)} />)}</div></Field>}
-      {register && registrationVerified && <><div className="nc-consent-field"><label className="check-line nc-consent"><input type="checkbox" name="adult_consent" required checked={adultConsent} aria-invalid={Boolean(getFieldError('adult_consent'))} aria-describedby={getFieldError('adult_consent') ? 'adult-consent-error' : undefined} onChange={(event) => { setAdultConsent(event.currentTarget.checked); clearFieldError('adult_consent'); }} /><span><TextWithLinks k="registration.form.adult_consent" params={{ privacy: <Link to="/privacy-policy">{"Privacy Policy"}</Link> }} /></span></label>{getFieldError('adult_consent') && <p id="adult-consent-error" className="nc-field-error nc-consent-error" role="alert">{getFieldError('adult_consent')}</p>}</div><label className="check-line nc-consent"><input type="checkbox" name="notifications_enabled" defaultChecked /><span>{"Send me in-app notifications about messages, calls and likes. You can turn this off later in Settings."}</span></label></>}
+      {register && registrationVerified && <><div className="nc-consent-field"><label className="check-line nc-consent"><input type="checkbox" name="adult_consent" required checked={adultConsent} aria-invalid={Boolean(getFieldError('adult_consent'))} aria-describedby={getFieldError('adult_consent') ? 'adult-consent-error' : undefined} onChange={(event) => { setAdultConsent(event.currentTarget.checked); clearFieldError('adult_consent'); }} /><span><TextWithLinks k="registration.form.adult_consent" params={{ privacy: <Link to="/privacy-policy">{"Privacy Policy"}</Link> }} /></span></label>{getFieldError('adult_consent') && <p id="adult-consent-error" className="nc-field-error nc-consent-error" role="alert">{getFieldError('adult_consent')}</p>}</div><div className="nc-consent-field"><label className="check-line nc-consent"><input type="checkbox" name="terms_accepted" required checked={termsAccepted} aria-invalid={Boolean(getFieldError('terms_accepted'))} onChange={(event) => { setTermsAccepted(event.currentTarget.checked); clearFieldError('terms_accepted'); }} /><span>{"I agree to the "}<a href="/terms" target="_blank" rel="noopener noreferrer">{"Terms of Service"}</a>{" and "}<a href="/community-guidelines" target="_blank" rel="noopener noreferrer">{"Community Guidelines"}</a></span></label>{getFieldError('terms_accepted') && <p className="nc-field-error nc-consent-error" role="alert">{getFieldError('terms_accepted')}</p>}</div><label className="check-line nc-consent"><input type="checkbox" name="notifications_enabled" defaultChecked /><span>{"Send me in-app notifications about messages, calls and likes. You can turn this off later in Settings."}</span></label></>}
     </div>{error && <p className="form-error" role="alert">{error}</p>}{otpStep && <div className="nc-otp-actions"><button className="link" type="button" onClick={() => { setOtpRequested(false); setLinkOtpRequested(false); setOtpDigits(''); setChallengeId(''); setError(''); setNotice(''); setFieldErrors({}); }}>{"Change number"}</button><button className="link" type="button" onClick={() => void resendCode()} disabled={busy}>{"Resend code"}</button></div>}<button className="btn primary nc-submit" type="submit" disabled={busy || (register && registrationVerified && !registrationReady)}>{busy ? "Connecting…" : register ? registrationVerified ? "Create account" : otpStep ? "Verify phone number" : "Send verification code" : otpStep ? accountLink ? "Verify and link account" : "Verify and sign in" : "Send verification code"} <ArrowRight size={16} /></button></form>
     {!register && <button className="link nc-link-account" type="button" onClick={() => { setAccountLink((current) => !current); setOtpRequested(false); setLinkOtpRequested(false); setOtpDigits(''); setChallengeId(''); setError(''); setNotice(''); }}>{accountLink ? "Back to phone sign in" : "First time here? Link an existing account"}</button>}
     <div className="auth-bottom nc-auth-switch">{register ? "Already have an account?" : "New to LUVZY?"} <Link to={register ? '/login' : '/register'}>{register ? "Sign in" : "Create an account"}</Link></div><p className="nc-auth-disclaimer"><Shield size={14} /> {"Secure account sign-in."}</p>
@@ -1519,10 +1633,10 @@ function HomeActiveProfilesSection({ targetType, onFavoriteChange, onSummary, on
   const shownOnline = loading ? 24 : onlineCount;
   const content = <>
     <div className="nc-connect-head">
-      <div><span className="nc-connect-kicker"><i className="nc-connect-pulse" /> <TextWithLinks k="home.active.kicker" params={{ live: <b>{"LIVE"}</b> }} /></span><h2 id="home-connect-title">{targetType === 'boy' ? "Active Boys" : "Active Girls"}</h2><p>{"Explore members who are online now."}</p></div>
+      <div><span className="nc-connect-kicker"><i className="nc-connect-pulse" /> <TextWithLinks k="home.active.kicker" params={{ live: <b>{"LIVE"}</b> }} /></span><h2 id="home-connect-title">{targetType === 'boy' ? "Active Boys" : "Online Hosts"}</h2><p>{"Explore members who are online now."}</p></div>
       <div className="nc-connect-tools"><span className={`nc-connect-count${shownOnline === 0 ? ' is-empty' : ''}`}><i className="nc-activity-online" /> {t('home.active.count', { number: shownOnline })}</span>{!error && shownOnline > 0 && <Link className="nc-interested-all nc-online-all" to="/online">{"View all online"} <ArrowRight size={17} aria-hidden="true" /></Link>}{shownProfiles.length > 1 && <div className="nc-active-scroll-controls" aria-label={"Scroll active profiles"}><button type="button" aria-label={"Show previous profiles"} onClick={() => scrollProfiles(-1)}><ArrowLeft size={17}/></button><button type="button" aria-label={"Show more profiles"} onClick={() => scrollProfiles(1)}><ArrowRight size={17}/></button></div>}</div>
     </div>
-    {error ? <div className="nc-home-empty" role="alert"><p>{"Active profiles could not be loaded."}</p><button className="btn outline" type="button" onClick={() => void loadActiveProfiles()}>{"Try again"}</button></div> : shownProfiles.length ? <div className="nc-active-carousel"><div id="active-profiles-track" className="nc-dashboard-people nc-active-track" ref={trackRef} role="region" aria-label={targetType === 'boy' ? "Online boys profiles" : "Online girls profiles"} tabIndex={0}>{shownProfiles.map((person, index) => {
+    {error ? <div className="nc-home-empty" role="alert"><p>{"Active profiles could not be loaded."}</p><button className="btn outline" type="button" onClick={() => void loadActiveProfiles()}>{"Try again"}</button></div> : shownProfiles.length ? <div className="nc-active-carousel"><div id="active-profiles-track" className="nc-dashboard-people nc-active-track" ref={trackRef} role="region" aria-label={targetType === 'boy' ? "Online boys profiles" : "Online host profiles"} tabIndex={0}>{shownProfiles.map((person, index) => {
       const contactOptions = [
         { mode: 'video' as const, enabled: person.video_call_enabled, rate: person.is_paid_host ? person.coins_per_minute_video ?? 0 : 0, label: "Video Call", Icon: Video },
         { mode: 'audio' as const, enabled: person.audio_call_enabled, rate: person.is_paid_host ? person.coins_per_minute_audio ?? 0 : 0, label: "Audio Call", Icon: Phone },
@@ -1557,7 +1671,7 @@ function HomeActiveProfilesSection({ targetType, onFavoriteChange, onSummary, on
     </div>}
   </>;
   return <section className="nc-connect-section" aria-labelledby="home-connect-title">
-    {loading ? <SkeletonScope label={targetType === 'boy' ? "Loading active boys" : "Loading active girls"}>{content}</SkeletonScope> : content}
+    {loading ? <SkeletonScope label={targetType === 'boy' ? "Loading active boys" : "Loading online hosts"}>{content}</SkeletonScope> : content}
   </section>;
 }
 
@@ -2159,6 +2273,10 @@ function HomeStoryViewer({ groups, initialUserId, settings, viewedIds, onClose, 
   const likePressTimer = useRef<number | null>(null);
   const likeLongPressed = useRef(false);
   const resumeVideoAfterTray = useRef(false);
+  const myId = useDemoStore((state) => state.profile.id);
+  const [reportedComment, setReportedComment] = useState<HomeStoryComment | null>(null);
+  const reportedCommentRef = useRef<HomeStoryComment | null>(null);
+  reportedCommentRef.current = reportedComment;
   const [reportOpen, setReportOpen] = useState(false);
   const [reportCategory, setReportCategory] = useState('inappropriate_media');
   const [reportDescription, setReportDescription] = useState('');
@@ -2198,7 +2316,7 @@ function HomeStoryViewer({ groups, initialUserId, settings, viewedIds, onClose, 
   nextRef.current = goNext;
   // Escape closes an open reaction tray first (the story's own key handler does that), not the whole story.
   // Escape while the comment-delete confirmation or the reaction tray is open closes only that (see onKey), not the story.
-  useDialogAccessibility(true, () => { if (!reactionTrayOpenRef.current && !pendingDeleteRef.current) onClose(); });
+  useDialogAccessibility(true, () => { if (!reactionTrayOpenRef.current && !pendingDeleteRef.current && !reportedCommentRef.current) onClose(); });
 
   // An administrator can switch story comments or reactions off while this viewer is open: close what they control.
   const commentsAllowed = Boolean(settings?.comments_enabled);
@@ -2276,6 +2394,8 @@ function HomeStoryViewer({ groups, initialUserId, settings, viewedIds, onClose, 
   }, [story, paused, commentsOpen, reactionTrayOpen]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // The comment Report dialog handles its own keys.
+      if (reportedCommentRef.current) return;
       if (event.key === 'Escape') { if (pendingDeleteRef.current) closeDeleteConfirmRef.current(); else if (reactionTrayOpenRef.current) closeReactionTrayRef.current(); else onClose(); return; }
       if (commentsOpen || reportOpen || reactionTrayOpenRef.current) return;
       if (event.key === 'ArrowRight') nextRef.current();
@@ -2507,7 +2627,7 @@ function HomeStoryViewer({ groups, initialUserId, settings, viewedIds, onClose, 
     const childReplies = depth === 0 ? (replies[comment.id] ?? []) : [];
     const expanded = Boolean(expandedThreads[comment.id]);
     const threadId = `story-replies-${story?.id}-${comment.id}`;
-    return <Fragment key={comment.id}><article className={`nc-story-comment${depth ? ' nc-story-comment-reply' : ''}`}><span className="nc-story-comment-avatar">{comment.author.name.slice(0, 1).toUpperCase()}</span><div className="nc-story-comment-content"><strong>{comment.author.name}</strong><p>{comment.body}</p><div className="nc-story-comment-ops">{depth === 0 && <button type="button" onClick={() => setReplyTo(comment)}>{"Reply"}</button>}{depth === 0 && comment.reply_count > 0 && <button className={`nc-story-thread-toggle${expanded ? ' expanded' : ''}`} type="button" aria-expanded={expanded} aria-controls={threadId} onClick={() => void toggleReplyList(comment)}><ChevronDown size={13} />{expanded ? "Hide replies" : t('stories.viewer.view_replies', { count: comment.reply_count, number: comment.reply_count })}</button>}<span className="nc-story-comment-meta">{storyRelativeTime(comment.created_at)}</span>{comment.can_delete && <button type="button" aria-label={"Delete your comment"} onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setPendingDelete(comment); }}><Trash2 size={13} /></button>}</div></div></article>{depth === 0 && childReplies.length > 0 && <div className="nc-story-comment-children" id={threadId} hidden={!expanded}>{childReplies.map((reply) => commentTree(reply, 1))}</div>}</Fragment>;
+    return <Fragment key={comment.id}><article className={`nc-story-comment${depth ? ' nc-story-comment-reply' : ''}`}><span className="nc-story-comment-avatar">{comment.author.name.slice(0, 1).toUpperCase()}</span><div className="nc-story-comment-content"><strong>{comment.author.name}</strong><p>{comment.body}</p><div className="nc-story-comment-ops">{depth === 0 && <button type="button" onClick={() => setReplyTo(comment)}>{"Reply"}</button>}{depth === 0 && comment.reply_count > 0 && <button className={`nc-story-thread-toggle${expanded ? ' expanded' : ''}`} type="button" aria-expanded={expanded} aria-controls={threadId} onClick={() => void toggleReplyList(comment)}><ChevronDown size={13} />{expanded ? "Hide replies" : t('stories.viewer.view_replies', { count: comment.reply_count, number: comment.reply_count })}</button>}<span className="nc-story-comment-meta">{storyRelativeTime(comment.created_at)}</span>{comment.can_delete && <button type="button" aria-label={"Delete your comment"} onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setPendingDelete(comment); }}><Trash2 size={13} /></button>}{comment.author.id !== myId && <button type="button" aria-label={`Report comment by ${comment.author.name}`} onClick={() => setReportedComment(comment)}><Flag size={13} /></button>}</div></div></article>{depth === 0 && childReplies.length > 0 && <div className="nc-story-comment-children" id={threadId} hidden={!expanded}>{childReplies.map((reply) => commentTree(reply, 1))}</div>}</Fragment>;
   };
 
   if (!story || !currentGroup) return null;
@@ -2551,7 +2671,8 @@ function HomeStoryViewer({ groups, initialUserId, settings, viewedIds, onClose, 
       {replyTo && <div className="nc-story-reply-indicator">{t('stories.viewer.replying_to', { name: replyTo.author.name })}<button type="button" onClick={() => setReplyTo(null)}>{"Cancel"}</button></div>}
       <form noValidate className="nc-story-comment-form" onSubmit={(event) => void submitComment(event)}><input autoFocus aria-label={replyTo ? "Write a reply" : "Write a comment"} placeholder={replyTo ? "Write a reply…" : "Write a comment…"} maxLength={240} value={commentText} onChange={(event) => setCommentText(event.target.value)} /><button type="submit" disabled={!commentText.trim() || commentSending}>{commentSending ? "Sending…" : replyTo ? "Reply" : "Send"}</button></form>
     </section>}
-    {reportOpen && <div className="nc-story-report-backdrop" onClick={() => setReportOpen(false)}><form noValidate className="nc-story-report-dialog" role="dialog" aria-modal="true" aria-labelledby="nc-story-report-title" onSubmit={(event) => void report(event)} onClick={(event) => event.stopPropagation()}><h3 id="nc-story-report-title">{"Report this story"}</h3><label>{"Reason"}<select value={reportCategory} onChange={(event) => setReportCategory(event.target.value)}><option value="inappropriate_media">{"Inappropriate media"}</option><option value="nudity">{"Nudity or sexual content"}</option><option value="harassment">{"Harassment"}</option><option value="spam">{"Spam"}</option><option value="fake_or_misleading">{"Fake or misleading"}</option><option value="other">{"Other"}</option></select></label><textarea maxLength={1000} value={reportDescription} onChange={(event) => setReportDescription(event.target.value)} placeholder={"Add details (optional)"} /><footer><button type="button" onClick={() => setReportOpen(false)}>{"Cancel"}</button><button type="submit" disabled={reportSending}>{reportSending ? "Submitting…" : "Submit report"}</button></footer></form></div>}
+    {reportedComment && <div onClick={(event) => event.stopPropagation()}><ReportMemberDialog member={{ id: reportedComment.author.id, name: reportedComment.author.name }} storyCommentId={reportedComment.id} onClose={() => setReportedComment(null)} /></div>}
+    {reportOpen && <div className="nc-story-report-backdrop" onClick={() => setReportOpen(false)}><form noValidate className="nc-story-report-dialog" role="dialog" aria-modal="true" aria-labelledby="nc-story-report-title" onSubmit={(event) => void report(event)} onClick={(event) => event.stopPropagation()}><h3 id="nc-story-report-title">{"Report this story"}</h3><label>{"Reason"}<select value={reportCategory} onChange={(event) => setReportCategory(event.target.value)}><option value="inappropriate_media">{"Inappropriate media"}</option><option value="nudity">{"Nudity or sexual content"}</option><option value="harassment">{"Harassment"}</option><option value="spam">{"Spam"}</option><option value="fake_or_misleading">{"Fake or misleading"}</option><option value="serious_safety">{"Other serious safety concern"}</option><option value="other">{"Other"}</option><optgroup label="Child safety"><option value="minor_involved">{"Minor involved"}</option><option value="child_exploitation">{"Suspected child exploitation"}</option><option value="csam">{"Child sexual abuse material"}</option></optgroup></select></label><textarea maxLength={1000} value={reportDescription} onChange={(event) => setReportDescription(event.target.value)} placeholder={"Add details (optional)"} /><footer><button type="button" onClick={() => setReportOpen(false)}>{"Cancel"}</button><button type="submit" disabled={reportSending}>{reportSending ? "Submitting…" : "Submit report"}</button></footer></form></div>}
   </section></div>, document.body);
 }
 
@@ -2559,7 +2680,7 @@ function HomeStoryViewer({ groups, initialUserId, settings, viewedIds, onClose, 
 function HomeCallHero({ profile, randomCall, skeleton = false }: { profile: { name: string; photo?: string; role?: Role }; randomCall: React.ReactNode; skeleton?: boolean }) {
   const t = englishText;
   return <section className="nc-home-hero nc-home-hero--no-promo" aria-labelledby="home-welcome-title">
-    <div className="nc-home-hero-copy"><span className="nc-home-hero-eyebrow">{"A PRIVATE SPACE TO CONNECT"}</span><h1 id="home-welcome-title"><TextWithLinks k="home.hero.greeting" params={{ name: <em>{t('home.hero.greeting_name', { name: profile.name.split(' ')[0] })}</em> }} /> </h1><p>{"Meet new people, start a video call, chat, and make real connections."}</p><div className="nc-home-hero-actions">{randomCall}{profile.role !== 'girl' && <Link className="nc-home-discover-button" to="/explore"><Compass size={18} /> {"Explore People"}</Link>}</div></div>
+    <div className="nc-home-hero-copy"><span className="nc-home-hero-eyebrow">{"A PRIVATE SPACE TO CONNECT"}</span><h1 id="home-welcome-title"><TextWithLinks k="home.hero.greeting" params={{ name: <em>{t('home.hero.greeting_name', { name: profile.name.split(' ')[0] })}</em> }} /> </h1><p>{"Chat and call with members."}</p><div className="nc-home-hero-actions">{randomCall}{profile.role !== 'girl' && <Link className="nc-home-discover-button" to="/explore"><Compass size={18} /> {"Explore People"}</Link>}</div></div>
     <div className="nc-home-hero-visual" aria-label={"Community profile preview"}><div className="nc-home-hero-orbit" /><Heart className="nc-home-hero-heart" size={36} /><div className="nc-home-hero-portrait nc-home-hero-portrait-back nc-home-hero-user-portrait">{profile.photo ? <PhotoOrFallback key={profile.photo} src={profile.photo} fallback={<span aria-hidden="true">{profile.name.trim().slice(0, 1).toUpperCase()}</span>} /> : <span aria-hidden="true">{profile.name.trim().slice(0, 1).toUpperCase()}</span>}</div><div className="nc-home-hero-portrait nc-home-hero-portrait-main"><img src={skeleton ? SKELETON_IMAGE : backendAssetUrl(HOME_HERO_FRONT_IMAGE[profile.role === 'girl' ? 'girl' : 'boy'])} alt="" /><span><UsersRound size={17} /><i /></span></div></div>
   </section>;
 }
@@ -2595,9 +2716,9 @@ const ACTIVE_CAROUSEL_LIMIT = 20;
 
 /** Heading copy for Explore, Matches and Online now. The loading skeleton renders the same text, so both lay out identically. */
 function directoryHeading(mode: 'explore' | 'matches' | 'online', matchesTab: MatchesTab) {
-  if (mode === 'matches') return { eyebrow: "YOUR CONNECTIONS", title: "Matches", description: matchesTab === 'mutual' ? "People who like you back. The interest is mutual, so say hello." : "Everyone you liked or showed interest in." };
+  if (mode === 'matches') return { eyebrow: "YOUR CONNECTIONS", title: "Connections", description: matchesTab === 'mutual' ? "People who like you back. The interest is mutual, so say hello." : "Everyone you liked or showed interest in." };
   if (mode === 'online') return { eyebrow: "NOW ONLINE · LIVE", title: "Online now", description: "Members who are online right now. Say hello or start a call while they’re here." };
-  return { eyebrow: "FIND YOUR PEOPLE", title: "Explore", description: "Find amazing people in your city and beyond. Chat, call, and make real connections." };
+  return { eyebrow: "FIND YOUR PEOPLE", title: "Explore", description: "Find amazing people in your city and beyond. Chat and call with members." };
 }
 
 function ProfileDirectoryPage({ mode }: { mode: 'explore' | 'matches' | 'online' }) {
@@ -2755,18 +2876,18 @@ function ProfileDirectoryPage({ mode }: { mode: 'explore' | 'matches' | 'online'
   const heading = directoryHeading(mode, matchesTab);
   const page = <section className="page nc-explore-page">
     <header className="nc-explore-heading"><span className="nc-explore-heading-mark" /><div><span className="nc-explore-eyebrow">{heading.eyebrow}</span><h1>{heading.title}</h1><p>{heading.description}</p></div></header>
-    {mode === 'matches' && <div className="nc-matches-tabs" role="tablist" aria-label={"Matches lists"}>
-      <button type="button" role="tab" aria-selected={matchesTab === 'mutual'} className={matchesTab === 'mutual' ? 'active' : ''} onClick={() => setMatchesTab('mutual')}><HeartHandshake size={17} aria-hidden="true" />{"Matches"}</button>
+    {mode === 'matches' && <div className="nc-matches-tabs" role="tablist" aria-label={"Connections lists"}>
+      <button type="button" role="tab" aria-selected={matchesTab === 'mutual'} className={matchesTab === 'mutual' ? 'active' : ''} onClick={() => setMatchesTab('mutual')}><HeartHandshake size={17} aria-hidden="true" />{"Connections"}</button>
       <button type="button" role="tab" aria-selected={matchesTab === 'liked'} className={matchesTab === 'liked' ? 'active' : ''} onClick={() => setMatchesTab('liked')}><Heart size={17} aria-hidden="true" />{"You liked"}</button>
       <Link to="/likes" className="nc-matches-liked-you">{"See who liked you"} <ArrowRight size={16} aria-hidden="true" /></Link>
     </div>}
     <div className="nc-explore-filters">
-      <label className="nc-explore-search"><Search size={20} /><input ref={searchInput} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape' && query) { event.preventDefault(); clearSearch(); } }} placeholder={mode === 'matches' ? "Search your matches..." : "Search people..."} aria-label={mode === 'matches' ? "Search matches by name, city, or interests" : "Search people"} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="search" />{searching && <span className="nc-explore-search-spinner" aria-hidden="true" />}{query && <button className="nc-explore-search-clear" type="button" aria-label={"Clear search"} onClick={clearSearch}><X size={16} /></button>}</label>
+      <label className="nc-explore-search"><Search size={20} /><input ref={searchInput} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape' && query) { event.preventDefault(); clearSearch(); } }} placeholder={mode === 'matches' ? "Search your connections..." : "Search people..."} aria-label={mode === 'matches' ? "Search connections by name, city, or interests" : "Search people"} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="search" />{searching && <span className="nc-explore-search-spinner" aria-hidden="true" />}{query && <button className="nc-explore-search-clear" type="button" aria-label={"Clear search"} onClick={clearSearch}><X size={16} /></button>}</label>
       {mode !== 'matches' && showMoreFilters && <button className={`nc-explore-more${moreFiltersOpen ? ' is-open' : ''}`} type="button" aria-expanded={moreFiltersOpen} aria-controls="nc-explore-more-panel" onClick={() => setMoreFiltersOpen((open) => !open)}><SlidersHorizontal size={19} />{"More Filters"}<span className="nc-explore-filter-dot" aria-hidden="true" /></button>}
     </div>
     {mode !== 'matches' && showMoreFilters && moreFiltersOpen && <section id="nc-explore-more-panel" className="nc-explore-more-panel" aria-label={"More profile filters"}><div><strong>{"Available for"}</strong><div className="nc-explore-filter-options">{(['video', 'audio', 'chat'] as ContactAction[]).map((action) => <button key={action} type="button" className={actionFilters.includes(action) ? 'selected' : ''} aria-pressed={actionFilters.includes(action)} onClick={() => setActionFilters((current) => current.includes(action) ? current.filter((item) => item !== action) : [...current, action])}>{action === 'video' ? <Video size={16} /> : action === 'audio' ? <Phone size={16} /> : <MessageCircle size={16} />}{action === 'video' ? "Video call" : action === 'audio' ? "Audio call" : "Chat"}</button>)}</div></div><label><strong>{"Age range"}</strong><select value={ageRange} onChange={(event) => setAgeRange(event.target.value)}><option value="any">{"Any age"}</option><option value="18-24">18–24</option><option value="25-29">25–29</option><option value="30+">30+</option></select></label><button className="nc-explore-clear" type="button" onClick={() => { setActionFilters([]); setAgeRange('any'); setQuery(''); }}>{"Clear filters"}</button></section>}
     <span className="sr-only" role="status">{searching ? "Searching…" : loadedKey !== null && !requestError ? t(mode === 'matches' ? 'discovery.directory.found_matches' : 'discovery.directory.found_profiles', { count: totalResults }) : ''}</span>
-    {searching ? <div className={`nc-explore-grid${mode === 'matches' ? ' nc-matches-grid' : ''}`} aria-busy="true" aria-label={t(mode === 'matches' ? 'discovery.directory.searching_matches_aria' : 'discovery.directory.searching_profiles_aria')}><ExploreSkeletonCards count={8} /></div> : requestError ? <Empty title={"Profiles could not be loaded"} text={requestError} action={<button className="nc-explore-clear" type="button" onClick={() => setRetryToken((value) => value + 1)}>{"Try again"}</button>} /> : visibleResults.length ? <div className={`nc-explore-grid${mode === 'matches' ? ' nc-matches-grid' : ''}`} aria-busy={loadingMore}>{visibleResults.map((person) => <ExploreProfileCard key={person.id} person={person} pending={pendingToggles.includes(person.id)} onToggle={(item) => void toggleInterest(item)} onOpen={() => navigate(memberPath(person), { state: { from: `/${mode}` } })} />)}{loadingMore && <ExploreSkeletonCards count={EXPLORE_PAGE_SIZE} />}</div> : mode === 'matches' && !query.trim() ? <Empty title={matchesTab === 'mutual' ? "No matches yet" : "You haven’t liked anyone yet"} text={matchesTab === 'mutual' ? "When someone you like likes you back, they appear here. Like someone who already liked you to match straight away." : "Explore profiles and like someone to see them here."} action={matchesTab === 'mutual' ? <Link className="btn primary" to="/likes">{"See who liked you"}</Link> : <Link className="btn primary" to="/explore">{"Explore profiles"}</Link>} /> : mode === 'online' && !query.trim() && !actionFilters.length && ageRange === 'any' ? <Empty title={"Nobody is online right now"} text={"Members appear here as soon as they come online. Check back soon, or explore every profile."} action={<Link className="btn primary" to="/explore">{"Explore profiles"}</Link>} /> : <Empty title={mode === 'matches' ? "No matches found" : "No profiles found"} text={query.trim() ? t('discovery.directory.no_results_for', { query: query.trim() }) : "Try another search or clear a filter."} action={query ? <button className="nc-explore-clear" type="button" onClick={clearSearch}>{"Clear search"}</button> : undefined} />}
+    {searching ? <div className={`nc-explore-grid${mode === 'matches' ? ' nc-matches-grid' : ''}`} aria-busy="true" aria-label={t(mode === 'matches' ? 'discovery.directory.searching_matches_aria' : 'discovery.directory.searching_profiles_aria')}><ExploreSkeletonCards count={8} /></div> : requestError ? <Empty title={"Profiles could not be loaded"} text={requestError} action={<button className="nc-explore-clear" type="button" onClick={() => setRetryToken((value) => value + 1)}>{"Try again"}</button>} /> : visibleResults.length ? <div className={`nc-explore-grid${mode === 'matches' ? ' nc-matches-grid' : ''}`} aria-busy={loadingMore}>{visibleResults.map((person) => <ExploreProfileCard key={person.id} person={person} pending={pendingToggles.includes(person.id)} onToggle={(item) => void toggleInterest(item)} onOpen={() => navigate(memberPath(person), { state: { from: `/${mode}` } })} />)}{loadingMore && <ExploreSkeletonCards count={EXPLORE_PAGE_SIZE} />}</div> : mode === 'matches' && !query.trim() ? <Empty title={matchesTab === 'mutual' ? "No connections yet" : "You haven’t liked anyone yet"} text={matchesTab === 'mutual' ? "When someone you like likes you back, they appear here. Like someone who already liked you to connect straight away." : "Explore profiles and like someone to see them here."} action={matchesTab === 'mutual' ? <Link className="btn primary" to="/likes">{"See who liked you"}</Link> : <Link className="btn primary" to="/explore">{"Explore profiles"}</Link>} /> : mode === 'online' && !query.trim() && !actionFilters.length && ageRange === 'any' ? <Empty title={"Nobody is online right now"} text={"Members appear here as soon as they come online. Check back soon, or explore every profile."} action={<Link className="btn primary" to="/explore">{"Explore profiles"}</Link>} /> : <Empty title={mode === 'matches' ? "No connections found" : "No profiles found"} text={query.trim() ? t('discovery.directory.no_results_for', { query: query.trim() }) : "Try another search or clear a filter."} action={query ? <button className="nc-explore-clear" type="button" onClick={clearSearch}>{"Clear search"}</button> : undefined} />}
     {!searching && hasMoreResults && <section ref={loadMoreSentinel} className="nc-explore-load-more" aria-label={"More profiles"}>
       <div className="nc-explore-load-count"><UsersRound size={27} aria-hidden="true" /><span><TextWithLinks k={mode === 'matches' ? 'discovery.directory.showing_matches' : 'discovery.directory.showing_profiles'} params={{ shown: <strong>{mode === 'matches' ? visibleResults.length : result.length}</strong>, total: <strong>{totalResults}</strong> }} /></span></div>
       <div className="nc-explore-load-progress" role="progressbar" aria-label={t(mode === 'matches' ? 'discovery.directory.matches_shown_aria' : 'discovery.directory.profiles_shown_aria')} aria-valuemin={0} aria-valuemax={totalResults} aria-valuenow={mode === 'matches' ? visibleResults.length : result.length}><span style={{ width: `${((mode === 'matches' ? visibleResults.length : result.length) / totalResults) * 100}%` }} /></div>
@@ -2998,12 +3119,16 @@ function HomeMemberProfilePage() {
   return loading ? <SkeletonScope label="Loading profile">{page}</SkeletonScope> : page;
 }
 
-const reportCategories: Array<[SafetyReportCategory, MessageKey]> = [
-  ['inappropriate_content', 'safety.report.category.inappropriate_content'], ['spam', 'stories.report.spam'], ['harassment', 'stories.report.harassment'], ['impersonation', 'safety.report.category.impersonation'], ['other', 'stories.report.other'],
+const reportCategories: Array<[SafetyReportCategory, string]> = [
+  ['inappropriate_content', englishText('safety.report.category.inappropriate_content')], ['spam', englishText('stories.report.spam')], ['harassment', englishText('stories.report.harassment')], ['impersonation', englishText('safety.report.category.impersonation')],
+  ['offline_meeting_solicitation', "Offline meeting or payment request"], ['serious_safety', "Other serious safety concern"], ['other', englishText('stories.report.other')],
+];
+const childSafetyCategories: Array<[SafetyReportCategory, string]> = [
+  ['minor_involved', "Minor involved"], ['child_exploitation', "Suspected child exploitation"], ['csam', "Child sexual abuse material"], ['grooming_solicitation', "Grooming or solicitation"],
 ];
 
 /** `context` says what the report is about (e.g. a chat or call picked in the Safety center); the report itself is about the member. */
-function ReportMemberDialog({ member, context, onClose }: { member: { id: number; name: string }; context?: string; onClose: () => void }) {
+function ReportMemberDialog({ member, context, storyCommentId, onClose }: { member: { id: number; name: string }; context?: string; storyCommentId?: number; onClose: () => void }) {
   const t = englishText;
   const [category, setCategory] = useState<SafetyReportCategory | ''>('');
   const [details, setDetails] = useState('');
@@ -3020,7 +3145,7 @@ function ReportMemberDialog({ member, context, onClose }: { member: { id: number
     setErrors({});
     setFailure('');
     try {
-      const result = await customerApi.reportMember({ user_id: member.id, category, ...(details.trim() ? { details: details.trim() } : {}) });
+      const result = await customerApi.reportMember({ user_id: member.id, category, ...(details.trim() ? { details: details.trim() } : {}), ...(storyCommentId === undefined ? {} : { source: 'story_comment' as const, story_comment_id: storyCommentId }) });
       showToast(result.duplicate
         ? { type: 'success', title: "Already reported", message: t('safety.report.toast_duplicate_message', { name: member.name }) }
         : { type: 'success', title: "Report sent", message: "Thank you. Our moderation team will review it." });
@@ -3031,7 +3156,7 @@ function ReportMemberDialog({ member, context, onClose }: { member: { id: number
       setSending(false);
     }
   };
-  return <ModalPortal onClick={onClose}><section className="dialog-card" role="dialog" aria-modal="true" aria-labelledby="report-title" onClick={(event) => event.stopPropagation()}><button className="modal-close" aria-label={"Close report"} onClick={onClose}><X /></button><h2 id="report-title">{t('safety.report.dialog_title', { name: member.name })}</h2>{context && <p className="report-context">{context}</p>}<p>{"Reports are sent to our moderation team for review."}</p><form noValidate className="form-stack" onSubmit={(event) => void submit(event)}><Field label={"Reason"} error={errors.category?.[0] ?? errors.user_id?.[0]}><select name="reason" required value={category} onChange={(event) => { setCategory(event.target.value as SafetyReportCategory); setErrors(({ category: _category, user_id: _userId, ...rest }) => rest); }}><option value="" disabled>{"Choose a reason"}</option>{reportCategories.map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></Field><Field label={"Additional details"} error={errors.details?.[0]}><textarea name="details" maxLength={500} value={details} onChange={(event) => { setDetails(event.target.value); setErrors(({ details: _details, ...rest }) => rest); }} placeholder={"Add optional details"} /></Field>{failure && <p className="form-error" role="alert">{failure}</p>}<button className="btn primary" type="submit" disabled={sending}>{sending ? "Sending…" : "Submit report"}</button></form></section></ModalPortal>;
+  return <ModalPortal onClick={onClose}><section className="dialog-card" role="dialog" aria-modal="true" aria-labelledby="report-title" onClick={(event) => event.stopPropagation()}><button className="modal-close" aria-label={"Close report"} onClick={onClose}><X /></button><h2 id="report-title">{t('safety.report.dialog_title', { name: member.name })}</h2>{context && <p className="report-context">{context}</p>}<p>{"Reports are sent to our moderation team for review."}</p><form noValidate className="form-stack" onSubmit={(event) => void submit(event)}><Field label={"Reason"} error={errors.category?.[0] ?? errors.user_id?.[0]}><select name="reason" required value={category} onChange={(event) => { setCategory(event.target.value as SafetyReportCategory); setErrors(({ category: _category, user_id: _userId, ...rest }) => rest); }}><option value="" disabled>{"Choose a reason"}</option>{reportCategories.map(([value, label]) => <option key={value} value={value}>{label}</option>)}<optgroup label="Child safety">{childSafetyCategories.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup></select></Field><Field label={"Additional details"} error={errors.details?.[0]}><textarea name="details" maxLength={500} value={details} onChange={(event) => { setDetails(event.target.value); setErrors(({ details: _details, ...rest }) => rest); }} placeholder={"Add optional details"} /></Field>{failure && <p className="form-error" role="alert">{failure}</p>}<button className="btn primary" type="submit" disabled={sending}>{sending ? "Sending…" : "Submit report"}</button></form></section></ModalPortal>;
 }
 
 function MemberProfileRedirect() {
@@ -3070,10 +3195,10 @@ function CallButton({ person, featured = false, compact = false, activeOption = 
   const android = isAndroid();
   const kind = mode === 'audio' ? 'Audio' : 'Video';
   const title = featured ? "Calls are in the LUVZY app" : `${kind} calls are in the LUVZY app`;
-  const text = featured ? "Calls happen in the LUVZY mobile app. Open the app to meet someone new." : `Calls happen in the LUVZY mobile app. Open the app to call ${person.name}.`;
+  const text = featured ? "Calls happen in the LUVZY mobile app. Open the app to talk to someone new." : `Calls happen in the LUVZY mobile app. Open the app to call ${person.name}.`;
   return <>
     <button className={triggerClassName ?? `btn ${chatAction ? `nc-chat-chat-action nc-chat-chat-action-${mode}` : featured ? 'nc-home-call-button' : compact ? `nc-card-call-button${activeModeClass}` : 'primary'}${dock ? ' nc-random-dock-trigger' : ''}`} onClick={() => setOpen(true)} aria-label={dock ? "Open Random Call" : chatAction ? t(mode === 'audio' ? 'calls.button.details_aria_audio' : 'calls.button.details_aria_video', { name: person.name }) : activeOption || triggerClassName ? t(mode === 'audio' ? 'calls.button.call_aria_audio' : 'calls.button.call_aria_video', { name: person.name, rate: rateLabel }) : undefined} title={chatAction || activeOption || triggerClassName ? t(mode === 'audio' ? 'calls.button.call_title_audio' : 'calls.button.call_title_video', { rate: rateLabel }) : undefined}>
-      {dock ? <span className="nc-random-dock-icon" aria-hidden="true"><Video size={34} strokeWidth={1.8} /></span> : <MediaIcon size={dashboardAction ? mode === 'video' ? 20 : 21 : triggerClassName ? 19 : 16} />}{dock && <span className="nc-random-dock-badge" aria-hidden="true"><Heart size={11} fill="currentColor" /></span>}{!chatAction && <span className={dock ? 'nc-random-dock-copy' : activeOption ? 'nc-active-action-label' : undefined}>{label ?? (featured ? "Preview a video intro" : compact ? "Call" : t('calls.button.video_intro_rate', { rate }))}{dock && <small>{"Meet someone new now"}</small>}</span>}{dock && <span className="nc-random-dock-dots" aria-hidden="true">{Array.from({ length: 6 }, (_, index) => <i key={index} />)}</span>}
+      {dock ? <span className="nc-random-dock-icon" aria-hidden="true"><Video size={34} strokeWidth={1.8} /></span> : <MediaIcon size={dashboardAction ? mode === 'video' ? 20 : 21 : triggerClassName ? 19 : 16} />}{dock && <span className="nc-random-dock-badge" aria-hidden="true"><Heart size={11} fill="currentColor" /></span>}{!chatAction && <span className={dock ? 'nc-random-dock-copy' : activeOption ? 'nc-active-action-label' : undefined}>{label ?? (featured ? "Preview a video intro" : compact ? "Call" : t('calls.button.video_intro_rate', { rate }))}{dock && <small>{"Start a random call"}</small>}</span>}{dock && <span className="nc-random-dock-dots" aria-hidden="true">{Array.from({ length: 6 }, (_, index) => <i key={index} />)}</span>}
     </button>
     {open && <ModalPortal onClick={closeDialog}>
       <section className="dialog-card nc-app-handoff" role="dialog" aria-modal="true" aria-labelledby="appHandoffTitle" aria-describedby="appHandoffText" onClick={(event) => event.stopPropagation()}>
@@ -3259,17 +3384,22 @@ function LikesPage() {
   return skeleton ? <SkeletonScope label="Loading likes">{page}</SkeletonScope> : page;
 }
 
+/** A message erased with its sender's account keeps its place in the thread. */
+function messageText(message: ChatMessageRecord) {
+  return message.removed ? "Message removed" : message.body;
+}
+
 function ChatListRow({ conversation, selected, onChoose }: { conversation: ChatConversation; selected: boolean; onChoose: () => void }) {
   const t = englishText;
   return <button ref={reveal} type="button" className={`nc-chat-row${selected ? ' selected' : ''}`} onClick={onChoose}>
-            <span className="nc-chat-avatar">{conversation.participant.photo ? <img src={conversation.participant.photo} alt="" /> : <b>{conversation.participant.name.slice(0, 1).toUpperCase()}</b>}</span>
-            <span className="nc-chat-row-copy"><strong>{conversation.participant.name}</strong><span>{conversation.latest_message?.mine && <MessageTicks message={conversation.latest_message} />}{conversation.latest_message ? (conversation.latest_message.mine ? t('chat.list.latest_mine', { message: conversation.latest_message.body }) : conversation.latest_message.body) : "Start a conversation"}</span></span>
+            <span className="nc-chat-avatar">{conversation.participant.photo && !conversation.participant.deleted ? <img src={conversation.participant.photo} alt="" /> : <b>{conversation.participant.name.slice(0, 1).toUpperCase()}</b>}</span>
+            <span className="nc-chat-row-copy"><strong>{conversation.participant.name}</strong><span>{conversation.latest_message?.mine && <MessageTicks message={conversation.latest_message} />}{conversation.latest_message ? (conversation.latest_message.mine ? t('chat.list.latest_mine', { message: messageText(conversation.latest_message) }) : messageText(conversation.latest_message)) : "Start a conversation"}</span></span>
             <span className="nc-chat-row-side"><time>{conversation.latest_message ? chatTimestamp(conversation.latest_message.created_at) : ''}</time>{conversation.unread_count > 0 && <b>{conversation.unread_count > 99 ? '99+' : conversation.unread_count}</b>}</span>
   </button>;
 }
 
 function ChatMessageItem({ message, participant, day }: { message: ChatMessageRecord; participant: ChatParticipant; day: string | null }) {
-  return <>{day && <div className="nc-chat-day"><span>{day}</span></div>}<div className={`nc-chat-message ${message.mine ? 'mine' : ''}`}>{!message.mine && <Link className="nc-chat-message-avatar" to={memberPath(participant)} aria-label={`View ${participant.name}'s profile`}>{participant.photo ? <img src={participant.photo} alt="" /> : <span className="nc-chat-message-initial">{participant.name.slice(0, 1).toUpperCase()}</span>}</Link>}<p>{message.body}<time>{chatTimestamp(message.created_at)}{message.mine && <MessageTicks message={message} />}</time></p></div></>;
+  return <>{day && <div className="nc-chat-day"><span>{day}</span></div>}<div className={`nc-chat-message ${message.mine ? 'mine' : ''}`}>{!message.mine && participant.deleted && <span className="nc-chat-message-initial" aria-hidden="true">{participant.name.slice(0, 1).toUpperCase()}</span>}{!message.mine && !participant.deleted && <Link className="nc-chat-message-avatar" to={memberPath(participant)} aria-label={`View ${participant.name}'s profile`}>{participant.photo ? <img src={participant.photo} alt="" /> : <span className="nc-chat-message-initial">{participant.name.slice(0, 1).toUpperCase()}</span>}</Link>}<p>{messageText(message)}<time>{chatTimestamp(message.created_at)}{message.mine && <MessageTicks message={message} />}</time></p></div></>;
 }
 
 function ChatsPage() {
@@ -3705,34 +3835,34 @@ function ChatsPage() {
         {view && callPerson ? <MaybeSkeleton skeleton={wholeSkeleton} label="Opening conversation"><>
           <header className="nc-chat-person">
             <button type="button" className="nc-chat-back" aria-label={"Back to conversations"} onClick={() => { setSelectedId(null); setDraft(''); navigate('/chats'); }}><ArrowLeft size={20} /></button>
-            <button type="button" className="nc-chat-person-info" aria-label={`Contact info for ${view.participant.name}`} aria-haspopup="dialog" onClick={() => setContactFor(view.id)}>
-              <span className="nc-chat-avatar">{view.participant.photo ? <img src={view.participant.photo} alt="" /> : <b>{view.participant.name.slice(0, 1).toUpperCase()}</b>}</span>
+            <button type="button" className="nc-chat-person-info" aria-label={`Contact info for ${view.participant.name}`} aria-haspopup="dialog" disabled={view.participant.deleted} onClick={() => setContactFor(view.id)}>
+              <span className="nc-chat-avatar">{view.participant.photo && !view.participant.deleted ? <img src={view.participant.photo} alt="" /> : <b>{view.participant.name.slice(0, 1).toUpperCase()}</b>}</span>
               <span className="nc-chat-person-name"><strong>{view.participant.name}</strong><small>{"Private conversation"}</small></span>
             </button>
             <div className="nc-chat-person-actions">
-              {viewerRole === 'boy' && view.participant.role === 'girl' && view.participant.video_call_enabled && <CallButton person={{ ...callPerson, coinsPerMinute: view.participant.video_coins_per_minute }} mode="video" chatAction />}
-              {viewerRole === 'boy' && view.participant.role === 'girl' && view.participant.audio_call_enabled && <CallButton person={{ ...callPerson, coinsPerMinute: view.participant.audio_coins_per_minute }} mode="audio" chatAction />}
+              {viewerRole === 'boy' && view.participant.role === 'girl' && !view.participant.deleted && view.participant.video_call_enabled && <CallButton person={{ ...callPerson, coinsPerMinute: view.participant.video_coins_per_minute }} mode="video" chatAction />}
+              {viewerRole === 'boy' && view.participant.role === 'girl' && !view.participant.deleted && view.participant.audio_call_enabled && <CallButton person={{ ...callPerson, coinsPerMinute: view.participant.audio_coins_per_minute }} mode="audio" chatAction />}
             </div>
           </header>
           {/* Girls message for free with no limit, so they get no allowance line at all. */}
-          {!view.messaging.unlimited && !view.messaging.blocked && !view.messaging.chat_off && <div className="nc-chat-allowance" role="status" aria-live="polite">
+          {!view.participant.deleted && !view.messaging.unlimited && !view.messaging.blocked && !view.messaging.chat_off && <div className="nc-chat-allowance" role="status" aria-live="polite">
             {view.messaging.remaining === 0 ? <span className="is-limit">{chatChargeState(view.messaging) === 'paused' ? "Coin spending is paused on your account." : chatChargeState(view.messaging) === 'recharge' ? "Not enough coins to send your next message." : view.messaging.extension && view.messaging.wallet_balance < view.messaging.extension.coins ? "Not enough coins to message this host." : "Messaging this host is unavailable right now."}</span> : view.messaging.remaining === 1 ? <span className="is-low">{"Last message remaining."}</span> : view.messaging.remaining !== null && view.messaging.remaining <= view.messaging.warning_threshold ? <span className="is-low">{t('chat.page.only_remaining', { count: view.messaging.remaining })}</span> : <span className="is-normal">{t('chat.page.remaining', { count: view.messaging.remaining ?? 0 })}</span>}
             {view.messaging.package && <span className="nc-chat-allowance-price">{` · ${view.messaging.package.coins} coins per ${view.messaging.package.messages} messages, charged when the last one is sent`}</span>}
           </div>}
-          {(!view.messaging.limit_reached || packStartBlocked(view.messaging)) && chatChargeState(view.messaging) !== null && !view.messaging.blocked && !view.messaging.chat_off && <div className="nc-chat-limit-panel" data-testid="chat-charge-note">
+          {!view.participant.deleted && (!view.messaging.limit_reached || packStartBlocked(view.messaging)) && chatChargeState(view.messaging) !== null && !view.messaging.blocked && !view.messaging.chat_off && <div className="nc-chat-limit-panel" data-testid="chat-charge-note">
             {chatChargeState(view.messaging) === 'paused' ? <><strong>{"Coin spending is paused"}</strong><p>{"Coin spending is paused on your account while a payment is reviewed, so a message pack cannot be completed right now. Please contact support."}</p></> : <>
               <strong>{"Add coins to keep chatting"}</strong>
               <p>{`You can send ${view.messaging.messages_until_charge ?? 0} more messages. Your pack is charged ${view.messaging.next_charge_coins} coins when its last message is sent, and you have ${view.messaging.wallet_balance}.`}</p>
               {paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>}
             </>}
           </div>}
-          {view.messaging.limit_reached && !view.messaging.unlimited && !packStartBlocked(view.messaging) && !view.messaging.blocked && !view.messaging.chat_off && <div className="nc-chat-limit-panel">
+          {!view.participant.deleted && view.messaging.limit_reached && !view.messaging.unlimited && !packStartBlocked(view.messaging) && !view.messaging.blocked && !view.messaging.chat_off && <div className="nc-chat-limit-panel">
             <strong>{"Continue your conversation"}</strong><p>{view.messaging.extension ? `Messages to this host cost ${view.messaging.extension.coins} coins for every ${view.messaging.extension.messages} messages, paid from your coin balance.` : chatChargeState(view.messaging) === 'paused' ? "Coin spending is paused on your account while a payment is reviewed, so a message pack cannot be completed right now. Please contact support." : chatChargeState(view.messaging) === 'recharge' ? `Your next message completes your pack and charges ${view.messaging.next_charge_coins} coins. You have ${view.messaging.wallet_balance}. Add coins to send it.` : "You’ve used your available messages with this host."}</p>
             {view.messaging.extension && view.messaging.wallet_balance >= view.messaging.extension.coins ? <button type="button" className="btn primary" onClick={() => { setExtensionError(''); setConfirmExtension(true); }}>{t('chat.page.get_package', { messages: view.messaging.extension.messages, coins: view.messaging.extension.coins })}</button> : view.messaging.extension ? (paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>) : chatChargeState(view.messaging) === 'recharge' ? (paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>) : chatChargeState(view.messaging) === 'paused' ? null : <p>{"This host does not have an active message package available."}</p>}
             {view.messaging.extension && view.messaging.wallet_balance < view.messaging.extension.coins && <small>{paymentsEnabled ? t('chat.page.need_more_coins', { coins: view.messaging.extension.coins - view.messaging.wallet_balance }) : "Top-ups are not configured here. No coins were charged."}</small>}
             {extensionError && <small role="alert">{extensionError}</small>}
           </div>}
-          {confirmExtension && view.messaging.extension && !view.messaging.blocked && !view.messaging.chat_off && <div className="nc-chat-extension-confirm" role="dialog" aria-modal="true" aria-labelledby="nc-chat-extension-title">
+          {confirmExtension && !view.participant.deleted && view.messaging.extension && !view.messaging.blocked && !view.messaging.chat_off && <div className="nc-chat-extension-confirm" role="dialog" aria-modal="true" aria-labelledby="nc-chat-extension-title">
             <div><h2 id="nc-chat-extension-title">{"Confirm message package"}</h2><p>{t('chat.page.confirm_line', { messages: view.messaging.extension.messages, name: view.participant.name, coins: view.messaging.extension.coins })}</p><small>{t('chat.page.balance_after', { coins: view.messaging.wallet_balance - view.messaging.extension.coins })}</small></div>
             {extensionError && <p role="alert">{extensionError}</p>}
             <div><button type="button" className="btn outline" disabled={extensionBusy} onClick={() => setConfirmExtension(false)}>{"Cancel"}</button><button type="button" className="btn primary" disabled={extensionBusy} onClick={() => void purchaseExtension()}>{extensionBusy ? "Processing…" : "Confirm purchase"}</button></div>
@@ -3752,14 +3882,14 @@ function ChatsPage() {
           </div>
           {sendError && <p className="nc-chat-send-error" role="alert">{sendError}</p>}
           {!sendError && <p className="nc-chat-safety-note"><ShieldCheck size={13} aria-hidden="true" /><span>{"For your safety, don't share phone numbers, email addresses, social handles or links."}</span></p>}
-          {view.messaging.blocked === 'by_me' ? <div className="nc-chat-blocked-bar" role="status">
+          {view.participant.deleted ? <div className="nc-chat-blocked-bar" role="status"><span>{"This member deleted their account. You can read past messages, but you can't send new ones."}</span></div> : view.messaging.blocked === 'by_me' ? <div className="nc-chat-blocked-bar" role="status">
             <span>{`You blocked messages from ${view.participant.name}.`}</span>
             <button type="button" className="btn outline" disabled={unblocking} onClick={() => void unblockMessages()}>{unblocking ? "Unblocking…" : "Unblock"}</button>
           </div> : view.messaging.blocked === 'by_them' ? <div className="nc-chat-blocked-bar" role="status"><span>{"You can't send messages in this chat."}</span></div> : view.messaging.chat_off === 'by_them' ? <div className="nc-chat-blocked-bar" role="status"><span>{"Chat is turned off. You can read past messages."}</span></div> : view.messaging.chat_off === 'by_me' ? <div className="nc-chat-blocked-bar" role="status"><span>{"You turned chat off. Turn it on in Settings to send messages."}</span><Link to="/settings" className="btn outline">{"Open Settings"}</Link></div> : <form noValidate className="nc-chat-compose" onSubmit={(event) => void submitMessage(event)}>
             <input value={draft} onChange={(event) => setDraft(event.currentTarget.value)} maxLength={2000} placeholder={packStartBlocked(view.messaging) ? "Coin spending is paused" : view.messaging.limit_reached && !view.messaging.unlimited ? (chatChargeState(view.messaging) === 'recharge' || (view.messaging.extension && view.messaging.wallet_balance < view.messaging.extension.coins) ? "Not enough coins" : "Messaging unavailable") : "Type a message..."} aria-label={"Type a message"} disabled={sending || (view.messaging.limit_reached && !view.messaging.unlimited) || packStartBlocked(view.messaging)} />
             <button type="submit" aria-label={"Send message"} disabled={!draft.trim() || sending || (view.messaging.limit_reached && !view.messaging.unlimited) || packStartBlocked(view.messaging)}>{sending ? <Clock3 size={20} /> : <Send size={20} />}</button>
           </form>}
-          {contactFor === view.id && <ChatContactPanel conversation={view} messages={messages} onClose={() => setContactFor(null)} onUpdated={updateConversation} onBlockedEverywhere={blockedEverywhere} />}
+          {contactFor === view.id && !view.participant.deleted && <ChatContactPanel conversation={view} messages={messages} onClose={() => setContactFor(null)} onUpdated={updateConversation} onBlockedEverywhere={blockedEverywhere} />}
         </></MaybeSkeleton> : threadError ? <div className="nc-chat-welcome" role="alert"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><h2>{"Chat unavailable"}</h2><p>{threadError}</p><Link to={isGirl ? '/home' : '/explore'} className="btn outline">{isGirl ? "Back to Home" : "Back to Explore"}</Link></div> : <div className="nc-chat-welcome"><span className="nc-chat-welcome-icon"><MessageCircle size={31} /></span><span className="eyebrow">{"A LITTLE HELLO GOES A LONG WAY"}</span><h2>{"Your next conversation starts with a connection."}</h2><p>{isGirl ? "See who liked you or showed interest, and start a conversation when you’re ready." : "Explore people, find someone you’d like to know, and start a conversation when you’re ready."}</p>{isGirl ? <Link to="/likes" className="btn primary"><Heart size={16} /> {"See who liked you"}</Link> : <Link to="/explore" className="btn primary"><Search size={16} /> {"Explore people"}</Link>}<small className="nc-chat-welcome-note">{"Your messages are private to this conversation."}</small></div>}
       </section>
     </div>
@@ -3972,7 +4102,9 @@ function ChatReportDialog({ conversation, messages, onClose, onUpdated, onBlocke
     <form noValidate className="nc-chat-report-form" onSubmit={(event) => void submit(event)}>
       <div className="nc-chat-report-body">
       <fieldset className="nc-chat-choices nc-chat-report-reasons"><legend>{"Reason"}</legend>
-        {reportCategories.map(([value, label]) => <label key={value} className={`nc-chat-choice${category === value ? ' is-selected' : ''}`}><input type="radio" name="report-reason" value={value} checked={category === value} onChange={() => setCategory(value)} /><span><strong>{t(label)}</strong></span></label>)}
+        {reportCategories.map(([value, label]) => <label key={value} className={`nc-chat-choice${category === value ? ' is-selected' : ''}`}><input type="radio" name="report-reason" value={value} checked={category === value} onChange={() => setCategory(value)} /><span><strong>{label}</strong></span></label>)}
+        <p className="nc-chat-report-count">{"Child safety"}</p>
+        {childSafetyCategories.map(([value, label]) => <label key={value} className={`nc-chat-choice${category === value ? ' is-selected' : ''}`}><input type="radio" name="report-reason" value={value} checked={category === value} onChange={() => setCategory(value)} /><span><strong>{label}</strong></span></label>)}
       </fieldset>
       <label className="nc-chat-field"><span>{"Additional details (optional)"}</span><textarea name="details" maxLength={1000} value={details} onChange={(event) => setDetails(event.target.value)} placeholder={"Add optional details"} /></label>
       <fieldset className="nc-chat-choices"><legend>{"Select messages to include (optional)"}</legend>
@@ -4955,13 +5087,13 @@ function CoinPackagesPage() {
   const packTiers = coinPackTiers(packs ?? []);
   const packBadge = (label: string) => {
     const lower = label.toLowerCase();
-    const Icon = lower.includes('hot') ? Flame : lower.includes('popular') ? Star : Sparkles;
+    const Icon = lower.includes('hot') || lower.includes('trending') ? Flame : lower.includes('popular') ? Star : Sparkles;
     return <span className="nc-coin-tile-badge"><Icon size={12} aria-hidden="true" /><span>{label}</span></span>;
   };
 
   return <section className="page nc-wallet-page">
     <header className="nc-wallet-head">
-      <div><span className="eyebrow">{"COIN STORE"}</span><h1>{"Coin Packages"}</h1><p>{"Top up your LUVZY wallet with coins to make calls and chat with matches."}</p></div>
+      <div><span className="eyebrow">{"COIN STORE"}</span><h1>{"Coin Packages"}</h1><p>{"Top up your LUVZY wallet with coins to pay for chats and calls with hosts."}</p></div>
     </header>
 
     <div className="nc-coin-topbar">
@@ -5252,7 +5384,7 @@ function NotificationsPage() {
 
       <aside className="nc-notif-side" aria-label={"Notification options"}>
         <Link to="/settings?section=notifications" className="nc-notif-settings-card"><span className="nc-notif-icon is-system"><Bell size={20} /></span><span><strong>{"Notification Settings"}</strong><small>{"Customize what you want to receive."}</small></span><ChevronRight size={18} /></Link>
-        <div className="nc-notif-promo"><strong>{"Stay in the loop"}</strong><p>{"Get match, message, call and account updates instantly."}</p><span className="nc-notif-promo-heart big" aria-hidden="true"><Heart size={52} fill="currentColor" /></span><span className="nc-notif-promo-heart small" aria-hidden="true"><Heart size={26} fill="currentColor" /></span><span className="nc-notif-promo-wave" aria-hidden="true" /></div>
+        <div className="nc-notif-promo"><strong>{"Stay in the loop"}</strong><p>{"Get connection, message, call and account updates instantly."}</p><span className="nc-notif-promo-heart big" aria-hidden="true"><Heart size={52} fill="currentColor" /></span><span className="nc-notif-promo-heart small" aria-hidden="true"><Heart size={26} fill="currentColor" /></span><span className="nc-notif-promo-wave" aria-hidden="true" /></div>
       </aside>
     </div>
   </section>;
@@ -5389,7 +5521,7 @@ function ProfilePage() {
       <div className="nc-profile-stack">
         <section className="nc-profile-panel" aria-labelledby="nc-profile-about-title">
           <header className="nc-profile-panel-head"><span className="nc-profile-panel-icon" aria-hidden="true"><FileText size={22} /></span><h2 id="nc-profile-about-title">{"About me"}</h2><Link to="/edit" className="nc-profile-panel-edit" aria-label={"Edit about me"}><Pencil size={20} /></Link></header>
-          <p className="nc-profile-bio">{aboutMe === null ? <SkeletonScope tag="span" label="Loading your introduction">{"Coffee lover and weekend traveller. Looking to meet kind, genuine people and make real connections."}</SkeletonScope> : aboutMe.bio || "Add a short introduction so people get to know you."}</p>
+          <p className="nc-profile-bio">{aboutMe === null ? <SkeletonScope tag="span" label="Loading your introduction">{"Coffee lover and weekend traveller. Here for good conversations."}</SkeletonScope> : aboutMe.bio || "Add a short introduction so people get to know you."}</p>
           <div className="nc-profile-facts">
             {age && <span><CalendarDays size={20} aria-hidden="true" />{t('profile.my_profile.age', { count: age })}</span>}
             {city && <span><MapPin size={20} aria-hidden="true" />{city}</span>}
@@ -5402,7 +5534,7 @@ function ProfilePage() {
           <header className="nc-profile-panel-head"><span className="nc-profile-panel-icon" aria-hidden="true"><Heart size={22} /></span><h2 id="nc-profile-connections-title">{"My connections"}</h2></header>
           <div className="nc-profile-connections">
             <Link to="/likes"><span className="nc-profile-panel-icon" aria-hidden="true"><Heart size={22} /></span><span><strong>{likedYouCount === null ? (countsSettled ? t('profile.page.liked_you_count', { total: '—' }) : <SkeletonScope tag="span" label="Loading likes">{t('profile.page.liked_you_count', { total: 24 })}</SkeletonScope>) : t('profile.page.liked_you_count', { total: likedYouCount })}</strong><small>{"People who liked you or showed interest"}</small></span><ArrowRight size={20} aria-hidden="true" /></Link>
-            <Link to="/matches"><span className="nc-profile-panel-icon" aria-hidden="true"><UsersRound size={22} /></span><span><strong>{matchesCount === null ? (countsSettled ? t('profile.page.matches_count', { total: '—' }) : <SkeletonScope tag="span" label="Loading matches">{t('profile.page.matches_count', { total: 12 })}</SkeletonScope>) : t('profile.page.matches_count', { total: matchesCount })}</strong><small>{"People who like you back"}</small></span><ArrowRight size={20} aria-hidden="true" /></Link>
+            <Link to="/matches"><span className="nc-profile-panel-icon" aria-hidden="true"><UsersRound size={22} /></span><span><strong>{matchesCount === null ? (countsSettled ? t('profile.page.matches_count', { total: '—' }) : <SkeletonScope tag="span" label="Loading connections">{t('profile.page.matches_count', { total: 12 })}</SkeletonScope>) : t('profile.page.matches_count', { total: matchesCount })}</strong><small>{"People who like you back"}</small></span><ArrowRight size={20} aria-hidden="true" /></Link>
           </div>
         </section>
       </div>
@@ -5570,7 +5702,7 @@ function EditPage() {
           <small id="edit-bio-count" className="nc-edit-count">{bio.length} / {EDIT_BIO_MAX}</small>
         </EditRow>
         <div className="nc-edit-row">
-          <div className="nc-edit-row-label"><Heart size={22} aria-hidden="true" /><span><strong id="edit-interests-label">{"Interests (at least two)"}</strong><b aria-hidden="true"> *</b><small>{"Pick a few things you love. This helps you find more compatible people."}</small></span></div>
+          <div className="nc-edit-row-label"><Heart size={22} aria-hidden="true" /><span><strong id="edit-interests-label">{"Interests (at least two)"}</strong><b aria-hidden="true"> *</b><small>{"Pick a few things you love. This helps you find people with shared interests."}</small></span></div>
           <div className="nc-edit-row-field"><div className="interest-picker nc-edit-interests" role="group" aria-labelledby="edit-interests-label">{choices.map((item) => { const on = selected.includes(item); return <button type="button" key={item} className={on ? 'selected' : ''} aria-pressed={on} onClick={() => setSelected((current) => current.includes(item) ? current.filter((value) => value !== item) : [...current, item])}>{on && <Check size={15} strokeWidth={3} aria-hidden="true" />}{item}</button>; })}</div></div>
         </div>
 
@@ -5583,14 +5715,14 @@ function EditPage() {
 
       <aside className="nc-edit-side">
         <section className="nc-profile-panel nc-edit-complete" aria-labelledby="nc-edit-complete-title">
-          <header><span className="nc-profile-panel-icon" aria-hidden="true"><BadgeCheck size={24} /></span><span><h2 id="nc-edit-complete-title">{"Profile completeness"}</h2><small>{"A more complete profile gets more views and better matches."}</small></span><strong className="nc-edit-percent">{percent}%</strong></header>
+          <header><span className="nc-profile-panel-icon" aria-hidden="true"><BadgeCheck size={24} /></span><span><h2 id="nc-edit-complete-title">{"Profile completeness"}</h2><small>{"A more complete profile gets more views and better connections."}</small></span><strong className="nc-edit-percent">{percent}%</strong></header>
           <div className="nc-edit-bar" role="progressbar" aria-label={"Profile completeness"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><i style={{ width: `${percent}%` }} /></div>
           <ul>{checklist.map(([label, done]) => <li key={label} className={done ? 'is-done' : ''}><span aria-hidden="true">{done && <Check size={13} strokeWidth={3} />}</span>{label}<span className="sr-only">{' '}{done ? "(done)" : "(to do)"}</span></li>)}</ul>
         </section>
         <section className="nc-profile-panel nc-edit-tips" aria-labelledby="nc-edit-tips-title">
           <header className="nc-profile-panel-head"><span className="nc-profile-panel-icon" aria-hidden="true"><Sparkles size={22} /></span><h2 id="nc-edit-tips-title">{"Tips for a great profile"}</h2></header>
           <div><span className="nc-profile-panel-icon" aria-hidden="true"><UserRound size={20} /></span><span><strong>{"Be yourself"}</strong><small>{"Write a genuine intro that shows your personality."}</small></span></div>
-          <div><span className="nc-profile-panel-icon" aria-hidden="true"><ImageIcon size={20} /></span><span><strong>{"Use a clear photo"}</strong><small>{"A recent, high-quality photo gets more attention."}</small></span></div>
+          <div><span className="nc-profile-panel-icon" aria-hidden="true"><ImageIcon size={20} /></span><span><strong>{"Use a clear photo"}</strong><small>{"A recent, high-quality photo helps your profile stand out."}</small></span></div>
           <div><span className="nc-profile-panel-icon" aria-hidden="true"><Shield size={20} /></span><span><strong>{"Stay safe"}</strong><small>{"Keep your personal and sensitive information private."}</small></span></div>
         </section>
       </aside>
@@ -5721,7 +5853,7 @@ function SettingsPage() {
   const visibleInExplore = <SettingsToggle key="explore" icon={UsersRound} title={"Visible in Explore"} description={exploreVisible ? "Show your profile to others in Explore." : "Your profile is hidden from Explore."} note={exploreVisible ? "Always on while your profile is complete" : "Hidden by the LUVZY team. Contact support to change this."} checked={exploreVisible} disabled />;
   const blocked = <SettingsLink key="blocked" icon={Ban} title={"Blocked profiles"} description={blockedCount === null ? "Manage the profiles you have blocked" : t('settings.blocked.hidden_count', { count: blockedCount })} to="/safety" />;
   const privacyPolicy = <SettingsLink key="policy" icon={FileText} title={"Privacy policy"} description={"Read how LUVZY handles personal information."} to="/privacy-policy" />;
-  const inApp = <SettingsToggle key="inapp" icon={Bell} title={"In-app notifications"} description={inAppEnabled === false ? "Off: you will not get any notifications." : "Receive messages, matches, calls and updates."} checked={inAppEnabled === true} disabled={inAppEnabled === null || savingInApp} onClick={() => void toggleInApp()} />;
+  const inApp = <SettingsToggle key="inapp" icon={Bell} title={"In-app notifications"} description={inAppEnabled === false ? "Off: you will not get any notifications." : "Receive messages, connections, calls and updates."} checked={inAppEnabled === true} disabled={inAppEnabled === null || savingInApp} onClick={() => void toggleInApp()} />;
   const onlyOn = communication !== null && Object.values(communication).filter(Boolean).length === 1;
   const communicationRow = (key: 'video_call_enabled' | 'audio_call_enabled' | 'chat_enabled') => {
     const enabled = communication?.[key] ?? true;
@@ -6047,7 +6179,7 @@ function SafetyReportPicker({ kind, onPick, onClose }: { kind: SafetyReportKind;
     const controller = new AbortController();
     setLoading(true);
     setError('');
-    const chats = kind === 'call' ? Promise.resolve<SafetyReportCandidate[]>([]) : customerApi.chatConversations('', 1, controller.signal).then(({ data }) => data.map((conversation): SafetyReportCandidate => {
+    const chats = kind === 'call' ? Promise.resolve<SafetyReportCandidate[]>([]) : customerApi.chatConversations('', 1, controller.signal).then(({ data }) => data.filter((conversation) => !conversation.participant.deleted).map((conversation): SafetyReportCandidate => {
       const when = safetyDate(conversation.latest_message?.created_at ?? conversation.updated_at);
       return { id: conversation.participant.id, name: conversation.participant.name, age: conversation.participant.age, photo: conversation.participant.photo, detail: when ? englishText('safety.picker.chat_detail', { date: when }) : "Chat", context: englishText('safety.picker.chat_context', { name: conversation.participant.name }) };
     }));

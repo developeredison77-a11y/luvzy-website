@@ -65,7 +65,7 @@ export function skeletonMemberDetail(role: Role): HomeProfileDetail {
   return {
     data: {
       id: -1, name: 'Aanya Sharma', age: 24, city: 'Kochi', work: 'Graphic designer', role, online: true, verified: true, photo: SKELETON_IMAGE,
-      bio: 'Coffee lover, weekend traveller and a big fan of long conversations. Looking to meet kind, genuine people and make real connections.',
+      bio: 'Coffee lover, weekend traveller and a big fan of long conversations. Here for good conversations.',
       interests: ['Travel', 'Music', 'Movies', 'Cooking', 'Photography'],
       available_actions: role === 'girl' ? ['video', 'audio', 'chat'] : ['chat'], video_coins_per_minute: 10, audio_coins_per_minute: 6,
     },

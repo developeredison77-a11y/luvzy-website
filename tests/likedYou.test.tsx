@@ -431,7 +431,7 @@ describe('/profile "My connections"', () => {
     expect(likes).toHaveBeenCalledWith(1, 1);
     expect(screen.queryByText(/Profiles you.ve saved/)).not.toBeInTheDocument();
     // Matches = people who like you back (the Matches page's first tab).
-    expect(await screen.findByRole('link', { name: /4 Matches/ })).toHaveAttribute('href', '/matches');
+    expect(await screen.findByRole('link', { name: /4 Connections/ })).toHaveAttribute('href', '/matches');
     expect(vi.mocked(customerApi.exploreProfiles).mock.calls[0][3]).toBe('mutual');
   });
 

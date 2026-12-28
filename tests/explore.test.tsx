@@ -191,7 +191,7 @@ describe('Explore search', () => {
     const user = userEvent.setup();
     renderApp('/matches');
 
-    expect(await screen.findByRole('tab', { name: 'Matches' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('tab', { name: 'Connections' })).toHaveAttribute('aria-selected', 'true');
     expect(await screen.findByRole('button', { name: /^View Sanya Kapoor/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^View Diya Shah/ })).not.toBeInTheDocument();
     expect(list.mock.calls[0][3]).toBe('mutual');
@@ -205,7 +205,7 @@ describe('Explore search', () => {
   it('shows a helpful empty state when there are no matches yet', async () => {
     vi.spyOn(customerApi, 'exploreProfiles').mockResolvedValue(page([]));
     renderApp('/matches');
-    expect(await screen.findByRole('heading', { name: 'No matches yet' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'No connections yet' })).toBeInTheDocument();
     expect(screen.getByText(/When someone you like likes you back/)).toBeInTheDocument();
   });
 
@@ -214,7 +214,7 @@ describe('Explore search', () => {
     renderApp('/explore');
     const nav = await screen.findByRole('navigation', { name: 'Main navigation' });
     const labels = within(nav).getAllByRole('link').map((link) => link.textContent?.trim());
-    expect(labels.slice(0, 4)).toEqual(['Home', 'Explore', 'Liked you', 'Matches']);
+    expect(labels.slice(0, 4)).toEqual(['Home', 'Explore', 'Liked you', 'Connections']);
   });
 
   it('removes a card from Matches as soon as its like is removed, and keeps it if that fails', async () => {
@@ -356,16 +356,16 @@ describe('Explore and Matches loading skeleton', () => {
 
     await waitFor(() => expect(document.querySelector('.sk-scope .nc-explore-page')).toBeInTheDocument());
     const headingText = document.querySelector('.nc-explore-heading')?.textContent;
-    expect(headingText).toContain('Matches');
+    expect(headingText).toContain('Connections');
     expect(document.querySelectorAll('.sk-scope .nc-matches-tabs > *')).toHaveLength(3);
     // Matches has no "More filters" in the loaded page, so none while loading either.
     expect(document.querySelector('.sk-scope .nc-explore-more')).not.toBeInTheDocument();
     expect(document.querySelector('.sk-scope .nc-explore-filters .nc-explore-search')).toBeInTheDocument();
 
     pending.resolve(page([]));
-    expect(await screen.findByRole('heading', { name: 'Matches', level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Connections', level: 1 })).toBeInTheDocument();
     expect(document.querySelector('.nc-explore-heading')?.textContent).toBe(headingText);
-    expect(screen.getByRole('tab', { name: 'Matches' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Connections' })).toBeInTheDocument();
     expect(document.querySelector('.sk-scope')).not.toBeInTheDocument();
   });
 });

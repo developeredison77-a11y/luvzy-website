@@ -33,13 +33,13 @@ export default function TermsOfServicePage() {
 
   return <div className="luvzy-terms">
     <a className="terms-skip-link" href="#terms-main">{"Skip to terms"}</a>
-    <div className="terms-draft-bar"><strong>{"Last updated 23 December 2026."}</strong> {"The Host Terms and Referral Policy set out hosting, earnings, withdrawal and referral rules."}</div>
+    <div className="terms-draft-bar">{content?.lastUpdated && <><strong>{t('help.legal_page.updated', { date: content.lastUpdated })}</strong> </>}{"The Host Terms and Referral Policy set out hosting, earnings, withdrawal and referral rules."}</div>
 
     <main id="terms-main">
       <div className="terms-container">
         <section className="terms-hero" id="top" aria-labelledby="terms-title">
           <div className="terms-hero-copy">
-            <div className="terms-eyebrow"><span aria-hidden="true">✦</span> {"The rules behind real connections"}</div>
+            <div className="terms-eyebrow"><span aria-hidden="true">✦</span> {"The rules behind respectful conversations"}</div>
             <h1 id="terms-title"><TextWithLinks k="help.legal_page.terms_title" params={{ br: <br />, accent: <span>{"Connections always."}</span> }} /></h1>
             <p className="terms-lead"><TextWithLinks k="help.legal_page.terms_lead" params={{ br: <br className="terms-mobile-break" /> }} /></p>
             <div className="terms-meta"><span>{"Terms of service"}</span><i aria-hidden="true" /><MaybeSkeleton skeleton={!content} label=""><span>{t('help.legal_page.updated', { date: content?.lastUpdated ?? '1 January 2026' })}</span></MaybeSkeleton><i aria-hidden="true" /><span>{"Adults 18+ only"}</span></div>
@@ -50,7 +50,7 @@ export default function TermsOfServicePage() {
         </section>
 
         <section className="terms-principles" aria-label={"LUVZY principles"}>
-          <article className="terms-principle"><span aria-hidden="true">♡</span><div><h2>{"Be kind & genuine"}</h2><p>{"Respect boundaries, consent, and the privacy of people you meet."}</p></div></article>
+          <article className="terms-principle"><span aria-hidden="true">♡</span><div><h2>{"Be kind & genuine"}</h2><p>{"Respect boundaries, consent, and the privacy of people you talk to."}</p></div></article>
           <article className="terms-principle"><span aria-hidden="true">✧</span><div><h2>{"Know what costs"}</h2><p>{"Understand coins, call charges, purchases, and any earnings rules."}</p></div></article>
           <article className="terms-principle"><span aria-hidden="true">♧</span><div><h2>{"Stay in control"}</h2><p>{"Learn your choices for reports, blocking, account settings and deletion."}</p></div></article>
         </section>

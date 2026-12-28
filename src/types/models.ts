@@ -30,6 +30,7 @@ export interface Person {
   interestSent?: boolean;
 }
 
+export type AgeCheck = 'required' | 'restricted' | null;
 /** A host's acceptance of the Host Terms & Conditions: `required` until she accepts the current version. */
 export interface HostTermsState {
   status: 'accepted' | 'required';
@@ -50,7 +51,9 @@ export interface Profile {
   /** Set while the account is locked: the member only sees the Deactivated or Unverified page and can contact support. */
   accountLock?: AccountLock | null;
   /** Host Terms acceptance (girls only; null/absent for everyone else). `required` also sends her to /verification-pending. */
-  hostTerms?: HostTermsState | null;
+  /** 18+ check from the server: `required` (confirm date of birth) or `restricted` (under 18). */
+  ageCheck?: AgeCheck;
+  memberTerms?: import('../services/customerApi').MemberTermsPayload | null; hostTerms?: HostTermsState | null;
 }
 
 /** Why a girl's phone cannot ring for calls yet (server-reported; website calling is parked, so calls only ring in the Android app). */

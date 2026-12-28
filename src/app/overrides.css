@@ -182,7 +182,7 @@ main.wrap:has(.nc-home){padding-top:0}.nc-home-hero{margin-bottom:0}.nc-home-her
 @media(max-width:380px){.nc-active-actions.has-video .nc-active-contact-option-video{padding-inline:4px!important;gap:4px;font-size:10px}}
 .modal-backdrop{z-index:20000!important}
 
-/* Active Girls carousel: desktop arrows appear only when more than five profiles exist. */
+/* Online Hosts carousel: desktop arrows appear only when more than five profiles exist. */
 .nc-active-carousel{position:relative;min-width:0}
 .nc-active-track{overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .nc-active-track::-webkit-scrollbar{display:none}
@@ -1078,7 +1078,7 @@ main.wrap:has(.nc-calls-page){width:100%;max-width:none;padding:24px clamp(16px,
 .nc-connect-count.is-empty{border-color:#ffffff20;background:#ffffff08;color:#b8adca}
 .nc-connect-count.is-empty .nc-activity-online{background:#81758f;box-shadow:none}
 
-/* Active Girls scrolls independently so every online profile remains reachable. */
+/* Online Hosts scrolls independently so every online profile remains reachable. */
 .nc-active-carousel{min-width:0}
 .nc-active-track.nc-dashboard-people{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 56px)/5);grid-template-columns:none;gap:14px;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scroll-padding-inline:1px;scrollbar-width:thin;scrollbar-color:#b66bd4 transparent;-webkit-overflow-scrolling:touch}
 .nc-active-track>.nc-dashboard-person{scroll-snap-align:start}

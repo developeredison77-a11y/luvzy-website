@@ -12,7 +12,7 @@ export default function MaintenancePage({ signedIn, signingOut, onSignOut }: { s
   const { title, description, restoreMessage } = useAppStatusStore((state) => state.maintenance);
   return <main id="main" className="luvzy-maintenance" tabIndex={-1} aria-labelledby="luvzy-maintenance-title">
     <section className="luvzy-maintenance-card">
-      <img className="luvzy-maintenance-logo" src="/images/luvzy_logo.webp" width={606} height={169} alt="LUVZY · Meet, Talk, Connect" />
+      <img className="luvzy-maintenance-logo" src="/images/luvzy_logo.webp" width={606} height={169} alt="LUVZY · Chat, Call, Connect" />
       <span className="luvzy-maintenance-icon" aria-hidden="true"><Wrench size={30} /></span>
       <h1 id="luvzy-maintenance-title">{title ?? DEFAULT_TITLE}</h1>
       <p className="luvzy-maintenance-text">{description ?? DEFAULT_DESCRIPTION}</p>

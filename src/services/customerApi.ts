@@ -19,9 +19,12 @@ function dispatchActionToast(toast: unknown) {
 
 /** `host_terms` as the API returns it for a girl: `required` until she accepts `current_version`. */
 export type HostTermsPayload = { status: 'accepted' | 'required'; current_version: string; accepted_version: string | null; accepted_at: string | null };
+/** `member_terms` as the API returns it: acceptance of the current Terms of Service and Community Guidelines. */
+export type MemberTermsVersion = { current_version: string; accepted_version: string | null };
+export type MemberTermsPayload = { status: 'accepted' | 'required'; terms_of_service: MemberTermsVersion; community_guidelines: MemberTermsVersion };
 /** How a girl lets boys reach her: video, audio or chat. All true by default. */
 export type CommunicationSettings = { video_call_enabled: boolean; audio_call_enabled: boolean; chat_enabled: boolean };
-export type Customer = { id: number; name: string; email: string | null; profile_type: 'boy' | 'girl' | null; date_of_birth: string | null; city: string | null; photo?: string | null; notifications_enabled: boolean; /** False when the LUVZY team has hidden the member from Explore. */ explore_visible?: boolean; /** `pending`: a girl waiting for the LUVZY team to verify her profile (older APIs omit it). */ verification_status?: 'verified' | 'pending'; /** Set while the account is locked: `deactivated` (closed or suspended) or `unverified` (the LUVZY team removed the verification). Null when not locked (older APIs omit it). */ account_lock?: 'deactivated' | 'unverified' | null; /** Host Terms acceptance: null for boys (and older APIs omit it). */ host_terms?: HostTermsPayload | null; /** Girls choose how boys can reach them; null for boys (and older APIs omit it). */ communication?: CommunicationSettings | null; };
+export type Customer = { id: number; name: string; email: string | null; profile_type: 'boy' | 'girl' | null; date_of_birth: string | null; age_check?: 'required' | 'restricted' | null; city: string | null; photo?: string | null; notifications_enabled: boolean; /** False when the LUVZY team has hidden the member from Explore. */ explore_visible?: boolean; /** `pending`: a girl waiting for the LUVZY team to verify her profile (older APIs omit it). */ verification_status?: 'verified' | 'pending'; /** Set while the account is locked: `deactivated` (closed or suspended) or `unverified` (the LUVZY team removed the verification). Null when not locked (older APIs omit it). */ account_lock?: 'deactivated' | 'unverified' | null; /** Host Terms acceptance: null for boys (and older APIs omit it). */ host_terms?: HostTermsPayload | null; /** Absent on an older API: treated as accepted. */ member_terms?: MemberTermsPayload | null; /** Girls choose how boys can reach them; null for boys (and older APIs omit it). */ communication?: CommunicationSettings | null; };
 export type ProfileImageReviewStatus = { status: 'approved' | 'pending' | 'rejected'; reason: string | null; submitted_at: string | null; reviewed_at: string | null; photo: string | null; upload_limits?: MemberUploadLimits };
 export type NotificationCategory = 'matches' | 'chats' | 'calls' | 'system';
 export type NotificationTab = 'all' | NotificationCategory;
@@ -44,11 +47,14 @@ export type NotificationsPageResponse = { data: InboxNotification[]; meta: { unr
 export type BlockScope = 'chat' | 'all';
 export type BlockedProfile = { id: number; name: string; age: number | null; photo: string | null; blocked_at: string; scope?: BlockScope };
 export type BlockedProfilesPage = { data: BlockedProfile[]; meta: { current_page: number; last_page: number; per_page: number; total: number } };
-export type SafetyReportCategory = 'spam' | 'harassment' | 'impersonation' | 'inappropriate_content' | 'other';
+export type SafetyReportCategory = 'spam' | 'harassment' | 'impersonation' | 'inappropriate_content' | 'other'
+  | 'minor_involved' | 'child_exploitation' | 'csam' | 'grooming_solicitation' | 'serious_safety' | 'offline_meeting_solicitation';
 export type SafetyReportInput = {
   user_id: number; category: SafetyReportCategory; details?: string; block?: boolean;
   /** Report from a chat: the messages (sent by the other member, at most 20) to attach, and how far to block. */
   conversation_id?: number; message_ids?: number[]; block_scope?: 'chat' | 'all';
+  /** Report on a story comment; `user_id` is its author. */
+  source?: 'story_comment'; story_comment_id?: number;
 };
 export type SafetyReportResult = { data: { id: number; status: string; created_at: string }; duplicate: boolean; blocked: boolean };
 export type HomeProfileUpdate = { date_of_birth: string; city: string; bio?: string; occupation?: string; interests?: string[] };
@@ -222,14 +228,15 @@ export type HomeStorySettings = {
   upload_limits?: MemberUploadLimits;
 };
 export type HomeStoryUploadResult = { data: HomeStory; moderation_status?: string; video_duration_seconds?: number | null };
-export type HomePost = { id: number; body: string; created_at: string; author: { id: number; name: string } };
 export type HomeSnapshot = {
   profile: HomeProfile; profile_complete: boolean; people: HomeProfile[]; liked_ids: number[]; interests_sent: number[];
   interested_people: HomeProfile[]; following_ids: number[]; stories: HomeStory[];
-  posts: HomePost[]; wallet_coins: number; people_count: number; online_count: number; interest_count: number;
+  posts?: unknown[]; wallet_coins: number; people_count: number; online_count: number; interest_count: number;
 };
 export type ChatParticipant = {
   id: number; handle?: string; name: string; role: 'boy' | 'girl'; age: number | null; photo: string | null;
+  /** The member deleted their account: the thread is read-only. Absent on an older API. */
+  deleted?: boolean;
   audio_call_enabled: boolean; video_call_enabled: boolean; audio_coins_per_minute: number; video_coins_per_minute: number;
   /** Absent on an older API. */
   online?: boolean; last_seen_at?: string | null;
@@ -252,7 +259,7 @@ export type ChatAllowance = {
   chat_off?: null | 'by_me' | 'by_them';
 };
 /** `delivered_at`: reached the other member's app or site (two grey ticks); `read_at`: they opened the chat (two blue ticks). */
-export type ChatMessageRecord = { id: number; sender_id: number; body: string; mine: boolean; read_at: string | null; delivered_at?: string | null; created_at: string };
+export type ChatMessageRecord = { id: number; sender_id: number; body: string; /** Erased with its sender's account; `body` is then empty. */ removed?: boolean; mine: boolean; read_at: string | null; delivered_at?: string | null; created_at: string };
 export type ChatConversation = {
   id: number; participant: ChatParticipant; latest_message: ChatMessageRecord | null;
   unread_count: number; updated_at: string | null; read_through_id: number | null; read_through_at: string | null;
@@ -339,8 +346,15 @@ function xsrfToken(): string | undefined {
 
 export const SESSION_ENDED_EVENT = 'luvzy:session-ended';
 export const ACCOUNT_INACTIVE_MESSAGE = 'Your account is not active.';
-/** Fired when the API answers 403 `verification_pending`, `host_terms_required`, `account_deactivated` or `account_unverified`: the member must be re-checked (waiting for verification, Host Terms to accept, or the account is locked). */
+/** Fired when the API answers 403 `verification_pending`, `host_terms_required`, `account_deactivated`, `account_unverified`, `date_of_birth_required` or `age_restricted`: the member must be re-checked (waiting for verification, Host Terms to accept, or the account is locked). */
 export const VERIFICATION_PENDING_EVENT = 'luvzy:verification-pending';
+/** Fired when the API answers 403 `terms_acceptance_required`; `detail` is its `member_terms`. */
+export const MEMBER_TERMS_REQUIRED_EVENT = 'luvzy:member-terms-required';
+/** 403 codes of the server's 18+ check. */
+const isAgeCheckCode = (code: unknown) => code === 'date_of_birth_required' || code === 'age_restricted';
+function announceTermsRequired(body: { member_terms?: unknown }) {
+  window.dispatchEvent(new CustomEvent(MEMBER_TERMS_REQUIRED_EVENT, { detail: body.member_terms }));
+}
 
 let accountClosing = false;
 let heldSessionEnd = false;
@@ -402,10 +416,12 @@ async function request<T>(path: string, init: RequestInit = {}, options: { quiet
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (response.status === 401) announceSessionEnded(typeof body.message === 'string' ? body.message : '', typeof body.code === 'string' ? body.code : '');
-    // 403 `verification_pending`, `host_terms_required`, `account_deactivated` or `account_unverified`: the member is (again) gated; all re-check the account.
-    const accountGated = response.status === 403 && (body.code === 'verification_pending' || body.code === 'host_terms_required' || body.code === 'account_deactivated' || body.code === 'account_unverified');
+    // 403 `verification_pending`, `host_terms_required`, `account_deactivated`, `account_unverified` or an 18+ check code: the member is (again) gated; all re-check the account.
+    const accountGated = response.status === 403 && (body.code === 'verification_pending' || body.code === 'host_terms_required' || body.code === 'account_deactivated' || body.code === 'account_unverified' || isAgeCheckCode(body.code));
     // The waiting page explains it; no warning toast for each blocked request.
     if (accountGated) window.dispatchEvent(new Event(VERIFICATION_PENDING_EVENT));
+    // 403 `terms_acceptance_required`: the accept-terms dialog explains it.
+    else if (response.status === 403 && body.code === 'terms_acceptance_required') announceTermsRequired(body);
     // 503 `website_maintenance`: the maintenance page (driven by the app-status store) replaces the UI; no error toast.
     else if (response.status === 503 && body.code === 'website_maintenance') window.dispatchEvent(new Event(APP_STATUS_CHECK_EVENT));
     else if (!options.quiet) dispatchActionToast(body.toast);
@@ -433,7 +449,7 @@ export class ApiRequestError extends Error {
   }
 }
 
-export type LegalDocumentName = 'terms-of-service' | 'privacy-policy' | 'community-guidelines' | 'faq';
+export type LegalDocumentName = 'terms-of-service' | 'privacy-policy' | 'community-guidelines' | 'child-safety-standards' | 'faq';
 export type LegalDocumentResponse<T = unknown> = {
   data: T;
   meta: { document: LegalDocumentName; locale: string; host_terms?: { version: string; sha256: string } };
@@ -480,7 +496,7 @@ export const customerApi = {
   verifyWebsiteLoginOtp: (phone: string, challengeId: string, otp: string) => request<{ user?: Customer; registration_required?: boolean; registration_token?: string; challenge_id?: string; message?: string }>('/website/auth/otp/verify', { method: 'POST', body: JSON.stringify({ phone, challenge_id: challengeId, otp }) }),
   requestWebsitePhoneLinkOtp: (email: string, password: string, phone: string) => request<{ challenge_id: string; message: string }>('/website/auth/phone/link/request', { method: 'POST', body: JSON.stringify({ email, password, phone }) }),
   verifyWebsitePhoneLinkOtp: (phone: string, challengeId: string, otp: string) => request<{ user: Customer }>('/website/auth/phone/link/verify', { method: 'POST', body: JSON.stringify({ phone, challenge_id: challengeId, otp }) }),
-  register: (data: { phone: string; challenge_id: string; registration_token: string; name: string; account_type: 'boy' | 'girl'; notifications_enabled: boolean; adult_consent: boolean; date_of_birth: string; city?: string; referral_code?: string }) => request<{ user: Customer }>('/website/auth/register', { method: 'POST', body: JSON.stringify(data) }),
+  register: (data: { phone: string; challenge_id: string; registration_token: string; name: string; account_type: 'boy' | 'girl'; notifications_enabled: boolean; adult_consent: boolean; date_of_birth: string; city?: string; referral_code?: string; terms_accepted?: boolean }) => request<{ user: Customer }>('/website/auth/register', { method: 'POST', body: JSON.stringify(data) }),
   me: currentCustomer,
   profileImageReviewStatus: () => request<ProfileImageReviewStatus>('/home/profile/photo/status', { cache: 'no-store' }),
   uploadProfileImage: (file: File) => {
@@ -491,8 +507,12 @@ export const customerApi = {
   /** Records the host's acceptance of the Host Terms version she was shown. 409 `host_terms_outdated` when it is stale. */
   acceptHostTerms: (version: string) => request<{ host_terms: HostTermsPayload }>('/host-terms/acceptance', { method: 'POST', body: JSON.stringify({ version, accepted: true }) }, { quiet: true }),
   /** The member's saved language. */
+  /** Records that the member accepted the versions shown. 422 `terms_outdated` when one is stale. */
+  acceptMemberTerms: (versions: { terms_of_service_version: string; community_guidelines_version: string }) => request<{ member_terms: MemberTermsPayload }>('/legal/acceptance', { method: 'POST', body: JSON.stringify(versions) }, { quiet: true }),
   /** A legal or FAQ document in `locale`; `meta.is_fallback` is true when it is shown in English instead. */
   getLegalDocument: <T = unknown>(document: LegalDocumentName, signal?: AbortSignal) => publicGet<LegalDocumentResponse<T>>(`/documents/${document}`, signal),
+  /** Confirms the date of birth of a member without one. 422 field errors on `date_of_birth`; 409 `date_of_birth_already_set` or `date_of_birth_under_review`. */
+  confirmDateOfBirth: (dateOfBirth: string) => request<{ age_check: null; date_of_birth: string }>('/profile/date-of-birth', { method: 'POST', body: JSON.stringify({ date_of_birth: dateOfBirth }) }, { quiet: true }),
   logout: () => request<{ message: string }>('/auth/logout', { method: 'POST' }),
   inbox: () => sharedRead('inbox', () => request<{ data: InboxNotification[]; meta: { unread_count: number; current_page: number; last_page: number } }>('/notifications')),
   /** One tab of the Notifications page (newest first, 20 per page) with every tab's total in `meta.counts`. */
@@ -630,9 +650,8 @@ export const customerApi = {
   reportMember: (report: SafetyReportInput) => request<SafetyReportResult>('/safety/reports', { method: 'POST', body: JSON.stringify(report) }),
   /** Signed-out account closure: the answer is the same whether or not the number has an account. */
   requestDeletionOtp: (phone: string) => request<{ challenge_id: string; message: string }>('/website/account/deletion/otp', { method: 'POST', body: JSON.stringify({ phone }) }),
-  confirmDeletion: (data: { phone: string; challenge_id: string; otp: string; confirmation: string; reason?: string }) => request<{ message: string; closed_at?: string; already_closed?: boolean }>('/website/account/deletion/confirm', { method: 'POST', body: JSON.stringify({ ...data, reason: data.reason?.trim() || undefined }) }),
-  deleteAccount: (confirmation: string, reason = '') => request<{ message: string; data: { closed_at: string } }>('/account/deletion', { method: 'POST', body: JSON.stringify({ confirmation, ...(reason.trim() ? { reason: reason.trim() } : {}) }) }),
-  createHomePost: (body: string) => request<{ data: HomePost }>('/home/posts', { method: 'POST', body: JSON.stringify({ body }) }),
+  confirmDeletion: (data: { phone: string; challenge_id: string; otp: string; confirmation: string; reason?: string }) => request<{ message: string; closed_at?: string; already_closed?: boolean; erasure?: string; data?: { closed_at?: string; erasure?: string } }>('/website/account/deletion/confirm', { method: 'POST', body: JSON.stringify({ ...data, reason: data.reason?.trim() || undefined }) }),
+  deleteAccount: (confirmation: string, reason = '') => request<{ message: string; data?: { closed_at: string; erasure?: string } }>('/account/deletion', { method: 'POST', body: JSON.stringify({ confirmation, ...(reason.trim() ? { reason: reason.trim() } : {}) }) }),
   homeStorySettings: () => sharedRead('home/stories/settings', () => request<HomeStorySettings>('/home/stories/settings', { cache: 'no-store' })),
   homeStories: (filter: 'all' | 'following' = 'all', cursor?: string | null) => {
     const path = `/home/stories?filter=${filter}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
@@ -685,7 +704,9 @@ export const customerApi = {
         } catch { /* keep the empty body and fall back to a status-based message */ }
         if (xhr.status < 200 || xhr.status >= 300) {
           if (xhr.status === 401) announceSessionEnded(typeof body.message === 'string' ? body.message : '', typeof body.code === 'string' ? body.code : '');
-          dispatchActionToast(body.toast);
+          if (xhr.status === 403 && body.code === 'terms_acceptance_required') announceTermsRequired(body);
+          else if (xhr.status === 403 && isAgeCheckCode(body.code)) window.dispatchEvent(new Event(VERIFICATION_PENDING_EVENT));
+          else dispatchActionToast(body.toast);
           const errors = body.errors && typeof body.errors === 'object' ? body.errors as Record<string, string[]> : {};
           const fallback = xhr.status === 413 ? 'This file is too large to upload.' : 'Story upload failed. Try again.';
           fail(typeof body.message === 'string' && body.message ? body.message : fallback, errors, xhr.status, body);
