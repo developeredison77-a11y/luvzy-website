@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiRequestError, customerApi } from '../src/services/customerApi';
+import { ApiRequestError, customerApi, normaliseHostEarningsOverview, normaliseHostWithdrawal, normaliseHostWithdrawalEligibility } from '../src/services/customerApi';
 import { useDemoStore } from '../src/stores/demoStore';
+import { previewWithdrawalFee, rupeesToPaise } from '../src/utils/withdrawalFee';
 import { renderApp, resetAppState, wallet } from './helpers';
 
 type Resp<K extends keyof typeof customerApi> = Awaited<ReturnType<(typeof customerApi)[K]>>;
@@ -199,5 +200,107 @@ describe('minimum withdrawal progress and suggested payout date', () => {
     const infos = (await screen.findAllByText(/Waiting for review|Approved/)).map((el) => el.textContent ?? '');
     expect(infos.filter((text) => text.includes('usually paid by'))).toHaveLength(2);
     expect(infos).toContain('Waiting for review. You can cancel it until it is reviewed.');
+  });
+});
+
+describe('withdrawal service fee', () => {
+  beforeEach(() => { resetAppState(); });
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+  const eligibleWithFee = (bps: number) => vi.spyOn(customerApi, 'hostWithdrawalEligibility').mockResolvedValue({ data: { currency: 'INR', is_eligible: true, checks: [], withdrawal_fee: { service_fee_basis_points: bps, service_fee_percent: (bps / 100).toFixed(2), handling_charge: '0.00', rounding: 'half_up_paise' } } } as unknown as Resp<'hostWithdrawalEligibility'>);
+  const verifiedAccount = () => vi.spyOn(customerApi, 'hostPayoutAccount').mockResolvedValue({ data: { payout_account: { id: 1, bank_name: 'Bank', account_holder_name: 'Earner', masked_account_number: '••••1234', ifsc_code: 'ABCD0123456', verification_status: 'verified' } } } as unknown as Resp<'hostPayoutAccount'>);
+  async function openForm() {
+    renderApp('/earnings');
+    await screen.findByText(/Bank · ••••1234/);
+    fireEvent.click(document.querySelector('.earnings-quick-button') as HTMLButtonElement);
+    return screen.getByLabelText('Amount in rupees');
+  }
+
+  it('computes the preview in integer paise, rounding half up', () => {
+    expect(previewWithdrawalFee('4363.23', 500)).toEqual({ feePaise: 21816, handlingPaise: 0, netPaise: 414507 });
+    expect(previewWithdrawalFee('0.10', 500)?.feePaise).toBe(1);
+    expect(previewWithdrawalFee('0.09', 500)?.feePaise).toBe(0);
+    expect(rupeesToPaise('12.5')).toBe(1250);
+    for (const bad of ['', '.', '-1', '1e3', '1.234']) expect(previewWithdrawalFee(bad, 500)).toBeNull();
+  });
+
+  it('defaults the new fields for an older server', () => {
+    expect(normaliseHostWithdrawal(row({ id: 1, status: 'pending' }) as never)).toMatchObject({ gross_amount: '100.00', service_fee_percent: '0.00', service_fee_amount: '0.00', handling_charge_amount: '0.00', net_amount: '100.00', fee_applied: false });
+    expect(normaliseHostWithdrawalEligibility({} as never).withdrawal_fee).toEqual({ service_fee_basis_points: 0, service_fee_percent: '0.00', handling_charge: '0.00', rounding: 'half_up_paise' });
+    expect(normaliseHostEarningsOverview({} as never).total_paid_out).toBeNull();
+  });
+
+  it('previews the fee for the typed amount', async () => {
+    setup([]);
+    eligibleWithFee(500);
+    verifiedAccount();
+    const amount = await openForm();
+    fireEvent.input(amount, { target: { value: '4363.23' } });
+    const preview = screen.getByTestId('earnings-fee-preview');
+    expect(preview).toHaveTextContent('Service fee (5%): ₹218.16');
+    expect(preview).toHaveTextContent('Handling charge: FREE');
+    expect(preview).toHaveTextContent('You receive ₹4,145.07');
+    expect(preview).toHaveTextContent('LUVZY confirms the final amount when the request is created.');
+  });
+
+  it('shows no preview when there is no fee', async () => {
+    setup([]);
+    eligibleWithFee(0);
+    verifiedAccount();
+    fireEvent.input(await openForm(), { target: { value: '500' } });
+    expect(screen.queryByTestId('earnings-fee-preview')).not.toBeInTheDocument();
+  });
+
+  it('keeps the gross in the list and adds the net only when a fee applied; shows total paid out', async () => {
+    setup([
+      row({ id: 1, status: 'completed', amount: '4363.23', service_fee_amount: '218.16', net_amount: '4145.07', fee_applied: true }),
+      row({ id: 2, status: 'completed' }),
+    ], overviewData({ total_paid_out: '475.00' }));
+    renderApp('/earnings');
+    expect(await screen.findByText('Fee ₹218.16 · You receive ₹4,145.07')).toBeInTheDocument();
+    expect(screen.getByText('₹4,363.23')).toBeInTheDocument();
+    expect(screen.getAllByText(/^Fee /)).toHaveLength(1);
+    expect(screen.getByTestId('earnings-total-paid-out')).toHaveTextContent('Total paid out: ₹475.00');
+  });
+
+  async function submit(amount: string) {
+    fireEvent.input(await openForm(), { target: { value: amount } });
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Withdrawal Request' }));
+  }
+
+  it('sends the shown fee with the request', async () => {
+    setup([]);
+    eligibleWithFee(500);
+    verifiedAccount();
+    const create = vi.spyOn(customerApi, 'createHostWithdrawal').mockResolvedValue({ data: row({ id: 9, status: 'pending' }) } as unknown as Resp<'createHostWithdrawal'>);
+    await submit('200');
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ amount: '200', expected_service_fee_basis_points: 500, expected_handling_charge: '0.00' })));
+  });
+
+  it('sends no expected fee when the server sent no fee block', async () => {
+    setup([]);
+    vi.spyOn(customerApi, 'hostWithdrawalEligibility').mockResolvedValue({ data: normaliseHostWithdrawalEligibility({ currency: 'INR', is_eligible: true, checks: [] } as never) } as unknown as Resp<'hostWithdrawalEligibility'>);
+    verifiedAccount();
+    const create = vi.spyOn(customerApi, 'createHostWithdrawal').mockResolvedValue({ data: row({ id: 9, status: 'pending' }) } as unknown as Resp<'createHostWithdrawal'>);
+    await submit('200');
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0][0]).not.toHaveProperty('expected_service_fee_basis_points');
+    expect(create.mock.calls[0][0]).not.toHaveProperty('expected_handling_charge');
+  });
+
+  it('shows the fee-changed message and reloads eligibility', async () => {
+    setup([]);
+    const eligibility = eligibleWithFee(500);
+    verifiedAccount();
+    const message = 'The withdrawal fee has changed. Review the new amount and submit again.';
+    vi.spyOn(customerApi, 'createHostWithdrawal').mockImplementation(async () => {
+      eligibleWithFee(1000);
+      throw new ApiRequestError(message, { amount: [message] }, 422);
+    });
+    await submit('200');
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('earnings-fee-preview')).toHaveTextContent('Service fee (10%): ₹20.00'));
+    expect(eligibility.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 });

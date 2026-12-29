@@ -83,6 +83,7 @@
 .earnings-inline-form .earnings-consent{display:flex;align-items:flex-start;gap:7px;color:#f1e3f8;font-size:10px;line-height:1.4}
 .earnings-inline-form .earnings-consent input{accent-color:#d934b8}
 .earnings-inline-form form>button{min-height:40px;border:0;border-radius:11px;background:#fff;color:#a12ab4;font-weight:900;cursor:pointer}
+.earnings-fee-preview{display:grid;gap:4px;color:#f1e3f8;font-size:11px}.earnings-fee-preview strong{color:#fff;font-size:12px}.earnings-fee-preview small{color:#d9cbe8;font-size:9px}
 .earnings-inline-form .form-error{color:#fff4f4;font-size:11px}
 .nc-earnings-page>.nc-earn-demo-note{margin:14px auto 0;color:#9285a4;font-size:10px;text-align:center}
 @media(max-width:1020px){.wrap:has(.nc-earnings-page){width:100%;padding-inline:17px}.earnings-dashboard{grid-template-columns:minmax(0,1.55fr) minmax(285px,.85fr);gap:14px}.earnings-summary-grid{grid-template-columns:1fr}.earnings-stat-stack{grid-template-columns:repeat(3,minmax(0,1fr))}.earnings-stat-card{flex-wrap:wrap;gap:7px}.earnings-stat-card>b{margin-left:49px}.earnings-hero-art{right:1%}}

@@ -121,6 +121,7 @@ export const SKELETON_ELIGIBILITY_CHECKS = ['Profile verified', 'Payout account 
 export function skeletonWithdrawals(count: number): HostWithdrawalRecord[] {
   return Array.from({ length: count }, (_, index) => ({
     id: -1 - index, reference: `skeleton-${index}`, amount: '2500.00', currency: 'INR', status: 'completed',
+    gross_amount: '2500.00', service_fee_percent: '0.00', service_fee_amount: '0.00', handling_charge_amount: '0.00', net_amount: '2500.00', fee_applied: false,
     requested_at: '2026-01-01T10:00:00Z', processed_at: null, completed_at: null, settlement_reference: null, payout_method: null, rejection_reason: null,
   }));
 }

@@ -154,6 +154,8 @@ export type HostEarningsOverview = {
   currency: string; withdrawable_balance: string | null; available_balance: string | null;
   pending_earnings: string | null; reserved_withdrawals: string | null; lifetime_earnings: string | null;
   total_withdrawn: string | null; earnings_data_available: boolean; coin_display: string | null;
+  /** Rupees actually paid to her (after fees); null on an older API. */
+  total_paid_out: string | null;
   /** Legacy hold fields: since 2026-12-21 earnings are withdrawable at once, so pending is "0.00" and the release date null. `earnings_hold_days` is the informational payout window. */
   pending_next_release_at?: string | null; earnings_hold_days?: number | null;
   /** Informational payout window in days (not a withdrawal restriction). */
@@ -177,13 +179,20 @@ export type HostWithdrawalEligibility = {
   /** Rupees held while a referral or payment review runs; already excluded from withdrawable_balance. */
   referral_review_balance?: string | null;
   checks: { key: string; label: string; passed: boolean }[]; blocking_reasons: string[];
+  /** All zero means no fee (also the default for an older API). */
+  withdrawal_fee: HostWithdrawalFee;
+  /** Set when the server sent no `withdrawal_fee` block, so the zeros above are defaults and are not echoed back. */
+  withdrawal_fee_missing?: boolean;
 };
+export type HostWithdrawalFee = { service_fee_basis_points: number; service_fee_percent: string; handling_charge: string; rounding: string };
 export type HostPayoutAccount = {
   id: number; bank_name: string; account_holder_name: string; masked_account_number: string;
   ifsc_code: string; verification_status: 'pending' | 'verified' | 'rejected'; verified_at: string | null;
 };
 export type HostWithdrawalRecord = {
   id: number; reference: string; amount: string; currency: string;
+  /** `gross_amount` equals `amount`; `net_amount` is what she receives. */
+  gross_amount: string; service_fee_percent: string; service_fee_amount: string; handling_charge_amount: string; net_amount: string; fee_applied: boolean;
   /** `completed` carries `completed_at` and `settlement_reference`; `failed` means the payout failed and the funds were returned. */
   status: string;
   requested_at: string | null; processed_at: string | null; completed_at: string | null;
@@ -198,6 +207,36 @@ export type HostWithdrawalRecord = {
 };
 export type HostWithdrawalPage = { data: HostWithdrawalRecord[]; current_page: number; last_page: number; total: number };
 export type HostEarningsApiResponse<T> = { data: T };
+
+/** A request from before the service fee (or an older API) has no fee: she receives the whole amount. */
+export function normaliseHostWithdrawal(record: HostWithdrawalRecord): HostWithdrawalRecord {
+  return {
+    ...record,
+    gross_amount: record.gross_amount ?? record.amount,
+    service_fee_percent: record.service_fee_percent ?? '0.00',
+    service_fee_amount: record.service_fee_amount ?? '0.00',
+    handling_charge_amount: record.handling_charge_amount ?? '0.00',
+    net_amount: record.net_amount ?? record.amount,
+    fee_applied: record.fee_applied === true,
+  };
+}
+export function normaliseHostWithdrawalEligibility(eligibility: HostWithdrawalEligibility): HostWithdrawalEligibility {
+  const fee: Partial<HostWithdrawalFee> = eligibility.withdrawal_fee ?? {};
+  return {
+    ...eligibility,
+    withdrawal_fee_missing: !eligibility.withdrawal_fee,
+    withdrawal_fee: {
+      service_fee_basis_points: Number.isSafeInteger(fee.service_fee_basis_points) ? Math.max(0, fee.service_fee_basis_points as number) : 0,
+      service_fee_percent: fee.service_fee_percent ?? '0.00',
+      handling_charge: fee.handling_charge ?? '0.00',
+      rounding: fee.rounding ?? 'half_up_paise',
+    },
+  };
+}
+export function normaliseHostEarningsOverview(overview: HostEarningsOverview): HostEarningsOverview {
+  return { ...overview, total_paid_out: overview.total_paid_out ?? null };
+}
+const withdrawalResponse = (response: HostEarningsApiResponse<HostWithdrawalRecord>) => ({ ...response, data: normaliseHostWithdrawal(response.data) });
 export type HomeStoryComment = {
   id: number; parent_id: number | null; body: string; created_at: string; can_delete: boolean;
   reply_count: number; author: { id: number; name: string };
@@ -559,15 +598,15 @@ export const customerApi = {
   /** Reports that the member opened or tapped an inbox notification. Callers ignore failures. */
   engagement: (id: number, event: 'opened' | 'clicked') => request(`/notifications/${id}/engagement`, { method: 'POST', body: JSON.stringify({ event, source: 'inbox' }) }, { quiet: true }),
   home: () => sharedRead('home', () => request<HomeSnapshot>('/home')),
-  hostEarningsOverview: (signal?: AbortSignal) => request<HostEarningsApiResponse<HostEarningsOverview>>('/host/earnings/overview', { signal, cache: 'no-store' }),
+  hostEarningsOverview: (signal?: AbortSignal) => request<HostEarningsApiResponse<HostEarningsOverview>>('/host/earnings/overview', { signal, cache: 'no-store' }).then((response) => ({ ...response, data: normaliseHostEarningsOverview(response.data) })),
   hostEarningsStatistics: (signal?: AbortSignal) => request<HostEarningsApiResponse<HostEarningsStatistics>>('/host/earnings/statistics', { signal, cache: 'no-store' }),
   hostEarningsChart: (period: HostEarningsChart['period'], signal?: AbortSignal) => request<HostEarningsApiResponse<HostEarningsChart>>(`/host/earnings/chart?period=${period}`, { signal, cache: 'no-store' }),
-  hostWithdrawalEligibility: (signal?: AbortSignal) => request<HostEarningsApiResponse<HostWithdrawalEligibility>>('/host/withdrawals/eligibility', { signal, cache: 'no-store' }),
-  hostWithdrawals: (page = 1, perPage = 20, signal?: AbortSignal) => request<HostEarningsApiResponse<HostWithdrawalPage>>(`/host/withdrawals?page=${page}&per_page=${perPage}`, { signal, cache: 'no-store' }),
+  hostWithdrawalEligibility: (signal?: AbortSignal) => request<HostEarningsApiResponse<HostWithdrawalEligibility>>('/host/withdrawals/eligibility', { signal, cache: 'no-store' }).then((response) => ({ ...response, data: normaliseHostWithdrawalEligibility(response.data) })),
+  hostWithdrawals: (page = 1, perPage = 20, signal?: AbortSignal) => request<HostEarningsApiResponse<HostWithdrawalPage>>(`/host/withdrawals?page=${page}&per_page=${perPage}`, { signal, cache: 'no-store' }).then((response) => ({ ...response, data: { ...response.data, data: response.data.data.map(normaliseHostWithdrawal) } })),
   hostPayoutAccount: (signal?: AbortSignal) => request<HostEarningsApiResponse<{ payout_account: HostPayoutAccount | null }>>('/host/payout-account', { signal, cache: 'no-store' }),
   saveHostPayoutAccount: (details: { account_holder_name: string; bank_name: string; account_number: string; ifsc_code: string }) => request<HostEarningsApiResponse<{ payout_account: HostPayoutAccount }>>('/host/payout-account', { method: 'POST', body: JSON.stringify(details) }),
-  cancelHostWithdrawal: (id: number) => request<HostEarningsApiResponse<HostWithdrawalRecord>>(`/host/withdrawals/${id}/cancel`, { method: 'POST' }),
-  createHostWithdrawal: (details: { amount: string; payout_account_id: number; idempotency_key: string }) => request<HostEarningsApiResponse<HostWithdrawalRecord>>('/host/withdrawals', { method: 'POST', body: JSON.stringify(details) }),
+  cancelHostWithdrawal: (id: number) => request<HostEarningsApiResponse<HostWithdrawalRecord>>(`/host/withdrawals/${id}/cancel`, { method: 'POST' }).then(withdrawalResponse),
+  createHostWithdrawal: (details: { amount: string; payout_account_id: number; idempotency_key: string; expected_service_fee_basis_points?: number; expected_handling_charge?: string }) => request<HostEarningsApiResponse<HostWithdrawalRecord>>('/host/withdrawals', { method: 'POST', body: JSON.stringify(details) }).then(withdrawalResponse),
   wallet: (signal?: AbortSignal) => signal ? request<{ data: WalletSummary }>('/wallet', { signal, cache: 'no-store' }) : sharedRead('wallet', () => request<{ data: WalletSummary }>('/wallet', { cache: 'no-store' })),
   walletPackages: (signal?: AbortSignal) => request<{ data: CoinPackage[] }>('/wallet/packages', { signal, cache: 'no-store' }),
   walletTransactions: (page = 1, perPage = 20, signal?: AbortSignal) => request<{ data: WalletTransaction[]; meta: PageMeta; summary?: WalletInsightsSummary }>(`/wallet/transactions?page=${page}&per_page=${perPage}`, { signal, cache: 'no-store' }),
