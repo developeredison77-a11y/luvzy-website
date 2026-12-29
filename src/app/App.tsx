@@ -517,6 +517,7 @@ function App() {
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/welcome" element={<Navigate to="/" replace />} />
+        <Route path="/privacy" element={<Navigate to="/privacy-policy" replace />} />
         <Route path="/login" element={<AuthPage mode="login" />} />
         <Route path="/register" element={<AuthPage mode="register" />} />
         <Route path="/home" element={<Protected><HomePage /></Protected>} />
@@ -550,7 +551,7 @@ function App() {
         <Route path="/account-unverified" element={<AccountLockRoute lock="unverified" />} />
         <Route path="/confirm-date-of-birth" element={<AgeCheckRoute check="required" />} />
         <Route path="/age-restricted" element={<AgeCheckRoute check="restricted" />} />
-        <Route path="*" element={<Navigate to={signedIn ? '/home' : '/'} replace />} />
+        <Route path="*" element={<Navigate to={location.pathname.length > 1 && location.pathname.endsWith('/') ? { pathname: location.pathname.replace(/\/+$/, '') || '/', search: location.search, hash: location.hash } : signedIn ? '/home' : '/'} replace />} />
       </Routes>
     </main>}
     <Footer />

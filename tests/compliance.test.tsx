@@ -38,6 +38,26 @@ describe('child safety standards page', () => {
   });
 });
 
+describe('public legal page addresses', () => {
+  const privacyBody = () => legalBody('privacy-policy', { meta: { lastUpdated: '24 November 2026' }, sections: [{ id: 'collect', title: 'What we collect', paragraphs: ['Your profile.'] }] });
+
+  it.each(['/privacy', '/privacy/', '/privacy-policy/'])('shows the privacy policy to a signed-out visitor at %s', async (path) => {
+    vi.spyOn(customerApi, 'me').mockRejectedValue(new ApiRequestError('Unauthenticated.', {}));
+    stubLegalApi({ 'privacy-policy': privacyBody });
+    renderApp(path);
+    expect(await screen.findByRole('heading', { level: 2, name: 'What we collect' })).toBeInTheDocument();
+    expect(document.title).toBe('Privacy Policy · LUVZY');
+  });
+
+  it('keeps sending an unknown address to the landing page', async () => {
+    vi.spyOn(customerApi, 'me').mockRejectedValue(new ApiRequestError('Unauthenticated.', {}));
+    const api = stubLegalApi({ 'privacy-policy': privacyBody });
+    renderApp('/no-such-page');
+    await waitFor(() => expect(document.title).not.toBe('Privacy Policy · LUVZY'));
+    expect(api.calls.map((call) => call.document)).not.toContain('privacy-policy');
+  });
+});
+
 describe('terms of service page', () => {
   it('takes the last updated date from the document', async () => {
     vi.spyOn(customerApi, 'me').mockRejectedValue(new ApiRequestError('Unauthenticated.', {}));
