@@ -70,6 +70,8 @@ function prefetchLazyPages() {
 }
 /** Shown while a lazy page's own code is on its way: a neutral page-shaped skeleton. */
 const pageLoadingFallback = <PageLoadingFallback />;
+// Pages shown on their own, outside the member routes; maintenance keeps them reachable.
+const STANDALONE_PATHS = new Set(['/privacy-policy', '/terms', '/help', '/community-guidelines', '/delete-account', '/child-safety-standards']);
 const EXPLORE_PAGE_SIZE = 24;
 const noop = () => undefined;
 /** Home hero front card: a sample member of the profile type the viewer meets (boys see a woman, girls a man). */
@@ -507,6 +509,12 @@ function App() {
   // Maintenance replaces every page except the standalone legal/document pages and account deletion; a running call is never cut off.
   const restoringSession = useRestoringSession() !== null;
   const callIdle = useCallSessionStore((state) => state.phase === 'idle');
+  // Legal aliases (/privacy, trailing slashes) go to their standalone page first, so maintenance never hides them.
+  const trimmedPath = location.pathname.replace(/\/+$/, '') || '/';
+  const canonicalLegalPath = trimmedPath === '/privacy' ? '/privacy-policy' : trimmedPath;
+  if (canonicalLegalPath !== location.pathname && STANDALONE_PATHS.has(canonicalLegalPath)) {
+    return <Navigate to={{ pathname: canonicalLegalPath, search: location.search, hash: location.hash }} replace />;
+  }
   if (maintenanceActive && callIdle && !standalonePage) return <>
     <MaintenanceRoute signedIn={signedIn || restoringSession} />
     <ToastHost />

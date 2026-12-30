@@ -39,6 +39,18 @@ describe('website maintenance page', () => {
     expect(await screen.findByRole('heading', { name: /be right back/i })).toBeInTheDocument();
   });
 
+  it.each([['/privacy', 'privacy-policy'], ['/privacy/', 'privacy-policy'], ['/terms/', 'terms-of-service']])('keeps the legal alias %s reachable', async (path, document) => {
+    appStatus.mockResolvedValue(maintenanceOn());
+    const sections = [{ id: 'first', title: 'First section', paragraphs: ['Text.'] }];
+    stubLegalApi({ [document]: () => legalBody(document, document === 'privacy-policy' ? { meta: { lastUpdated: '1 Jan 2026' }, sections } : { lastUpdated: '1 Jan 2026', sections }) });
+    // Maintenance already known (a poll or another request found it), so the first render takes the maintenance branch.
+    useAppStatusStore.setState({ maintenance: { enabled: true, title: 'Back soon', description: null, restoreMessage: null } });
+    renderApp(path);
+    expect(await screen.findByRole('heading', { level: 2, name: 'First section' })).toBeInTheDocument();
+    await waitFor(() => expect(useAppStatusStore.getState().maintenance.enabled).toBe(true));
+    expect(screen.queryByRole('heading', { name: 'Back soon' })).not.toBeInTheDocument();
+  });
+
   it('keeps the legal pages and account deletion reachable', async () => {
     appStatus.mockResolvedValue(maintenanceOn());
     stubLegalApi({ 'terms-of-service': () => legalBody('terms-of-service', { lastUpdated: '1 Jan 2026', sections: [{ id: 'agreement', title: 'Agreement', paragraphs: ['You agree.'] }] }), faq: () => legalBody('faq', miniFaq()) });
