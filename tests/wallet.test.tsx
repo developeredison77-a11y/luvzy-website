@@ -45,9 +45,9 @@ describe('wallet and Razorpay coin purchase', () => {
     signInWithStubs({ balance: 610 });
     renderApp('/wallet');
 
-    const starter = await screen.findByRole('button', { name: 'Buy 110 coins for ₹20' });
-    const popular = screen.getByRole('button', { name: 'Buy 300 coins for ₹50' });
-    expect(starter).toHaveTextContent('₹20');
+    const starter = await screen.findByRole('button', { name: 'Buy 110 coins for ₹20.00' });
+    const popular = screen.getByRole('button', { name: 'Buy 300 coins for ₹50.00' });
+    expect(starter).toHaveTextContent('₹20.00');
     expect(starter.closest('article')).toHaveTextContent('110');
     expect(starter.closest('article')).toHaveTextContent('10% More');
     expect(starter.closest('article')).toHaveTextContent('Starter');
@@ -69,7 +69,7 @@ describe('wallet and Razorpay coin purchase', () => {
     ] });
     signInWithStubs({ balance: 610 });
     renderApp('/wallet');
-    const first = await screen.findByRole('button', { name: 'Buy 110 coins for ₹20' });
+    const first = await screen.findByRole('button', { name: 'Buy 110 coins for ₹20.00' });
     const imgs = document.querySelectorAll('img.nc-coin-tile-art');
     expect(first.closest('article')?.querySelector('img')).toHaveAttribute('src', 'http://localhost:8030/storage/coin-packs/a.png');
     expect(imgs[1]).toHaveAttribute('src', expect.stringMatching(/^\/images\/coin-packs\/tier-\d\.png$/));
@@ -80,7 +80,7 @@ describe('wallet and Razorpay coin purchase', () => {
     vi.spyOn(customerApi, 'walletPackages').mockResolvedValue({ data: [{ ...coinPackages[0], image_url: 'https://cdn.example.com/missing.png' }] });
     signInWithStubs({ balance: 610 });
     renderApp('/wallet');
-    const buy = await screen.findByRole('button', { name: 'Buy 110 coins for ₹20' });
+    const buy = await screen.findByRole('button', { name: 'Buy 110 coins for ₹20.00' });
     const img = buy.closest('article')!.querySelector('img')!;
     expect(img).toHaveAttribute('src', 'https://cdn.example.com/missing.png');
     act(() => { img.dispatchEvent(new Event('error')); });
@@ -118,12 +118,12 @@ describe('wallet and Razorpay coin purchase', () => {
     const user = userEvent.setup();
     renderApp('/coin-packages');
 
-    await user.click(await screen.findByRole('button', { name: 'Buy 110 coins for ₹20' }));
+    await user.click(await screen.findByRole('button', { name: 'Buy 110 coins for ₹20.00' }));
 
     expect(await screen.findByText('Coins added')).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Buy 110 coins for ₹20' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Buy 110 coins for ₹20.00' })).not.toBeInTheDocument());
     expect(packs.mock.calls.length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByRole('button', { name: 'Buy 300 coins for ₹50' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Buy 300 coins for ₹50.00' })).toBeInTheDocument();
   });
 
   it('does not create a demo purchase when the customer cancels confirmation', async () => {
@@ -364,6 +364,25 @@ describe('wallet and Razorpay coin purchase', () => {
     expect(insights).toHaveTextContent('550Current balance');
     expect(insights).toHaveTextContent('1Total transactions');
     expect(await screen.findByText('+550 coins')).toHaveClass('is-credit');
+  });
+
+  it('shows a dash, not +0, for Total added when the server sends no summary, and keeps the list total', async () => {
+    signInWithStubs({ balance: 550 });
+    vi.mocked(customerApi.walletTransactions).mockResolvedValue({ data: [transaction(1, { coins: 550, balance_after: 550 })], meta: { current_page: 1, last_page: 1, per_page: 20, total: 1234 } });
+    renderApp('/wallet');
+
+    const insights = await screen.findByRole('region', { name: 'Wallet insights' });
+    await waitFor(() => expect(insights).toHaveTextContent('1,234Total transactions'));
+    expect(insights).toHaveTextContent('—Total added');
+    expect(insights).not.toHaveTextContent('+0Total added');
+  });
+
+  it('shows pack prices with two decimals', async () => {
+    signInWithStubs({ balance: 610 });
+    vi.spyOn(customerApi, 'walletPackages').mockResolvedValue({ data: [{ ...coinPackages[0], price: '1250.5', price_minor: 125050 }] });
+    renderApp('/wallet');
+
+    expect(await screen.findByRole('button', { name: /for ₹1,250\.50$/ })).toBeInTheDocument();
   });
 
   it('resumes confirming a recent processing payment after a refresh and credits it once the server confirms', async () => {

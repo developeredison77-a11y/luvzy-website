@@ -3441,6 +3441,7 @@ function ChatsPage() {
   const [realtimeConnected, setRealtimeConnected] = useState(isRealtimeConnected);
   const selected = conversations.find((item) => item.id === selectedId) ?? null;
   const paymentsEnabled = useWalletStore((state) => state.payments?.enabled ?? false);
+  const walletBalance = useWalletStore((state) => state.balance);
   const selectedIdRef = useRef<number | null>(selectedId);
   const lastMessageIdRef = useRef<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -3808,6 +3809,13 @@ function ChatsPage() {
   // Opening a conversation that is still loading renders the same thread with a placeholder member inside a skeleton scope.
   const wholeSkeleton = !selected && (loadingThread || (Boolean(routeParticipantId) && loadingList && !threadError));
   const view = selected ?? (wholeSkeleton ? skeletonConversation(viewerRole === 'girl' ? 'boy' : 'girl') : null);
+  // Pack amounts use the live wallet balance when the store has one, not the conversation snapshot.
+  const liveWalletBalance = walletBalance ?? view?.messaging.wallet_balance ?? 0;
+  // A refreshed balance that no longer covers the pack closes its confirmation, so it never reopens by itself.
+  const packCoins = view?.messaging.extension?.coins;
+  useEffect(() => {
+    if (packCoins !== undefined && liveWalletBalance < packCoins) setConfirmExtension(false);
+  }, [liveWalletBalance, packCoins]);
   const skeletonBubbles = (loadingThread || wholeSkeleton) && !messages.length && view ? skeletonChatMessages(view.participant.id).map((message, index) => <ChatMessageItem key={message.id} message={message} participant={view.participant} day={index === 0 ? 'Today' : null} />) : null;
   const callPerson = view ? {
     id: view.participant.id,
@@ -3848,24 +3856,24 @@ function ChatsPage() {
           </header>
           {/* Girls message for free with no limit, so they get no allowance line at all. */}
           {!view.participant.deleted && !view.messaging.unlimited && !view.messaging.blocked && !view.messaging.chat_off && <div className="nc-chat-allowance" role="status" aria-live="polite">
-            {view.messaging.remaining === 0 ? <span className="is-limit">{chatChargeState(view.messaging) === 'paused' ? "Coin spending is paused on your account." : chatChargeState(view.messaging) === 'recharge' ? "Not enough coins to send your next message." : view.messaging.extension && view.messaging.wallet_balance < view.messaging.extension.coins ? "Not enough coins to message this host." : "Messaging this host is unavailable right now."}</span> : view.messaging.remaining === 1 ? <span className="is-low">{"Last message remaining."}</span> : view.messaging.remaining !== null && view.messaging.remaining <= view.messaging.warning_threshold ? <span className="is-low">{t('chat.page.only_remaining', { count: view.messaging.remaining })}</span> : <span className="is-normal">{t('chat.page.remaining', { count: view.messaging.remaining ?? 0 })}</span>}
+            {view.messaging.remaining === 0 ? <span className="is-limit">{chatChargeState(view.messaging) === 'paused' ? "Coin spending is paused on your account." : chatChargeState(view.messaging) === 'recharge' ? "Not enough coins to send your next message." : view.messaging.extension && liveWalletBalance < view.messaging.extension.coins ? "Not enough coins to message this host." : "Messaging this host is unavailable right now."}</span> : view.messaging.remaining === 1 ? <span className="is-low">{"Last message remaining."}</span> : view.messaging.remaining !== null && view.messaging.remaining <= view.messaging.warning_threshold ? <span className="is-low">{t('chat.page.only_remaining', { count: view.messaging.remaining })}</span> : <span className="is-normal">{t('chat.page.remaining', { count: view.messaging.remaining ?? 0 })}</span>}
             {view.messaging.package && <span className="nc-chat-allowance-price">{` · ${view.messaging.package.coins} coins per ${view.messaging.package.messages} messages, charged when the last one is sent`}</span>}
           </div>}
           {!view.participant.deleted && (!view.messaging.limit_reached || packStartBlocked(view.messaging)) && chatChargeState(view.messaging) !== null && !view.messaging.blocked && !view.messaging.chat_off && <div className="nc-chat-limit-panel" data-testid="chat-charge-note">
             {chatChargeState(view.messaging) === 'paused' ? <><strong>{"Coin spending is paused"}</strong><p>{"Coin spending is paused on your account while a payment is reviewed, so a message pack cannot be completed right now. Please contact support."}</p></> : <>
               <strong>{"Add coins to keep chatting"}</strong>
-              <p>{`You can send ${view.messaging.messages_until_charge ?? 0} more messages. Your pack is charged ${view.messaging.next_charge_coins} coins when its last message is sent, and you have ${view.messaging.wallet_balance}.`}</p>
+              <p>{`You can send ${view.messaging.messages_until_charge ?? 0} more messages. Your pack is charged ${formatNumber(view.messaging.next_charge_coins ?? 0)} coins when its last message is sent, and you have ${formatNumber(liveWalletBalance)}.`}</p>
               {paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>}
             </>}
           </div>}
           {!view.participant.deleted && view.messaging.limit_reached && !view.messaging.unlimited && !packStartBlocked(view.messaging) && !view.messaging.blocked && !view.messaging.chat_off && <div className="nc-chat-limit-panel">
-            <strong>{"Continue your conversation"}</strong><p>{view.messaging.extension ? `Messages to this host cost ${view.messaging.extension.coins} coins for every ${view.messaging.extension.messages} messages, paid from your coin balance.` : chatChargeState(view.messaging) === 'paused' ? "Coin spending is paused on your account while a payment is reviewed, so a message pack cannot be completed right now. Please contact support." : chatChargeState(view.messaging) === 'recharge' ? `Your next message completes your pack and charges ${view.messaging.next_charge_coins} coins. You have ${view.messaging.wallet_balance}. Add coins to send it.` : "You’ve used your available messages with this host."}</p>
-            {view.messaging.extension && view.messaging.wallet_balance >= view.messaging.extension.coins ? <button type="button" className="btn primary" onClick={() => { setExtensionError(''); setConfirmExtension(true); }}>{t('chat.page.get_package', { messages: view.messaging.extension.messages, coins: view.messaging.extension.coins })}</button> : view.messaging.extension ? (paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>) : chatChargeState(view.messaging) === 'recharge' ? (paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>) : chatChargeState(view.messaging) === 'paused' ? null : <p>{"This host does not have an active message package available."}</p>}
-            {view.messaging.extension && view.messaging.wallet_balance < view.messaging.extension.coins && <small>{paymentsEnabled ? t('chat.page.need_more_coins', { coins: view.messaging.extension.coins - view.messaging.wallet_balance }) : "Top-ups are not configured here. No coins were charged."}</small>}
+            <strong>{"Continue your conversation"}</strong><p>{view.messaging.extension ? `Messages to this host cost ${view.messaging.extension.coins} coins for every ${view.messaging.extension.messages} messages, paid from your coin balance.` : chatChargeState(view.messaging) === 'paused' ? "Coin spending is paused on your account while a payment is reviewed, so a message pack cannot be completed right now. Please contact support." : chatChargeState(view.messaging) === 'recharge' ? `Your next message completes your pack and charges ${formatNumber(view.messaging.next_charge_coins ?? 0)} coins. You have ${formatNumber(liveWalletBalance)}. Add coins to send it.` : "You’ve used your available messages with this host."}</p>
+            {view.messaging.extension && liveWalletBalance >= view.messaging.extension.coins ? <button type="button" className="btn primary" onClick={() => { setExtensionError(''); setConfirmExtension(true); void useWalletStore.getState().refresh(); }}>{t('chat.page.get_package', { messages: view.messaging.extension.messages, coins: view.messaging.extension.coins })}</button> : view.messaging.extension ? (paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>) : chatChargeState(view.messaging) === 'recharge' ? (paymentsEnabled ? <Link to="/wallet" className="btn outline">{"Get More Coins"}</Link> : <button type="button" className="btn outline" disabled title={"Coin top-up is not configured in this application yet"}>{"Get More Coins"}</button>) : chatChargeState(view.messaging) === 'paused' ? null : <p>{"This host does not have an active message package available."}</p>}
+            {view.messaging.extension && liveWalletBalance < view.messaging.extension.coins && <small>{paymentsEnabled ? t('chat.page.need_more_coins', { coins: formatNumber(view.messaging.extension.coins - liveWalletBalance) }) : "Top-ups are not configured here. No coins were charged."}</small>}
             {extensionError && <small role="alert">{extensionError}</small>}
           </div>}
-          {confirmExtension && !view.participant.deleted && view.messaging.extension && !view.messaging.blocked && !view.messaging.chat_off && <div className="nc-chat-extension-confirm" role="dialog" aria-modal="true" aria-labelledby="nc-chat-extension-title">
-            <div><h2 id="nc-chat-extension-title">{"Confirm message package"}</h2><p>{t('chat.page.confirm_line', { messages: view.messaging.extension.messages, name: view.participant.name, coins: view.messaging.extension.coins })}</p><small>{t('chat.page.balance_after', { coins: view.messaging.wallet_balance - view.messaging.extension.coins })}</small></div>
+          {confirmExtension && !view.participant.deleted && view.messaging.extension && liveWalletBalance >= view.messaging.extension.coins && !view.messaging.blocked && !view.messaging.chat_off && <div className="nc-chat-extension-confirm" role="dialog" aria-modal="true" aria-labelledby="nc-chat-extension-title">
+            <div><h2 id="nc-chat-extension-title">{"Confirm message package"}</h2><p>{t('chat.page.confirm_line', { messages: view.messaging.extension.messages, name: view.participant.name, coins: formatNumber(view.messaging.extension.coins) })}</p><small>{t('chat.page.balance_after', { coins: formatNumber(liveWalletBalance - view.messaging.extension.coins) })}</small></div>
             {extensionError && <p role="alert">{extensionError}</p>}
             <div><button type="button" className="btn outline" disabled={extensionBusy} onClick={() => setConfirmExtension(false)}>{"Cancel"}</button><button type="button" className="btn primary" disabled={extensionBusy} onClick={() => void purchaseExtension()}>{extensionBusy ? "Processing…" : "Confirm purchase"}</button></div>
           </div>}
@@ -3888,7 +3896,7 @@ function ChatsPage() {
             <span>{`You blocked messages from ${view.participant.name}.`}</span>
             <button type="button" className="btn outline" disabled={unblocking} onClick={() => void unblockMessages()}>{unblocking ? "Unblocking…" : "Unblock"}</button>
           </div> : view.messaging.blocked === 'by_them' ? <div className="nc-chat-blocked-bar" role="status"><span>{"You can't send messages in this chat."}</span></div> : view.messaging.chat_off === 'by_them' ? <div className="nc-chat-blocked-bar" role="status"><span>{"Chat is turned off. You can read past messages."}</span></div> : view.messaging.chat_off === 'by_me' ? <div className="nc-chat-blocked-bar" role="status"><span>{"You turned chat off. Turn it on in Settings to send messages."}</span><Link to="/settings" className="btn outline">{"Open Settings"}</Link></div> : <form noValidate className="nc-chat-compose" onSubmit={(event) => void submitMessage(event)}>
-            <input value={draft} onChange={(event) => setDraft(event.currentTarget.value)} maxLength={2000} placeholder={packStartBlocked(view.messaging) ? "Coin spending is paused" : view.messaging.limit_reached && !view.messaging.unlimited ? (chatChargeState(view.messaging) === 'recharge' || (view.messaging.extension && view.messaging.wallet_balance < view.messaging.extension.coins) ? "Not enough coins" : "Messaging unavailable") : "Type a message..."} aria-label={"Type a message"} disabled={sending || (view.messaging.limit_reached && !view.messaging.unlimited) || packStartBlocked(view.messaging)} />
+            <input value={draft} onChange={(event) => setDraft(event.currentTarget.value)} maxLength={2000} placeholder={packStartBlocked(view.messaging) ? "Coin spending is paused" : view.messaging.limit_reached && !view.messaging.unlimited ? (chatChargeState(view.messaging) === 'recharge' || (view.messaging.extension && liveWalletBalance < view.messaging.extension.coins) ? "Not enough coins" : "Messaging unavailable") : "Type a message..."} aria-label={"Type a message"} disabled={sending || (view.messaging.limit_reached && !view.messaging.unlimited) || packStartBlocked(view.messaging)} />
             <button type="submit" aria-label={"Send message"} disabled={!draft.trim() || sending || (view.messaging.limit_reached && !view.messaging.unlimited) || packStartBlocked(view.messaging)}>{sending ? <Clock3 size={20} /> : <Send size={20} />}</button>
           </form>}
           {contactFor === view.id && !view.participant.deleted && <ChatContactPanel conversation={view} messages={messages} onClose={() => setContactFor(null)} onUpdated={updateConversation} onBlockedEverywhere={blockedEverywhere} />}
@@ -4653,7 +4661,7 @@ function CoinPackArt({ imageUrl, tier }: { imageUrl?: string | null; tier: numbe
 }
 
 function formatPackPrice(pack: CoinPackage) {
-  const amount = Number(pack.price).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const amount = Number(pack.price).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return pack.currency === 'INR' ? `₹${amount}` : `${pack.currency} ${amount}`;
 }
 
@@ -4860,6 +4868,8 @@ function CoinPackagesPage() {
   const [transactionsLoadingMore, setTransactionsLoadingMore] = useState(false);
   const [transactionsError, setTransactionsError] = useState('');
   const [summary, setSummary] = useState<WalletInsightsSummary | null>(null);
+  // The list's own total, still shown when the server sends no summary.
+  const [transactionsTotal, setTransactionsTotal] = useState<number | null>(null);
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const [orders, setOrders] = useState<WalletOrder[]>([]);
   const [orderPage, setOrderPage] = useState({ current: 0, last: 1 });
@@ -4890,7 +4900,9 @@ function CoinPackagesPage() {
       if (signal?.aborted) return;
       setTransactions((current) => pageNumber === 1 ? response.data : [...current, ...response.data.filter((item) => !current.some((existing) => existing.id === item.id))]);
       setTransactionPage({ current: response.meta.current_page, last: response.meta.last_page });
-      setSummary(response.summary ?? { total_added: 0, total_spent: 0, transactions: response.meta.total });
+      // No summary from the server: show '—', never a made-up +0.
+      setSummary(response.summary ?? null);
+      setTransactionsTotal(response.meta.total);
       setTransactionsError('');
     } catch (cause) {
       if (!signal?.aborted) setTransactionsError(cause instanceof Error && cause.message ? cause.message : "Transactions could not be loaded.");
@@ -5139,7 +5151,7 @@ function CoinPackagesPage() {
       <div className="nc-wallet-insights-title"><span className="nc-wallet-insight-icon"><ChartNoAxesColumn size={20} aria-hidden="true" /></span><span><strong>{"Wallet Insights"}</strong><small>{"A quick look at your coin activity."}</small></span></div>
       <div className="nc-wallet-insight"><span className="nc-wallet-insight-icon"><Coins size={18} aria-hidden="true" /></span><span><strong>{balance === null ? (transactionsLoading ? <SkeletonScope tag="span" label="Loading balance">{'12,500'}</SkeletonScope> : '—') : balance.toLocaleString('en-IN')}</strong><small>{"Current balance"}</small></span></div>
       <div className="nc-wallet-insight"><span className="nc-wallet-insight-icon"><Plus size={18} aria-hidden="true" /></span><span><strong>{summary === null ? (transactionsLoading ? <SkeletonScope tag="span" label="Loading total added">{'+25,000'}</SkeletonScope> : '—') : `+${summary.total_added.toLocaleString('en-IN')}`}</strong><small>{"Total added"}</small></span></div>
-      <div className="nc-wallet-insight"><span className="nc-wallet-insight-icon"><Layers3 size={18} aria-hidden="true" /></span><span><strong>{summary === null ? (transactionsLoading ? <SkeletonScope tag="span" label="Loading transactions">{'48'}</SkeletonScope> : '—') : summary.transactions.toLocaleString('en-IN')}</strong><small>{"Total transactions"}</small></span></div>
+      <div className="nc-wallet-insight"><span className="nc-wallet-insight-icon"><Layers3 size={18} aria-hidden="true" /></span><span><strong>{summary === null ? (transactionsLoading ? <SkeletonScope tag="span" label="Loading transactions">{'48'}</SkeletonScope> : transactionsTotal === null ? '—' : transactionsTotal.toLocaleString('en-IN')) : summary.transactions.toLocaleString('en-IN')}</strong><small>{"Total transactions"}</small></span></div>
     </section>
 
     <section className="nc-wallet-history" aria-labelledby="wallet-history-title">

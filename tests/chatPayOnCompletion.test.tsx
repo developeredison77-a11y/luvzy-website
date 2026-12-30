@@ -1,4 +1,5 @@
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { customerApi, type ChatConversation } from '../src/services/customerApi';
 import { chatConversation, renderApp, resetAppState, signInWithStubs } from './helpers';
@@ -6,7 +7,7 @@ import { chatConversation, renderApp, resetAppState, signInWithStubs } from './h
 const emptyPage = { data: [], has_more: false, next_before_id: null, next_after_id: null };
 
 function setupChat(conversation: ChatConversation) {
-  signInWithStubs({ role: 'boy' });
+  signInWithStubs({ role: 'boy', balance: conversation.messaging.wallet_balance });
   vi.spyOn(customerApi, 'chatConversations').mockResolvedValue({ data: [conversation], current_page: 1, last_page: 1, total: 1 });
   vi.spyOn(customerApi, 'chatConversation').mockResolvedValue({ data: conversation });
   vi.spyOn(customerApi, 'chatMessages').mockResolvedValue(emptyPage);
@@ -61,5 +62,32 @@ describe('chat pay-on-completion states', () => {
     renderApp('/chats/3');
     expect(await screen.findByText('Messaging this host is unavailable right now.')).toBeInTheDocument();
     expect(screen.queryByTestId('chat-charge-note')).not.toBeInTheDocument();
+  });
+  it('shows the live wallet balance, grouped, in the pack offer and its confirmation', async () => {
+    setupChat(chatConversation({ remaining: 0, limit_reached: true, wallet_balance: 100, extension: { messages: 20, coins: 50, plan_name: 'Plan', wallet_balance: 100 } }));
+    // The wallet changed since the conversation was loaded: the live balance wins over the snapshot.
+    const wallet = vi.spyOn(customerApi, 'wallet').mockResolvedValue({ data: { balance: 1200, unit: 'COIN', payments: { enabled: true, provider: 'razorpay', mode: 'test' } } } as Awaited<ReturnType<typeof customerApi.wallet>>);
+    const user = userEvent.setup();
+    renderApp('/chats/3');
+    await user.click(await screen.findByRole('button', { name: /get 20 messages/i }));
+    expect(await screen.findByText('Balance after purchase: 1,150 coins')).toBeInTheDocument();
+    await waitFor(() => expect(wallet).toHaveBeenCalled());
+  });
+
+  it('closes the pack confirmation when the refreshed balance no longer covers the pack', async () => {
+    setupChat(chatConversation({ remaining: 0, limit_reached: true, wallet_balance: 100, extension: { messages: 20, coins: 50, plan_name: 'Plan', wallet_balance: 100 } }));
+    const walletReply = (balance: number) => ({ data: { balance, unit: 'COIN', payments: { enabled: true, provider: 'razorpay', mode: 'test' } } } as Awaited<ReturnType<typeof customerApi.wallet>>);
+    let live = 100;
+    const wallet = vi.spyOn(customerApi, 'wallet').mockImplementation(async () => walletReply(live));
+    const user = userEvent.setup();
+    renderApp('/chats/3');
+    const getPack = await screen.findByRole('button', { name: /get 20 messages/i });
+    live = 10;
+    await user.click(getPack);
+    await waitFor(() => expect(wallet).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText(/Balance after purchase/)).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: /confirm purchase/i })).not.toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Get More Coins' })).toHaveAttribute('href', '/wallet');
+    expect(screen.queryByRole('button', { name: /get 20 messages/i })).not.toBeInTheDocument();
   });
 });
